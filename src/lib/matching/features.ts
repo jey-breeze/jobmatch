@@ -1,0 +1,258 @@
+/**
+ * Feature extraction: (job, profile + resume) -> FeatureVector.
+ *
+ * Every feature is normalized to [0, 1]. Where a signal is genuinely unknown we
+ * return a neutral mid value rather than 0 — a missing salary should not look
+ * like a bad salary.
+ */
+
+import {
+  SENIORITY_RANK,
+  type Dealbreaker,
+  type FeatureVector,
+  type IngestedJob,
+  type Job,
+  type MatchProfile,
+  type SeniorityLevel,
+} from '@/lib/types';
+
+type ScorableJob = Pick<
+  Job | IngestedJob,
+  | 'title'
+  | 'company'
+  | 'location'
+  | 'remote_mode'
+  | 'salary_min'
+  | 'salary_max'
+  | 'description'
+  | 'source_type'
+  | 'posted_at'
+>;
+
+const STOPWORDS = new Set([
+  'a', 'an', 'and', 'the', 'of', 'for', 'to', 'in', 'on', 'at', 'with', 'or',
+  'we', 'you', 'our', 'your', 'is', 'are', 'be', 'as', 'by', 'from', 'this',
+  'that', 'will', 'have', 'has', 'it', 'its', 'their', 'them',
+]);
+
+export function tokenize(input: string | null | undefined): string[] {
+  if (!input) return [];
+  return input
+    .toLowerCase()
+    .replace(/[^a-z0-9+#.\s-]/g, ' ')
+    .split(/[\s\-_/]+/)
+    .map((t) => t.replace(/^\.+|\.+$/g, ''))
+    .filter((t) => t.length > 1 && !STOPWORDS.has(t));
+}
+
+function tokenSet(input: string | null | undefined): Set<string> {
+  return new Set(tokenize(input));
+}
+
+/** Share of `needle`'s tokens present in `haystack`. Directional on purpose. */
+function coverage(needle: Set<string>, haystack: Set<string>): number {
+  if (needle.size === 0) return 0;
+  let hits = 0;
+  for (const t of needle) if (haystack.has(t)) hits++;
+  return hits / needle.size;
+}
+
+function clamp01(n: number): number {
+  return Math.max(0, Math.min(1, n));
+}
+
+// ---------------------------------------------------------------- seniority
+
+const SENIORITY_PATTERNS: [SeniorityLevel, RegExp][] = [
+  ['exec', /\b(chief|c[teofp]o|founder|president)\b/],
+  ['vp', /\b(vp|vice\s+president|head\s+of)\b/],
+  ['director', /\bdirector\b/],
+  ['principal', /\b(principal|distinguished|fellow)\b/],
+  ['staff', /\b(staff|architect)\b/],
+  ['senior', /\b(senior|sr\.?|lead)\b/],
+  ['junior', /\b(junior|jr\.?|entry[-\s]?level|associate|graduate|new\s+grad)\b/],
+  ['intern', /\b(intern|internship|trainee|co-?op)\b/],
+  ['mid', /\b(mid[-\s]?level|intermediate|ii)\b/],
+];
+
+export function inferJobSeniority(title: string): SeniorityLevel | null {
+  const t = title.toLowerCase();
+  for (const [level, pattern] of SENIORITY_PATTERNS) {
+    if (pattern.test(t)) return level;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- dealbreakers
+
+const DEALBREAKER_PATTERNS: Record<Dealbreaker, RegExp> = {
+  travel: /\b(travel\s+(?:up\s+to\s+)?\d{1,3}\s*%|willing(?:ness)?\s+to\s+travel|frequent\s+travel|travel\s+required)\b/i,
+  on_call: /\b(on[-\s]?call|pager\s+duty|24\/7\s+rotation)\b/i,
+  onsite_required: /\b(on[-\s]?site\s+(?:only|required)|in[-\s]?office\s+(?:\d+\s+days|required)|must\s+(?:be|work)\s+(?:on[-\s]?site|in\s+office)|no\s+remote)\b/i,
+  no_sponsorship: /\b(unable\s+to\s+sponsor|cannot\s+sponsor|no\s+(?:visa\s+)?sponsorship|sponsorship\s+is\s+not\s+available|without\s+sponsorship)\b/i,
+  contract_only: /\b(contract(?:or)?\s+(?:position|role|only)|1099|fixed[-\s]term|temporary\s+(?:position|contract))\b/i,
+  security_clearance: /\b(security\s+clearance|ts\/sci|top\s+secret|secret\s+clearance|public\s+trust)\b/i,
+  unpaid_equity_only: /\b(equity[-\s]only|unpaid|no\s+salary|deferred\s+compensation)\b/i,
+};
+
+/** Deal-breakers the job text triggers AND the user actually cares about. */
+export function detectDealbreakers(
+  job: ScorableJob,
+  profile: MatchProfile['profile'],
+): Dealbreaker[] {
+  if (profile.dealbreakers.length === 0) return [];
+  const haystack = `${job.title} ${job.description ?? ''} ${job.location ?? ''}`;
+  const hits: Dealbreaker[] = [];
+
+  for (const db of profile.dealbreakers) {
+    if (db === 'onsite_required' && job.remote_mode === 'onsite') {
+      hits.push(db);
+      continue;
+    }
+    if (DEALBREAKER_PATTERNS[db].test(haystack)) hits.push(db);
+  }
+  return hits;
+}
+
+// ---------------------------------------------------------------- features
+
+export function extractFeatures(
+  job: ScorableJob,
+  { profile, resume }: MatchProfile,
+): FeatureVector {
+  const titleTokens = tokenSet(job.title);
+  const descTokens = tokenSet((job.description ?? '').slice(0, 6000));
+  const companyTokens = tokenSet(job.company);
+  const locationTokens = tokenSet(job.location);
+
+  // --- title_match: best coverage across stated targets, resume titles as backup
+  const targetScores = profile.target_titles.map((t) =>
+    coverage(tokenSet(t), titleTokens),
+  );
+  const resumeTitleScores = (resume?.titles ?? []).map(
+    (t) => coverage(tokenSet(t), titleTokens) * 0.7,
+  );
+  const allTitleScores = [...targetScores, ...resumeTitleScores];
+  const title_match = allTitleScores.length ? Math.max(...allTitleScores) : 0.4;
+
+  // --- seniority_match: rank distance to the nearest desired level
+  const jobSeniority = inferJobSeniority(job.title);
+  let seniority_match = 0.5;
+  if (jobSeniority && profile.seniority.length > 0) {
+    const jobRank = SENIORITY_RANK[jobSeniority];
+    const best = Math.min(
+      ...profile.seniority.map((s) => Math.abs(SENIORITY_RANK[s] - jobRank)),
+    );
+    seniority_match = clamp01(1 - best / 3);
+  } else if (jobSeniority && resume?.seniority) {
+    const distance = Math.abs(
+      SENIORITY_RANK[resume.seniority] - SENIORITY_RANK[jobSeniority],
+    );
+    seniority_match = clamp01(1 - distance / 3);
+  }
+
+  // --- industry_match
+  const industries = [...profile.industries, ...(resume?.industries ?? [])];
+  let industry_match = 0.45;
+  if (industries.length > 0) {
+    const haystack = new Set([...companyTokens, ...descTokens, ...titleTokens]);
+    const best = Math.max(
+      ...industries.map((i) => coverage(tokenSet(i), haystack)),
+    );
+    industry_match = clamp01(0.35 + best * 0.65);
+  }
+
+  // --- remote_match
+  let remote_match = 0.5;
+  if (job.remote_mode && profile.remote_modes.length > 0) {
+    remote_match = profile.remote_modes.includes(job.remote_mode) ? 1 : 0.05;
+  } else if (profile.remote_modes.length > 0 && !job.remote_mode) {
+    remote_match = 0.5;
+  }
+
+  // --- location_match (a remote job the user accepts is location-satisfied)
+  let location_match = 0.5;
+  if (job.remote_mode === 'remote' && profile.remote_modes.includes('remote')) {
+    location_match = 1;
+  } else if (profile.locations.length > 0 && locationTokens.size > 0) {
+    location_match = clamp01(
+      Math.max(...profile.locations.map((l) => coverage(tokenSet(l), locationTokens))),
+    );
+  }
+
+  // --- salary_match
+  let salary_match = 0.5;
+  if (profile.min_salary == null) {
+    salary_match = 0.6;
+  } else {
+    const offered = job.salary_max ?? job.salary_min;
+    if (offered != null && offered > 0) {
+      const ratio = offered / profile.min_salary;
+      // 1.0 at exactly the floor, gentle bonus above, steep falloff below.
+      salary_match = ratio >= 1 ? clamp01(0.85 + (ratio - 1) * 0.3) : clamp01(ratio * 0.7);
+    }
+  }
+
+  // --- company_size_match
+  // Jobs carry no company-size field, so this is inferred from the source:
+  // ATS boards skew startup/growth, USAJobs is government/enterprise.
+  let company_size_match = 0.5;
+  if (profile.company_sizes.length > 0) {
+    const startupish = profile.company_sizes.some((s) =>
+      ['seed', 'early', 'growth'].includes(s),
+    );
+    const largeish = profile.company_sizes.some((s) =>
+      ['midmarket', 'large', 'enterprise'].includes(s),
+    );
+    const isAts = ['greenhouse', 'lever', 'ashby'].includes(job.source_type);
+    if (job.source_type === 'usajobs') company_size_match = largeish ? 0.85 : 0.2;
+    else if (isAts) company_size_match = startupish ? 0.7 : 0.45;
+  }
+
+  // --- skills_match
+  let skills_match = 0.5;
+  const skills = resume?.skills ?? [];
+  if (skills.length > 0) {
+    const haystack = new Set([...descTokens, ...titleTokens]);
+    let hits = 0;
+    for (const skill of skills) {
+      if (coverage(tokenSet(skill), haystack) >= 0.999) hits++;
+    }
+    // Saturate: matching ~40% of listed skills is already a strong signal.
+    skills_match = clamp01(hits / Math.max(1, Math.min(skills.length, 12)) / 0.4);
+  }
+
+  // --- recency: half-life of about two weeks
+  let recency = 0.5;
+  if (job.posted_at) {
+    const ageDays = (Date.now() - new Date(job.posted_at).getTime()) / 86_400_000;
+    recency = ageDays < 0 ? 1 : clamp01(Math.exp(-ageDays / 20));
+  }
+
+  return {
+    title_match,
+    seniority_match,
+    industry_match,
+    location_match,
+    remote_match,
+    salary_match,
+    company_size_match,
+    skills_match,
+    recency,
+  };
+}
+
+/**
+ * Namespaced tokens the learning layer keeps per-token affinities for.
+ * Namespacing prevents a company called "Staff" colliding with the title token.
+ */
+export function learningTokens(job: ScorableJob): string[] {
+  const tokens = new Set<string>();
+  for (const t of tokenize(job.title).slice(0, 8)) tokens.add(`title:${t}`);
+  tokens.add(`company:${job.company.toLowerCase().trim()}`);
+  tokens.add(`source:${job.source_type}`);
+  if (job.remote_mode) tokens.add(`remote:${job.remote_mode}`);
+  const seniority = inferJobSeniority(job.title);
+  if (seniority) tokens.add(`seniority:${seniority}`);
+  return [...tokens];
+}

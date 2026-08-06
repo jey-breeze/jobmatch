@@ -1,0 +1,244 @@
+'use client';
+
+import { useState, useTransition } from 'react';
+import { Alert, Button, Card, MatchBadge, cx } from '@/components/ui';
+import type { DecisionAction, FeedStatus } from '@/lib/types';
+import type { FeedGroup } from './group';
+import { recordDecision } from './actions';
+import { formatDate, formatSalary } from './format';
+import { REASON_TAGS } from './reason-tags';
+
+const STATUS_LABEL: Record<FeedStatus, string> = {
+  pending: 'Pending',
+  approve: 'Approved',
+  save: 'Saved',
+  applied: 'Applied',
+  deny: 'Denied',
+};
+
+const STATUS_TONE: Record<FeedStatus, string> = {
+  pending: 'bg-border/60 text-muted',
+  approve: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
+  save: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
+  applied: 'bg-accent/15 text-accent',
+  deny: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300',
+};
+
+const REMOTE_LABEL: Record<string, string> = {
+  remote: 'Remote',
+  hybrid: 'Hybrid',
+  onsite: 'Onsite',
+};
+
+export function JobCard({ job }: { job: FeedGroup }) {
+  const [expanded, setExpanded] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [notes, setNotes] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [lastAction, setLastAction] = useState<DecisionAction | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  const explanations = job.signals?.explanations ?? [];
+  const dealbreakers = job.signals?.dealbreakers_hit ?? [];
+  const maxContribution = Math.max(1, ...explanations.map((e) => Math.abs(e.contribution)));
+
+  function toggleTag(key: string) {
+    setSelectedTags((prev) =>
+      prev.includes(key) ? prev.filter((t) => t !== key) : [...prev, key],
+    );
+  }
+
+  function act(action: DecisionAction) {
+    setError(null);
+    setLastAction(action);
+    startTransition(async () => {
+      const result = await recordDecision(job.job_id, action, selectedTags, notes);
+      if (result.error) {
+        setError(result.error);
+      } else {
+        setSelectedTags([]);
+        setNotes('');
+        setDetailsOpen(false);
+      }
+    });
+  }
+
+  function onApplyClick() {
+    // The anchor's target="_blank" handles opening the listing; this also
+    // records the decision. Do not preventDefault — both must happen.
+    act('applied');
+  }
+
+  return (
+    <Card className="flex flex-col gap-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="truncate text-base font-semibold">{job.title}</h3>
+            {job.status !== 'pending' ? (
+              <span
+                className={cx(
+                  'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium',
+                  STATUS_TONE[job.status],
+                )}
+              >
+                {STATUS_LABEL[job.status]}
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-0.5 truncate text-sm text-muted">
+            {job.company}
+            {job.location ? ` · ${job.location}` : ''}
+            {job.remote_mode ? ` · ${REMOTE_LABEL[job.remote_mode] ?? job.remote_mode}` : ''}
+          </p>
+          {job.variantCount > 1 ? (
+            <p
+              className="mt-0.5 truncate text-xs text-muted"
+              title={job.variantLocations.join(', ')}
+            >
+              + {job.variantCount - 1} more{' '}
+              {job.variantCount === 2 ? 'location' : 'locations'}
+              {job.variantLocations.length > 0
+                ? `: ${job.variantLocations.slice(0, 3).join(', ')}${
+                    job.variantLocations.length > 3 ? '…' : ''
+                  }`
+                : ''}
+            </p>
+          ) : null}
+        </div>
+        <MatchBadge score={job.score} />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <span className="font-medium">
+          {formatSalary(job.salary_min, job.salary_max, job.salary_currency)}
+        </span>
+        <span className="text-muted">
+          {job.source_name ?? job.source_type} · {formatDate(job.posted_at)}
+        </span>
+      </div>
+
+      {job.reasoning ? (
+        <p className="line-clamp-1 text-sm text-muted" title={job.reasoning}>
+          {job.reasoning}
+        </p>
+      ) : null}
+
+      <div>
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="text-xs font-medium text-accent hover:underline"
+        >
+          {expanded ? 'Hide why this matched' : 'Why this matched'}
+        </button>
+
+        {expanded ? (
+          <div className="mt-3 space-y-3 rounded-lg border border-border bg-background p-3">
+            {dealbreakers.length > 0 ? (
+              <Alert tone="error">
+                Flags your deal-breakers: {dealbreakers.join(', ').replace(/_/g, ' ')}
+              </Alert>
+            ) : null}
+            <div className="space-y-2">
+              {explanations.slice(0, 6).map((e) => (
+                <div key={e.feature} className="text-xs">
+                  <div className="mb-0.5 flex items-center justify-between text-muted">
+                    <span>{e.note}</span>
+                    <span className="tabular-nums">{e.contribution.toFixed(1)} pts</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-border/60">
+                    <div
+                      className={cx(
+                        'h-full rounded-full',
+                        e.contribution >= 0 ? 'bg-accent' : 'bg-red-400',
+                      )}
+                      style={{
+                        width: `${Math.min(100, (Math.abs(e.contribution) / maxContribution) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+              {explanations.length === 0 ? (
+                <p className="text-xs text-muted">No feature breakdown available yet.</p>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {error ? <Alert tone="error">{error}</Alert> : null}
+
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={isPending}
+          onClick={() => act('approve')}
+        >
+          {isPending && lastAction === 'approve' ? 'Approving…' : 'Approve'}
+        </Button>
+        <Button size="sm" variant="secondary" disabled={isPending} onClick={() => act('save')}>
+          {isPending && lastAction === 'save' ? 'Saving…' : 'Save'}
+        </Button>
+        <Button size="sm" variant="danger" disabled={isPending} onClick={() => act('deny')}>
+          {isPending && lastAction === 'deny' ? 'Denying…' : 'Deny'}
+        </Button>
+        <a
+          href={job.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={onApplyClick}
+          className={cx(
+            'inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent px-2.5 py-1.5 text-xs font-medium text-accent-fg transition hover:opacity-90',
+            isPending && 'pointer-events-none opacity-50',
+          )}
+        >
+          {isPending && lastAction === 'applied' ? 'Recording…' : 'Apply ↗'}
+        </a>
+
+        <button
+          type="button"
+          onClick={() => setDetailsOpen((v) => !v)}
+          className="ml-auto text-xs font-medium text-muted hover:text-foreground hover:underline"
+        >
+          {detailsOpen ? 'Hide notes & tags' : 'Add notes / tags'}
+        </button>
+      </div>
+
+      {detailsOpen ? (
+        <div className="space-y-2 rounded-lg border border-border bg-background p-3">
+          <div className="flex flex-wrap gap-1.5">
+            {REASON_TAGS.map((tag) => (
+              <button
+                key={tag.key}
+                type="button"
+                onClick={() => toggleTag(tag.key)}
+                className={cx(
+                  'rounded-full border px-2.5 py-1 text-xs font-medium transition',
+                  selectedTags.includes(tag.key)
+                    ? 'border-accent bg-accent/15 text-accent'
+                    : 'border-border text-muted hover:text-foreground',
+                )}
+              >
+                {tag.label}
+              </button>
+            ))}
+          </div>
+          <textarea
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Optional notes — applied on the next action you take."
+            rows={2}
+            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-accent focus:ring-1 focus:ring-accent"
+          />
+          <p className="text-xs text-muted">
+            Tags and notes attach to whichever action button you click next.
+          </p>
+        </div>
+      ) : null}
+    </Card>
+  );
+}

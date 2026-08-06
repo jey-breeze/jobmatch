@@ -1,0 +1,263 @@
+/**
+ * Shared normalization helpers used by every adapter and the runner.
+ *
+ * Nothing here talks to the network or a database — it's pure text/data
+ * transforms, which is what makes it unit-testable without mocks.
+ */
+
+import { createHash } from 'node:crypto';
+import type { IngestedJob, RemoteMode } from '@/lib/types';
+
+// ---------------------------------------------------------------- text
+
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  '#39': "'",
+  nbsp: ' ',
+  mdash: '—',
+  ndash: '–',
+  hellip: '…',
+  rsquo: '’',
+  lsquo: '‘',
+  ldquo: '“',
+  rdquo: '”',
+  copy: '©',
+  reg: '®',
+  trade: '™',
+};
+
+/** Decodes named + numeric HTML entities. Safe to call on plain text. */
+function decodeEntities(input: string): string {
+  return input.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+\d*);/g, (match, body: string) => {
+    if (body.startsWith('#x') || body.startsWith('#X')) {
+      const code = Number.parseInt(body.slice(2), 16);
+      return Number.isNaN(code) ? match : String.fromCodePoint(code);
+    }
+    if (body.startsWith('#')) {
+      const code = Number.parseInt(body.slice(1), 10);
+      return Number.isNaN(code) ? match : String.fromCodePoint(code);
+    }
+    const key = body.toLowerCase();
+    return key in NAMED_ENTITIES ? NAMED_ENTITIES[key] : match;
+  });
+}
+
+/**
+ * Collapses whitespace and strips HTML tags/entities from a description-ish
+ * field. Some sources (Greenhouse) HTML-escape their HTML, so entities are
+ * decoded before AND after tag stripping to unwrap that double-encoding.
+ */
+export function normalizeText(input: string | null | undefined): string {
+  if (!input) return '';
+  let text = input;
+  text = decodeEntities(text);
+  text = decodeEntities(text);
+  text = text.replace(/<[^>]*>/g, ' ');
+  text = decodeEntities(text);
+  text = text.replace(/\s+/g, ' ').trim();
+  return text;
+}
+
+export const MAX_DESCRIPTION_CHARS = 12000;
+
+/** Caps a (already-normalized) description at MAX_DESCRIPTION_CHARS. */
+export function truncateDescription(text: string | null | undefined): string | null {
+  if (!text) return null;
+  return text.length > MAX_DESCRIPTION_CHARS ? text.slice(0, MAX_DESCRIPTION_CHARS) : text;
+}
+
+// ---------------------------------------------------------------- remote mode
+
+const NEGATED_REMOTE_RE =
+  /\bnot\s+(?:a\s+|an\s+|fully\s+)?remote\b|\bno\s+remote\b|\bremote\s+(?:is\s+)?not\s+(?:available|permitted)\b/i;
+const HYBRID_RE = /\bhybrid\b/i;
+const REMOTE_RE = /\b(remote|work[\s-]?from[\s-]?home|wfh|anywhere|fully\s+distributed|100%\s*remote)\b/i;
+const ONSITE_RE = /\b(on[\s-]?site|in[\s-]?office|in[\s-]?person|no\s+remote)\b/i;
+
+/**
+ * Infers remote/hybrid/onsite from freeform text (typically location + title
+ * + description concatenated). Returns null when nothing is detectable
+ * rather than guessing.
+ */
+export function inferRemoteMode(text: string | null | undefined): RemoteMode | null {
+  if (!text) return null;
+  if (HYBRID_RE.test(text)) return 'hybrid';
+  if (NEGATED_REMOTE_RE.test(text)) return 'onsite';
+  if (REMOTE_RE.test(text)) return 'remote';
+  if (ONSITE_RE.test(text)) return 'onsite';
+  return null;
+}
+
+// Descriptions are long and full of incidental mentions ("we also run hybrid
+// teams", "our on-site gym"), so they need explicit, self-describing phrasing
+// rather than the loose single-word patterns above.
+const EXPLICIT_REMOTE_RE =
+  /\b(?:fully|100%)\s*remote\b|\bremote[-\s]first\b|\bthis\s+(?:role|position|job)\s+is\s+(?:fully\s+)?remote\b|\bwork\s+from\s+anywhere\b/i;
+const EXPLICIT_HYBRID_RE =
+  /\bhybrid\s+(?:role|position|schedule|model|work|working|arrangement)\b|\b\d\s*days?\s+(?:per|a)\s+week\s+in\s+(?:the\s+)?office\b/i;
+const EXPLICIT_ONSITE_RE =
+  /\bon[-\s]?site\s+(?:only|required)\b|\bmust\s+(?:be|work)\s+(?:on[-\s]?site|in\s+(?:the\s+)?office)\b|\bno\s+remote\b|\bthis\s+(?:role|position)\s+is\s+(?:not\s+remote|on[-\s]?site)\b/i;
+
+/**
+ * Precedence-aware remote inference.
+ *
+ * Location and title are short, high-signal fields, so they are checked first
+ * with the loose patterns. The description is only consulted when those say
+ * nothing, and then only for explicit statements — otherwise a single passing
+ * mention of "hybrid" anywhere in a long posting would misclassify the job,
+ * which matters because remote fit is a heavily weighted scoring feature.
+ */
+export function inferRemoteModeFrom(parts: {
+  location?: string | null;
+  title?: string | null;
+  description?: string | null;
+}): RemoteMode | null {
+  const primary = `${parts.location ?? ''} ${parts.title ?? ''}`.trim();
+  const fromPrimary = inferRemoteMode(primary);
+  if (fromPrimary) return fromPrimary;
+
+  const description = parts.description?.slice(0, 2000) ?? '';
+  if (!description) return null;
+
+  if (EXPLICIT_HYBRID_RE.test(description)) return 'hybrid';
+  if (EXPLICIT_ONSITE_RE.test(description)) return 'onsite';
+  if (EXPLICIT_REMOTE_RE.test(description)) return 'remote';
+  return null;
+}
+
+// ---------------------------------------------------------------- salary
+
+export interface ParsedSalary {
+  min: number | null;
+  max: number | null;
+  currency: string | null;
+}
+
+export type SalaryUnit = 'year' | 'month' | 'week' | 'day' | 'hour';
+
+const EMPTY_SALARY: ParsedSalary = { min: null, max: null, currency: null };
+
+function annualize(value: number, unit: SalaryUnit): number {
+  switch (unit) {
+    case 'hour':
+      return value * 2080;
+    case 'day':
+      return value * 260;
+    case 'week':
+      return value * 52;
+    case 'month':
+      return value * 12;
+    case 'year':
+    default:
+      return value;
+  }
+}
+
+function detectCurrency(text: string): string | null {
+  if (text.includes('$')) return 'USD';
+  if (text.includes('£')) return 'GBP';
+  if (text.includes('€')) return 'EUR';
+  const match = text.match(/\b(USD|GBP|EUR|CAD|AUD|INR|CHF|JPY|NZD)\b/i);
+  return match ? match[1].toUpperCase() : null;
+}
+
+const NUMBER_TOKEN_RE = /(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*(k)?/gi;
+
+/**
+ * Parses a freeform salary string ("$120k - $150k", "$45/hr", "Competitive")
+ * into annualized min/max figures. Returns nulls for anything it can't
+ * confidently parse rather than guessing at a number.
+ */
+export function parseSalary(text: string | null | undefined, currencyHint?: string | null): ParsedSalary {
+  if (!text) return EMPTY_SALARY;
+  const trimmed = text.trim();
+  if (!trimmed) return EMPTY_SALARY;
+
+  const currency = detectCurrency(trimmed) ?? currencyHint ?? null;
+  const isHourly = /\b(per\s*hour|\/\s*hr\b|\/\s*hour\b|hourly)\b/i.test(trimmed);
+  const isMonthly = !isHourly && /\b(per\s*month|\/\s*mo\b|\/\s*month\b|monthly)\b/i.test(trimmed);
+  const unit: SalaryUnit = isHourly ? 'hour' : isMonthly ? 'month' : 'year';
+
+  const numbers: number[] = [];
+  const re = new RegExp(NUMBER_TOKEN_RE.source, 'gi');
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(trimmed)) !== null) {
+    const raw = match[1];
+    if (!raw) continue;
+    const value = Number.parseFloat(raw.replace(/,/g, ''));
+    if (Number.isNaN(value)) continue;
+    numbers.push(match[2] ? value * 1000 : value);
+  }
+
+  if (numbers.length === 0) return { min: null, max: null, currency };
+
+  let min = numbers[0];
+  let max = numbers.length > 1 ? numbers[numbers.length - 1] : numbers[0];
+  if (min > max) [min, max] = [max, min];
+
+  return {
+    min: Math.round(annualize(min, unit)),
+    max: Math.round(annualize(max, unit)),
+    currency,
+  };
+}
+
+/**
+ * Annualizes structured numeric min/max figures (as opposed to parsing them
+ * out of a string) — for sources like Adzuna or USAJobs that already hand
+ * back numbers plus a rate interval.
+ */
+export function parseSalaryFigures(
+  min: number | null | undefined,
+  max: number | null | undefined,
+  unit: SalaryUnit = 'year',
+  currency: string | null = null,
+): ParsedSalary {
+  const toAnnual = (value: number | null | undefined): number | null => {
+    if (value == null || Number.isNaN(value) || value <= 0) return null;
+    return Math.round(annualize(value, unit));
+  };
+
+  const annualMin = toAnnual(min);
+  const annualMax = toAnnual(max);
+
+  if (annualMin == null && annualMax == null) return { min: null, max: null, currency };
+  if (annualMin != null && annualMax != null && annualMin > annualMax) {
+    return { min: annualMax, max: annualMin, currency };
+  }
+  return { min: annualMin, max: annualMax, currency };
+}
+
+// ---------------------------------------------------------------- fingerprint
+
+const REMOTE_LOCATION_RE = /\b(remote|anywhere|worldwide|distributed|work from home|wfh)\b/i;
+
+function canon(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+
+function coarsenLocation(job: Pick<IngestedJob, 'location' | 'remote_mode'>): string {
+  if (job.remote_mode === 'remote') return 'remote';
+  const location = job.location ?? '';
+  if (REMOTE_LOCATION_RE.test(location)) return 'remote';
+  const firstSegment = location.split(',')[0] ?? '';
+  return canon(firstSegment);
+}
+
+/**
+ * Cross-board dedupe key. Two postings of the same role on different boards
+ * (e.g. Remotive and RemoteOK) must produce the same fingerprint, so this
+ * only keys on company + title + a coarsened location — nothing
+ * source-specific like external_id or url.
+ */
+export function fingerprint(job: IngestedJob): string {
+  const company = canon(job.company);
+  const title = canon(job.title);
+  const location = coarsenLocation(job);
+  const key = `${company}|${title}|${location}`;
+  return createHash('sha256').update(key).digest('hex');
+}

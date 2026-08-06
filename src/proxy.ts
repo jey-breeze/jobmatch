@@ -1,0 +1,73 @@
+import { createServerClient } from '@supabase/ssr';
+import { NextResponse, type NextRequest } from 'next/server';
+import type { Database } from '@/lib/db';
+
+/**
+ * Next.js 16 renamed Middleware to Proxy. This refreshes the Supabase auth
+ * session on every request and gates the signed-in area.
+ *
+ * Note: this is an optimistic redirect for UX. Real authorization is enforced
+ * by RLS in Postgres and by per-page `getUser()` checks.
+ */
+
+const PUBLIC_PREFIXES = ['/login', '/signup', '/auth', '/api/cron'];
+
+// `/` is the marketing landing page: it shows a signed-out pitch and redirects
+// signed-in users itself. It must be matched EXACTLY — every pathname starts
+// with '/', so putting it in the prefix list would make the whole app public.
+const PUBLIC_EXACT = new Set(['/']);
+
+export async function proxy(request: NextRequest) {
+  let response = NextResponse.next({ request });
+
+  const supabase = createServerClient<Database>(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(cookiesToSet) {
+          for (const { name, value } of cookiesToSet) {
+            request.cookies.set(name, value);
+          }
+          response = NextResponse.next({ request });
+          for (const { name, value, options } of cookiesToSet) {
+            response.cookies.set(name, value, options);
+          }
+        },
+      },
+    },
+  );
+
+  // Do not run code between createServerClient and getUser() — it invalidates
+  // the refresh and causes random logouts.
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const { pathname } = request.nextUrl;
+  const isPublic =
+    PUBLIC_EXACT.has(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
+
+  if (!user && !isPublic) {
+    const url = request.nextUrl.clone();
+    url.pathname = '/login';
+    url.searchParams.set('next', pathname);
+    return NextResponse.redirect(url);
+  }
+
+  if (user && (pathname === '/login' || pathname === '/signup')) {
+    const url = request.nextUrl.clone();
+    url.pathname = '/feed';
+    url.search = '';
+    return NextResponse.redirect(url);
+  }
+
+  return response;
+}
+
+export const config = {
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+};

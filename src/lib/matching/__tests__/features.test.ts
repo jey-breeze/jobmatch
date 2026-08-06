@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest';
+import {
+  detectDealbreakers,
+  extractFeatures,
+  inferJobSeniority,
+  learningTokens,
+  tokenize,
+} from '../features';
+import type { IngestedJob, MatchProfile, Profile } from '@/lib/types';
+
+function makeProfile(overrides: Partial<Profile> = {}): Profile {
+  return {
+    id: 'user-1',
+    email: 'a@b.c',
+    full_name: null,
+    target_titles: ['Staff Software Engineer'],
+    seniority: ['staff'],
+    industries: ['fintech'],
+    locations: ['San Francisco'],
+    remote_modes: ['remote'],
+    min_salary: 200_000,
+    salary_currency: 'USD',
+    company_sizes: ['growth'],
+    dealbreakers: [],
+    onboarding_completed_at: '2026-01-01T00:00:00Z',
+    ...overrides,
+  };
+}
+
+function makeJob(overrides: Partial<IngestedJob> = {}): IngestedJob {
+  return {
+    source_type: 'remotive',
+    source_name: 'Remotive',
+    external_id: '1',
+    title: 'Staff Software Engineer',
+    company: 'Acme',
+    location: 'Remote',
+    remote_mode: 'remote',
+    salary_min: 200_000,
+    salary_max: 240_000,
+    salary_currency: 'USD',
+    description: 'Build things with TypeScript and Postgres.',
+    url: 'https://example.com/1',
+    posted_at: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+describe('tokenize', () => {
+  it('lowercases, splits, and drops stopwords', () => {
+    expect(tokenize('Senior Engineer of the Platform')).toEqual([
+      'senior',
+      'engineer',
+      'platform',
+    ]);
+  });
+
+  it('keeps technical tokens intact', () => {
+    expect(tokenize('C++ and C# / Node.js')).toContain('c++');
+    expect(tokenize('C++ and C# / Node.js')).toContain('c#');
+  });
+
+  it('handles null and empty input', () => {
+    expect(tokenize(null)).toEqual([]);
+    expect(tokenize('')).toEqual([]);
+  });
+});
+
+describe('inferJobSeniority', () => {
+  it.each([
+    ['Chief Technology Officer', 'exec'],
+    ['VP of Engineering', 'vp'],
+    ['Director of Product', 'director'],
+    ['Principal Engineer', 'principal'],
+    ['Staff Software Engineer', 'staff'],
+    ['Senior Backend Engineer', 'senior'],
+    ['Junior Developer', 'junior'],
+    ['Engineering Intern', 'intern'],
+  ] as const)('reads %s as %s', (title, expected) => {
+    expect(inferJobSeniority(title)).toBe(expected);
+  });
+
+  it('returns null when the title carries no level', () => {
+    expect(inferJobSeniority('Software Engineer')).toBeNull();
+  });
+});
+
+describe('extractFeatures', () => {
+  const profile: MatchProfile = { profile: makeProfile(), resume: null };
+
+  it('produces every feature in [0,1]', () => {
+    const f = extractFeatures(makeJob(), profile);
+    for (const [name, value] of Object.entries(f)) {
+      expect(value, name).toBeGreaterThanOrEqual(0);
+      expect(value, name).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('scores an exact title match far above an unrelated one', () => {
+    const exact = extractFeatures(makeJob(), profile);
+    const unrelated = extractFeatures(makeJob({ title: 'Dental Hygienist' }), profile);
+    expect(exact.title_match).toBeGreaterThan(0.9);
+    expect(unrelated.title_match).toBeLessThan(0.2);
+  });
+
+  it('penalises a work mode the user did not ask for', () => {
+    const onsite = extractFeatures(makeJob({ remote_mode: 'onsite' }), profile);
+    expect(onsite.remote_match).toBeLessThan(0.2);
+  });
+
+  it('treats unknown salary as neutral, not as bad', () => {
+    const unknown = extractFeatures(
+      makeJob({ salary_min: null, salary_max: null }),
+      profile,
+    );
+    const below = extractFeatures(
+      makeJob({ salary_min: 80_000, salary_max: 90_000 }),
+      profile,
+    );
+    expect(unknown.salary_match).toBeGreaterThan(below.salary_match);
+    expect(unknown.salary_match).toBeCloseTo(0.5, 1);
+  });
+
+  it('decays recency with age', () => {
+    const fresh = extractFeatures(makeJob(), profile);
+    const old = extractFeatures(
+      makeJob({ posted_at: new Date(Date.now() - 60 * 86_400_000).toISOString() }),
+      profile,
+    );
+    expect(fresh.recency).toBeGreaterThan(0.9);
+    expect(old.recency).toBeLessThan(0.1);
+  });
+
+  it('uses resume skills when present', () => {
+    const withResume: MatchProfile = {
+      profile: makeProfile(),
+      resume: {
+        skills: ['TypeScript', 'Postgres', 'Kubernetes'],
+        years_experience: 10,
+        titles: ['Staff Engineer'],
+        industries: ['fintech'],
+        seniority: 'staff',
+      },
+    };
+    const f = extractFeatures(makeJob(), withResume);
+    expect(f.skills_match).toBeGreaterThan(0.3);
+  });
+});
+
+describe('detectDealbreakers', () => {
+  it('only reports deal-breakers the user declared', () => {
+    const job = makeJob({ description: 'This role requires on-call rotation.' });
+    expect(detectDealbreakers(job, makeProfile())).toEqual([]);
+    expect(detectDealbreakers(job, makeProfile({ dealbreakers: ['on_call'] }))).toEqual([
+      'on_call',
+    ]);
+  });
+
+  it('flags onsite from the structured field, not just the text', () => {
+    const job = makeJob({ remote_mode: 'onsite', description: 'Great team.' });
+    expect(
+      detectDealbreakers(job, makeProfile({ dealbreakers: ['onsite_required'] })),
+    ).toEqual(['onsite_required']);
+  });
+
+  it('detects clearance and sponsorship language', () => {
+    const job = makeJob({
+      description: 'Must hold an active TS/SCI security clearance. We are unable to sponsor visas.',
+    });
+    const hits = detectDealbreakers(
+      job,
+      makeProfile({ dealbreakers: ['security_clearance', 'no_sponsorship'] }),
+    );
+    expect(hits).toContain('security_clearance');
+    expect(hits).toContain('no_sponsorship');
+  });
+});
+
+describe('learningTokens', () => {
+  it('namespaces tokens by facet', () => {
+    const tokens = learningTokens(makeJob());
+    expect(tokens).toContain('company:acme');
+    expect(tokens).toContain('source:remotive');
+    expect(tokens).toContain('remote:remote');
+    expect(tokens).toContain('seniority:staff');
+    expect(tokens.some((t) => t.startsWith('title:'))).toBe(true);
+  });
+});

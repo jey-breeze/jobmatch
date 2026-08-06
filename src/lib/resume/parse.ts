@@ -1,0 +1,64 @@
+import { z } from 'zod';
+import { structured, isLlmEnabled } from '@/lib/llm';
+import { SENIORITY_LEVELS, EMPTY_RESUME_SIGNAL, type ResumeSignal } from '@/lib/types';
+import { heuristicParseResume } from './heuristic';
+
+const resumeSignalSchema = z.object({
+  skills: z.array(z.string()).default([]),
+  years_experience: z.number().nullable().default(null),
+  titles: z.array(z.string()).default([]),
+  industries: z.array(z.string()).default([]),
+  seniority: z.enum(SENIORITY_LEVELS).nullable().default(null),
+  summary: z.string().optional(),
+});
+
+const SYSTEM_PROMPT = `You extract structured career signal from raw resume text for a job-matching app.
+Only report skills, titles, and industries that are actually present or clearly implied in the text.
+"seniority" must be your best single overall assessment of the candidate's current level, chosen from
+the given enum — pick the closest match, never invent a level outside it. If the resume gives no
+signal for a field, return an empty array (or null for years_experience/seniority). Do not fabricate
+information that is not supported by the text.`;
+
+/**
+ * Turns raw resume text into a structured `ResumeSignal`.
+ *
+ * Tries the guarded Claude call first (skipped entirely when `ANTHROPIC_API_KEY`
+ * is absent); falls back to a deterministic heuristic parser when the LLM is
+ * disabled, refuses, or errors. Never throws.
+ */
+export async function parseResumeText(
+  text: string,
+): Promise<{ signal: ResumeSignal; source: 'llm' | 'heuristic' }> {
+  const trimmed = typeof text === 'string' ? text.trim() : '';
+
+  if (!trimmed) {
+    return { signal: { ...EMPTY_RESUME_SIGNAL }, source: 'heuristic' };
+  }
+
+  if (isLlmEnabled()) {
+    const result = await structured({
+      schema: resumeSignalSchema,
+      system: SYSTEM_PROMPT,
+      prompt: `Resume text:\n\n${trimmed.slice(0, 20_000)}`,
+      effort: 'medium',
+      label: 'resume-parse',
+    });
+
+    if (result) {
+      return { signal: normalizeSignal(result), source: 'llm' };
+    }
+  }
+
+  return { signal: heuristicParseResume(trimmed), source: 'heuristic' };
+}
+
+function normalizeSignal(parsed: z.infer<typeof resumeSignalSchema>): ResumeSignal {
+  return {
+    skills: parsed.skills,
+    years_experience: parsed.years_experience,
+    titles: parsed.titles,
+    industries: parsed.industries,
+    seniority: parsed.seniority,
+    ...(parsed.summary ? { summary: parsed.summary } : {}),
+  };
+}

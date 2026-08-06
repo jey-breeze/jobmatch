@@ -1,0 +1,115 @@
+import { NextResponse, type NextRequest } from 'next/server';
+import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
+import { createClient } from '@/lib/supabase/server';
+import { runIngestionForUser } from '@/lib/ingestion/runner';
+import { scoreNewJobsForUser } from '@/lib/matching/score';
+import { isLlmEnabled } from '@/lib/llm';
+
+/**
+ * Ingestion + scoring entrypoint.
+ *
+ *   GET  — Vercel Cron. Authenticates with `Bearer $CRON_SECRET` and runs for
+ *          every user who has finished onboarding.
+ *   POST — the "Run ingestion now" button in Settings. Authenticates with the
+ *          caller's session and runs for that user only.
+ *
+ * Both paths use the service-role client because the global `jobs` table is
+ * service-role-write-only; the POST path resolves the user from their session
+ * first and scopes every operation to that id.
+ */
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+interface UserRunResult {
+  userId: string;
+  sources: Awaited<ReturnType<typeof runIngestionForUser>>;
+  scored: number;
+  error?: string;
+}
+
+async function runForUser(
+  supabase: ReturnType<typeof createServiceClient>,
+  userId: string,
+): Promise<UserRunResult> {
+  try {
+    const sources = await runIngestionForUser(supabase, userId);
+    const scored = await scoreNewJobsForUser(supabase, userId, {
+      useLlm: isLlmEnabled(),
+      limit: 100,
+    });
+    return { userId, sources, scored };
+  } catch (error) {
+    return {
+      userId,
+      sources: [],
+      scored: 0,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+function serviceRoleMissing() {
+  return NextResponse.json(
+    {
+      error:
+        'SUPABASE_SERVICE_ROLE_KEY is not set. Ingestion writes to the global jobs ' +
+        'table and needs it. Copy it from Supabase > Project Settings > API keys.',
+    },
+    { status: 503 },
+  );
+}
+
+/** Vercel Cron — runs every active user. */
+export async function GET(request: NextRequest) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) {
+    return NextResponse.json({ error: 'CRON_SECRET is not configured' }, { status: 503 });
+  }
+  if (request.headers.get('authorization') !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  if (!hasServiceRole()) return serviceRoleMissing();
+
+  const supabase = createServiceClient();
+  const { data: profiles, error } = await supabase
+    .from('profiles')
+    .select('id')
+    .not('onboarding_completed_at', 'is', null);
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  const results: UserRunResult[] = [];
+  for (const profile of profiles ?? []) {
+    results.push(await runForUser(supabase, profile.id));
+  }
+
+  return NextResponse.json({
+    ok: true,
+    users: results.length,
+    llm: isLlmEnabled(),
+    results,
+  });
+}
+
+/** Settings "Run ingestion now" — the signed-in user only. */
+export async function POST() {
+  const userClient = await createClient();
+  const {
+    data: { user },
+  } = await userClient.auth.getUser();
+
+  if (!user) {
+    return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
+  }
+  if (!hasServiceRole()) return serviceRoleMissing();
+
+  const result = await runForUser(createServiceClient(), user.id);
+
+  return NextResponse.json(
+    { ok: !result.error, llm: isLlmEnabled(), ...result },
+    { status: result.error ? 500 : 200 },
+  );
+}

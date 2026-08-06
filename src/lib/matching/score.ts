@@ -1,0 +1,260 @@
+/**
+ * Scoring orchestration: cold start blended with the learned model.
+ *
+ *   final = coldStart * (1 - blend) + learned * blend
+ *
+ * `coldStart` is the LLM score when a key is configured, otherwise the
+ * deterministic heuristic. `blend` ramps from 0 to 0.8 as the user makes
+ * decisions, so early scores are trustworthy and later ones reflect what the
+ * user has actually approved, saved, and applied to.
+ */
+
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '@/lib/db';
+import {
+  EMPTY_RESUME_SIGNAL,
+  type Job,
+  type MatchProfile,
+  type MatchResult,
+  type Profile,
+  type ResumeSignal,
+  type ScoreSource,
+  type ScoringState,
+  type TokenAffinities,
+} from '@/lib/types';
+import { detectDealbreakers, extractFeatures, learningTokens } from './features';
+import {
+  DEFAULT_WEIGHTS,
+  normalizeWeights,
+  scoreWithWeights,
+  summarize,
+  tokenBonusFor,
+} from './heuristic';
+import { scoreJobWithLlm } from './llm';
+
+export const MAX_LEARNED_BLEND = 0.8;
+/** Decisions at which the learned model reaches half its maximum influence. */
+export const BLEND_HALF_LIFE = 6;
+
+/**
+ * How much the learned model counts, given how many decisions we've seen.
+ *
+ * Saturating curve rather than a linear ramp: the first few decisions have to
+ * move the feed visibly (otherwise the learning looks broken), but the learned
+ * model never fully displaces the cold-start score.
+ *
+ *   1 decision  -> 0.11    5 decisions -> 0.36    25 decisions -> 0.65
+ */
+export function learnedBlend(decisionCount: number): number {
+  if (decisionCount <= 0) return 0;
+  return (MAX_LEARNED_BLEND * decisionCount) / (decisionCount + BLEND_HALF_LIFE);
+}
+
+export interface ColdStart {
+  score: number;
+  reasoning: string;
+}
+
+/** Pure: everything needed to produce a match, with no I/O. */
+export function computeMatch(
+  job: Parameters<typeof extractFeatures>[0],
+  matchProfile: MatchProfile,
+  state: ScoringState,
+  coldStart?: ColdStart | null,
+): MatchResult {
+  const features = extractFeatures(job, matchProfile);
+  const dealbreakers = detectDealbreakers(job, matchProfile.profile);
+
+  const heuristic = scoreWithWeights(features, DEFAULT_WEIGHTS, dealbreakers);
+
+  const tokens = learningTokens(job);
+  const bonus = tokenBonusFor(tokens, state.token_affinities);
+  const learned = scoreWithWeights(features, state.weights, dealbreakers, bonus);
+
+  const blend = learnedBlend(state.decision_count);
+  const baseScore = coldStart?.score ?? heuristic.score;
+  const score = Math.max(
+    0,
+    Math.min(100, Math.round(baseScore * (1 - blend) + learned.score * blend)),
+  );
+
+  let scored_by: ScoreSource;
+  if (blend >= 0.15) scored_by = 'learned';
+  else if (coldStart) scored_by = 'llm';
+  else scored_by = 'heuristic';
+
+  const reasoning =
+    coldStart?.reasoning?.trim() || summarize(learned.explanations, dealbreakers);
+
+  return {
+    score,
+    reasoning,
+    scored_by,
+    signals: {
+      features,
+      explanations: learned.explanations,
+      dealbreakers_hit: dealbreakers,
+      learned_blend: Number(blend.toFixed(3)),
+      heuristic_score: heuristic.score,
+      ...(coldStart ? { llm_score: coldStart.score } : {}),
+    },
+  };
+}
+
+// ---------------------------------------------------------------- loaders
+
+export async function loadMatchProfile(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+): Promise<MatchProfile | null> {
+  const [{ data: profile }, { data: resume }] = await Promise.all([
+    supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+    supabase
+      .from('resumes')
+      .select('parsed, parse_status')
+      .eq('user_id', userId)
+      .eq('is_active', true)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  if (!profile) return null;
+
+  let signal: ResumeSignal | null = null;
+  if (resume?.parse_status === 'parsed' && resume.parsed && typeof resume.parsed === 'object') {
+    signal = { ...EMPTY_RESUME_SIGNAL, ...(resume.parsed as Partial<ResumeSignal>) };
+  }
+
+  return { profile: profile as Profile, resume: signal };
+}
+
+export async function loadScoringState(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+): Promise<ScoringState> {
+  const { data } = await supabase
+    .from('scoring_weights')
+    .select('weights, token_affinities, decision_count')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  return {
+    weights: normalizeWeights(data?.weights as Partial<typeof DEFAULT_WEIGHTS> | null),
+    token_affinities: (data?.token_affinities as TokenAffinities | null) ?? {},
+    decision_count: data?.decision_count ?? 0,
+  };
+}
+
+// ---------------------------------------------------------------- scoring runs
+
+/**
+ * Score every job this user has no `job_matches` row for yet.
+ * Uses the LLM for cold start when a key is configured, else the heuristic.
+ */
+export async function scoreNewJobsForUser(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  opts: { limit?: number; useLlm?: boolean } = {},
+): Promise<number> {
+  const limit = opts.limit ?? 100;
+
+  const matchProfile = await loadMatchProfile(supabase, userId);
+  if (!matchProfile) return 0;
+
+  const state = await loadScoringState(supabase, userId);
+
+  const { data: scored } = await supabase
+    .from('job_matches')
+    .select('job_id')
+    .eq('user_id', userId);
+  const scoredIds = new Set((scored ?? []).map((r) => r.job_id));
+
+  const { data: jobs } = await supabase
+    .from('jobs')
+    .select('*')
+    .order('posted_at', { ascending: false, nullsFirst: false })
+    .limit(limit + scoredIds.size);
+
+  const pending = (jobs ?? []).filter((j) => !scoredIds.has(j.id)).slice(0, limit);
+  if (pending.length === 0) return 0;
+
+  const rows = [];
+  for (const job of pending) {
+    const coldStart = opts.useLlm
+      ? await scoreJobWithLlm(job as unknown as Job, matchProfile)
+      : null;
+    const result = computeMatch(job as unknown as Job, matchProfile, state, coldStart);
+    rows.push({
+      user_id: userId,
+      job_id: job.id,
+      score: result.score,
+      reasoning: result.reasoning,
+      signals: result.signals as unknown as Database['public']['Tables']['job_matches']['Insert']['signals'],
+      scored_by: result.scored_by,
+      model: result.model ?? null,
+    });
+  }
+
+  const { error } = await supabase
+    .from('job_matches')
+    .upsert(rows, { onConflict: 'user_id,job_id' });
+  if (error) throw new Error(`Failed to persist job matches: ${error.message}`);
+
+  return rows.length;
+}
+
+/**
+ * Recompute scores for jobs the user has already been shown, using the current
+ * learned state. Called after a decision so the nudge is immediately visible.
+ * Reuses the stored cold-start score rather than re-calling the LLM.
+ */
+export async function rescoreExistingMatches(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  limit = 300,
+): Promise<number> {
+  const matchProfile = await loadMatchProfile(supabase, userId);
+  if (!matchProfile) return 0;
+
+  const state = await loadScoringState(supabase, userId);
+
+  const { data: matches } = await supabase
+    .from('job_matches')
+    .select('job_id, signals, jobs(*)')
+    .eq('user_id', userId)
+    .limit(limit);
+
+  if (!matches || matches.length === 0) return 0;
+
+  const rows = [];
+  for (const m of matches) {
+    const job = m.jobs as unknown as Job | null;
+    if (!job) continue;
+
+    const prior = m.signals as { llm_score?: number } | null;
+    const coldStart =
+      typeof prior?.llm_score === 'number'
+        ? { score: prior.llm_score, reasoning: '' }
+        : null;
+
+    const result = computeMatch(job, matchProfile, state, coldStart);
+    rows.push({
+      user_id: userId,
+      job_id: job.id,
+      score: result.score,
+      reasoning: result.reasoning,
+      signals: result.signals as unknown as Database['public']['Tables']['job_matches']['Insert']['signals'],
+      scored_by: result.scored_by,
+    });
+  }
+
+  if (rows.length === 0) return 0;
+
+  const { error } = await supabase
+    .from('job_matches')
+    .upsert(rows, { onConflict: 'user_id,job_id' });
+  if (error) throw new Error(`Failed to rescore matches: ${error.message}`);
+
+  return rows.length;
+}

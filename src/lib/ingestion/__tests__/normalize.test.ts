@@ -1,0 +1,208 @@
+import { describe, expect, it } from 'vitest';
+import {
+  fingerprint,
+  inferRemoteMode,
+  normalizeText,
+  parseSalary,
+  parseSalaryFigures,
+  truncateDescription,
+  MAX_DESCRIPTION_CHARS,
+} from '../normalize';
+import type { IngestedJob } from '@/lib/types';
+
+function makeJob(overrides: Partial<IngestedJob>): IngestedJob {
+  return {
+    source_type: 'remotive',
+    source_name: 'Remotive',
+    external_id: '1',
+    title: 'Senior Backend Engineer',
+    company: 'Acme Corp',
+    location: 'Remote',
+    remote_mode: 'remote',
+    salary_min: null,
+    salary_max: null,
+    salary_currency: null,
+    description: null,
+    url: 'https://example.com/job/1',
+    posted_at: null,
+    ...overrides,
+  };
+}
+
+describe('normalizeText', () => {
+  it('collapses whitespace and strips HTML tags', () => {
+    expect(normalizeText('<p>Hello   \n\n  world</p>')).toBe('Hello world');
+  });
+
+  it('decodes common named entities', () => {
+    expect(normalizeText('Fish &amp; Chips &mdash; great job')).toBe('Fish & Chips — great job');
+  });
+
+  it('decodes double-encoded entities (Greenhouse-style content)', () => {
+    // Simulates Greenhouse's `content` field: the HTML tags themselves are
+    // entity-encoded, so "&lt;h2&gt;" must decode to "<h2>" before tags are
+    // stripped, not be left as literal text.
+    const input = '&lt;h2&gt;Who we are&lt;/h2&gt;&lt;p&gt;We do things&amp;nbsp;here.&lt;/p&gt;';
+    expect(normalizeText(input)).toBe('Who we are We do things here.');
+  });
+
+  it('returns empty string for null/undefined/empty input', () => {
+    expect(normalizeText(null)).toBe('');
+    expect(normalizeText(undefined)).toBe('');
+    expect(normalizeText('')).toBe('');
+  });
+});
+
+describe('truncateDescription', () => {
+  it('leaves short text untouched', () => {
+    expect(truncateDescription('short')).toBe('short');
+  });
+
+  it('caps at MAX_DESCRIPTION_CHARS', () => {
+    const long = 'x'.repeat(MAX_DESCRIPTION_CHARS + 500);
+    const result = truncateDescription(long);
+    expect(result).not.toBeNull();
+    expect(result?.length).toBe(MAX_DESCRIPTION_CHARS);
+  });
+
+  it('returns null for empty input', () => {
+    expect(truncateDescription(null)).toBeNull();
+    expect(truncateDescription('')).toBeNull();
+  });
+});
+
+describe('inferRemoteMode', () => {
+  it('detects remote from a location string', () => {
+    expect(inferRemoteMode('Remote (US)')).toBe('remote');
+    expect(inferRemoteMode('Anywhere in the world')).toBe('remote');
+    expect(inferRemoteMode('Work from home, flexible hours')).toBe('remote');
+  });
+
+  it('detects hybrid over remote when both appear', () => {
+    expect(inferRemoteMode('Hybrid - NYC (2 days remote)')).toBe('hybrid');
+  });
+
+  it('detects onsite', () => {
+    expect(inferRemoteMode('On-site in San Francisco, CA')).toBe('onsite');
+    expect(inferRemoteMode('This role requires in-person attendance daily')).toBe('onsite');
+  });
+
+  it('treats negated remote as onsite', () => {
+    expect(inferRemoteMode('This is not a remote position')).toBe('onsite');
+  });
+
+  it('returns null when nothing is detectable', () => {
+    expect(inferRemoteMode('New York, NY (HQ)')).toBeNull();
+    expect(inferRemoteMode(null)).toBeNull();
+    expect(inferRemoteMode('')).toBeNull();
+  });
+});
+
+describe('parseSalary', () => {
+  it('parses an hourly rate and annualizes it (x2080)', () => {
+    expect(parseSalary('$45/hr')).toEqual({ min: 93600, max: 93600, currency: 'USD' });
+    expect(parseSalary('$40 per hour')).toEqual({ min: 83200, max: 83200, currency: 'USD' });
+  });
+
+  it('parses a "k" suffix figure', () => {
+    expect(parseSalary('$120k')).toEqual({ min: 120000, max: 120000, currency: 'USD' });
+  });
+
+  it('parses a salary range', () => {
+    expect(parseSalary('$100k - $130k')).toEqual({ min: 100000, max: 130000, currency: 'USD' });
+  });
+
+  it('parses a non-USD range', () => {
+    expect(parseSalary('£60k - £75k')).toEqual({ min: 60000, max: 75000, currency: 'GBP' });
+  });
+
+  it('returns nulls for unparseable input rather than guessing', () => {
+    expect(parseSalary('Competitive salary')).toEqual({ min: null, max: null, currency: null });
+    expect(parseSalary(null)).toEqual({ min: null, max: null, currency: null });
+    expect(parseSalary('')).toEqual({ min: null, max: null, currency: null });
+  });
+});
+
+describe('parseSalaryFigures', () => {
+  it('annualizes structured hourly figures', () => {
+    expect(parseSalaryFigures(40, 60, 'hour', 'USD')).toEqual({
+      min: 83200,
+      max: 124800,
+      currency: 'USD',
+    });
+  });
+
+  it('passes through annual figures unchanged', () => {
+    expect(parseSalaryFigures(90000, 120000, 'year', 'USD')).toEqual({
+      min: 90000,
+      max: 120000,
+      currency: 'USD',
+    });
+  });
+
+  it('treats zero/negative as unknown, not guessing', () => {
+    expect(parseSalaryFigures(0, 0, 'year', 'USD')).toEqual({ min: null, max: null, currency: 'USD' });
+  });
+
+  it('returns nulls when both figures are missing', () => {
+    expect(parseSalaryFigures(null, null, 'year', 'USD')).toEqual({
+      min: null,
+      max: null,
+      currency: 'USD',
+    });
+  });
+});
+
+describe('fingerprint', () => {
+  it('collapses the same role posted on two different boards', () => {
+    const remotive = makeJob({
+      source_type: 'remotive',
+      title: 'Senior Backend Engineer',
+      company: 'Acme Corp',
+      location: 'Americas, Europe',
+      remote_mode: 'remote',
+    });
+    const remoteok = makeJob({
+      source_type: 'remoteok',
+      title: 'Senior Backend Engineer',
+      company: 'Acme Corp',
+      location: 'Worldwide',
+      remote_mode: 'remote',
+    });
+
+    expect(fingerprint(remotive)).toBe(fingerprint(remoteok));
+  });
+
+  it('is insensitive to case and punctuation in company/title', () => {
+    const a = makeJob({ title: 'Senior Backend Engineer', company: 'Acme Corp' });
+    const b = makeJob({ title: 'senior   backend-engineer', company: 'ACME, Corp.' });
+
+    expect(fingerprint(a)).toBe(fingerprint(b));
+  });
+
+  it('distinguishes genuinely different roles', () => {
+    const a = makeJob({ title: 'Senior Backend Engineer', company: 'Acme Corp' });
+    const b = makeJob({ title: 'Senior Frontend Engineer', company: 'Acme Corp' });
+    const c = makeJob({ title: 'Senior Backend Engineer', company: 'Widgets Inc' });
+
+    expect(fingerprint(a)).not.toBe(fingerprint(b));
+    expect(fingerprint(a)).not.toBe(fingerprint(c));
+  });
+
+  it('distinguishes non-remote roles by coarsened location', () => {
+    const nyc = makeJob({
+      title: 'Product Designer',
+      company: 'Acme Corp',
+      location: 'New York, NY',
+      remote_mode: 'onsite',
+    });
+    const sf = makeJob({
+      title: 'Product Designer',
+      company: 'Acme Corp',
+      location: 'San Francisco, CA',
+      remote_mode: 'onsite',
+    });
+
+    expect(fingerprint(nyc)).not.toBe(fingerprint(sf));
+  });
+});

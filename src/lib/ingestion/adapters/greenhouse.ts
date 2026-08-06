@@ -1,0 +1,110 @@
+import type { IngestedJob, JobSourceAdapter, SourceConfigField } from '@/lib/types';
+import { inferRemoteModeFrom, normalizeText, truncateDescription } from '../normalize';
+
+/**
+ * GET https://boards-api.greenhouse.io/v1/boards/{board_token}/jobs?content=true
+ * Verified live 2026-07-31 against boards-api.greenhouse.io/v1/boards/stripe/jobs:
+ *   { "jobs": [ { id, title, absolute_url, location: { name }, content,
+ *     company_name, first_published, updated_at } ], "meta": { total } }
+ * `content` is HTML-escaped — the tags themselves come through as entities
+ * (e.g. "&lt;h2&gt;"), so normalizeText's double-decode is required, not
+ * just tag-stripping.
+ */
+
+interface GreenhouseJob {
+  id: number;
+  title?: string;
+  absolute_url?: string;
+  company_name?: string;
+  location?: { name?: string };
+  content?: string;
+  first_published?: string;
+  updated_at?: string;
+}
+
+interface GreenhouseResponse {
+  jobs?: GreenhouseJob[];
+}
+
+const configFields: SourceConfigField[] = [
+  {
+    key: 'board_token',
+    label: 'Greenhouse board token',
+    placeholder: 'e.g. stripe',
+    help: 'The slug from the company\'s Greenhouse board URL: boards.greenhouse.io/<token>.',
+    required: true,
+  },
+];
+
+export const greenhouseAdapter: JobSourceAdapter = {
+  type: 'greenhouse',
+  label: 'Greenhouse',
+  description: 'Direct-from-company listings hosted on Greenhouse. Add one source per company board token.',
+  keyless: true,
+  configFields,
+  async fetchJobs(config, ctx): Promise<IngestedJob[]> {
+    const boardToken = config.board_token?.trim();
+    if (!boardToken) {
+      throw new Error('Greenhouse: missing required config value "board_token"');
+    }
+
+    const res = await ctx.fetch(
+      `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(boardToken)}/jobs?content=true`,
+    );
+    if (!res.ok) {
+      throw new Error(`Greenhouse: request failed with status ${res.status} for board "${boardToken}"`);
+    }
+
+    const data = (await res.json()) as GreenhouseResponse;
+    if (!Array.isArray(data.jobs)) {
+      throw new Error('Greenhouse: malformed response, expected .jobs[]');
+    }
+
+    const sinceMs = ctx.since ? new Date(ctx.since).getTime() : null;
+    const jobs: IngestedJob[] = [];
+
+    for (const item of data.jobs) {
+      if (!item || typeof item !== 'object') continue;
+      const title = item.title?.trim() ?? '';
+      const url = item.absolute_url?.trim() ?? '';
+      if (!title || !url) continue;
+
+      const company = item.company_name?.trim() || boardToken;
+
+      const postedAt = item.first_published
+        ? new Date(item.first_published).toISOString()
+        : item.updated_at
+          ? new Date(item.updated_at).toISOString()
+          : null;
+      if (sinceMs != null && postedAt) {
+        const postedMs = new Date(postedAt).getTime();
+        if (!Number.isNaN(postedMs) && postedMs < sinceMs) continue;
+      }
+
+      const location = item.location?.name?.trim() || null;
+      const description = truncateDescription(normalizeText(item.content ?? ''));
+      const inferredRemote = inferRemoteModeFrom({ location, title, description });
+
+      jobs.push({
+        source_type: 'greenhouse',
+        source_name: `Greenhouse: ${boardToken}`,
+        external_id: String(item.id),
+        title,
+        company,
+        location,
+        remote_mode: inferredRemote,
+        salary_min: null,
+        salary_max: null,
+        salary_currency: null,
+        description,
+        url,
+        posted_at: postedAt,
+        raw: item,
+      });
+
+      if (jobs.length >= ctx.limit) break;
+    }
+
+    return jobs;
+  },
+};

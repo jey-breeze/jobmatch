@@ -1,0 +1,292 @@
+/**
+ * Shared domain types — the single source of truth for the whole app.
+ *
+ * These mirror the database enums in supabase/migrations/*_core_schema.sql.
+ * Nothing in the codebase should redeclare these shapes; import from here.
+ */
+
+// ---------------------------------------------------------------- enums
+
+export const JOB_SOURCE_TYPES = [
+  'remotive',
+  'remoteok',
+  'greenhouse',
+  'lever',
+  'ashby',
+  'adzuna',
+  'usajobs',
+  'linkedin_email',
+] as const;
+export type JobSourceType = (typeof JOB_SOURCE_TYPES)[number];
+
+export const REMOTE_MODES = ['remote', 'hybrid', 'onsite'] as const;
+export type RemoteMode = (typeof REMOTE_MODES)[number];
+
+export const SENIORITY_LEVELS = [
+  'intern',
+  'junior',
+  'mid',
+  'senior',
+  'staff',
+  'principal',
+  'director',
+  'vp',
+  'exec',
+] as const;
+export type SeniorityLevel = (typeof SENIORITY_LEVELS)[number];
+
+/** Ordinal position of each seniority level, used for distance-based scoring. */
+export const SENIORITY_RANK: Record<SeniorityLevel, number> = {
+  intern: 0,
+  junior: 1,
+  mid: 2,
+  senior: 3,
+  staff: 4,
+  principal: 5,
+  director: 6,
+  vp: 7,
+  exec: 8,
+};
+
+export const COMPANY_SIZES = [
+  'seed',
+  'early',
+  'growth',
+  'midmarket',
+  'large',
+  'enterprise',
+] as const;
+export type CompanySize = (typeof COMPANY_SIZES)[number];
+
+export const DEALBREAKERS = [
+  'travel',
+  'on_call',
+  'onsite_required',
+  'no_sponsorship',
+  'contract_only',
+  'security_clearance',
+  'unpaid_equity_only',
+] as const;
+export type Dealbreaker = (typeof DEALBREAKERS)[number];
+
+export const DECISION_ACTIONS = ['approve', 'deny', 'save', 'applied'] as const;
+export type DecisionAction = (typeof DECISION_ACTIONS)[number];
+
+export type ScoreSource = 'llm' | 'heuristic' | 'learned';
+
+/** Derived feed status (see the `job_feed` view). */
+export type FeedStatus = 'pending' | 'approve' | 'deny' | 'save' | 'applied';
+
+// ---------------------------------------------------------------- profile
+
+/** Structured onboarding answers. Never free text — scoring consumes these directly. */
+export interface Profile {
+  id: string;
+  email: string | null;
+  full_name: string | null;
+  target_titles: string[];
+  seniority: SeniorityLevel[];
+  industries: string[];
+  locations: string[];
+  remote_modes: RemoteMode[];
+  min_salary: number | null;
+  salary_currency: string;
+  company_sizes: CompanySize[];
+  dealbreakers: Dealbreaker[];
+  onboarding_completed_at: string | null;
+}
+
+/** Structured signal extracted from an uploaded resume. */
+export interface ResumeSignal {
+  skills: string[];
+  years_experience: number | null;
+  titles: string[];
+  industries: string[];
+  seniority: SeniorityLevel | null;
+  summary?: string;
+}
+
+export const EMPTY_RESUME_SIGNAL: ResumeSignal = {
+  skills: [],
+  years_experience: null,
+  titles: [],
+  industries: [],
+  seniority: null,
+};
+
+/** Everything the matching engine knows about the user. */
+export interface MatchProfile {
+  profile: Profile;
+  resume: ResumeSignal | null;
+}
+
+// ---------------------------------------------------------------- jobs
+
+/** A listing as produced by an ingestion adapter, before dedupe/persistence. */
+export interface IngestedJob {
+  source_type: JobSourceType;
+  source_name: string;
+  external_id: string | null;
+  title: string;
+  company: string;
+  location: string | null;
+  remote_mode: RemoteMode | null;
+  salary_min: number | null;
+  salary_max: number | null;
+  salary_currency: string | null;
+  description: string | null;
+  url: string;
+  posted_at: string | null; // ISO 8601
+  raw?: unknown;
+}
+
+/** A persisted listing (global table — shared across all tenants). */
+export interface Job extends IngestedJob {
+  id: string;
+  fingerprint: string;
+  first_seen_at: string;
+}
+
+// ---------------------------------------------------------------- sources
+
+/** Declarative config field, rendered by the Settings "add a source" UI. */
+export interface SourceConfigField {
+  key: string;
+  label: string;
+  placeholder?: string;
+  help?: string;
+  required: boolean;
+  secret?: boolean;
+}
+
+export interface JobSource {
+  id: string;
+  user_id: string;
+  name: string;
+  type: JobSourceType;
+  config: Record<string, string>;
+  active: boolean;
+  last_run_at: string | null;
+  last_run_status: 'ok' | 'error' | null;
+  last_run_message: string | null;
+  last_run_job_count: number | null;
+}
+
+/**
+ * The extension point for new job sources.
+ *
+ * To add a source that fits an existing shape (another Greenhouse company,
+ * another API-key board), no code is needed — add a row to `job_sources` from
+ * the Settings UI. To add a genuinely new source TYPE:
+ *   1. add the type to JOB_SOURCE_TYPES above and to the `job_source_type`
+ *      Postgres enum via a migration
+ *   2. create src/lib/ingestion/adapters/<name>.ts exporting a JobSourceAdapter
+ *   3. register it in src/lib/ingestion/registry.ts
+ * Nothing else needs to change — the runner, normalizer, dedupe, scoring and
+ * Settings UI are all driven off the registry.
+ */
+export interface JobSourceAdapter {
+  type: JobSourceType;
+  label: string;
+  /** Short description shown in the Settings UI. */
+  description: string;
+  /** Whether this source works with no credentials. */
+  keyless: boolean;
+  configFields: SourceConfigField[];
+  /** Fetch listings. Must throw on hard failure; the runner records the error. */
+  fetchJobs(
+    config: Record<string, string>,
+    ctx: AdapterContext,
+  ): Promise<IngestedJob[]>;
+}
+
+export interface AdapterContext {
+  /** Adapters must respect this — the runner caps per-source volume. */
+  limit: number;
+  /** Only return listings posted at/after this ISO timestamp when the API supports it. */
+  since?: string;
+  fetch: typeof fetch;
+}
+
+// ---------------------------------------------------------------- scoring
+
+export const FEATURE_NAMES = [
+  'title_match',
+  'seniority_match',
+  'industry_match',
+  'location_match',
+  'remote_match',
+  'salary_match',
+  'company_size_match',
+  'skills_match',
+  'recency',
+] as const;
+export type FeatureName = (typeof FEATURE_NAMES)[number];
+
+/** Every feature is normalized to [0, 1]. */
+export type FeatureVector = Record<FeatureName, number>;
+
+/** Per-feature weights, learned over time. Non-negative. */
+export type FeatureWeights = Record<FeatureName, number>;
+
+/**
+ * Learned per-token affinities, e.g. { 'title:staff': 0.4, 'company:stripe': -0.2 }.
+ * Namespaced by facet so tokens from different facets never collide.
+ */
+export type TokenAffinities = Record<string, number>;
+
+export interface ScoringState {
+  weights: FeatureWeights;
+  token_affinities: TokenAffinities;
+  decision_count: number;
+}
+
+export interface ScoreExplanation {
+  feature: FeatureName;
+  value: number;
+  weight: number;
+  /** Share of the final score attributable to this feature, in points. */
+  contribution: number;
+  note: string;
+}
+
+export interface MatchResult {
+  score: number; // 0-100
+  reasoning: string;
+  scored_by: ScoreSource;
+  model?: string;
+  signals: {
+    features: FeatureVector;
+    explanations: ScoreExplanation[];
+    dealbreakers_hit: Dealbreaker[];
+    /** Weight given to the learned score when blending with the cold-start score. */
+    learned_blend: number;
+    heuristic_score: number;
+    llm_score?: number;
+  };
+}
+
+// ---------------------------------------------------------------- feed
+
+export interface FeedItem {
+  job_id: string;
+  title: string;
+  company: string;
+  location: string | null;
+  remote_mode: RemoteMode | null;
+  salary_min: number | null;
+  salary_max: number | null;
+  salary_currency: string | null;
+  description: string | null;
+  url: string;
+  source_type: JobSourceType;
+  source_name: string | null;
+  posted_at: string | null;
+  first_seen_at: string;
+  score: number;
+  reasoning: string | null;
+  signals: MatchResult['signals'];
+  scored_by: ScoreSource;
+  scored_at: string;
+  status: FeedStatus;
+}
