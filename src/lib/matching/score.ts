@@ -31,6 +31,7 @@ import {
   tokenBonusFor,
 } from './heuristic';
 import { scoreJobWithLlm } from './llm';
+import { claimLlmCalls, LLM_SCORE_TOP_N } from './llmBudget';
 
 export const MAX_LEARNED_BLEND = 0.8;
 /** Decisions at which the learned model reaches half its maximum influence. */
@@ -53,6 +54,7 @@ export function learnedBlend(decisionCount: number): number {
 export interface ColdStart {
   score: number;
   reasoning: string;
+  model?: string;
 }
 
 /** Pure: everything needed to produce a match, with no I/O. */
@@ -90,6 +92,7 @@ export function computeMatch(
     score,
     reasoning,
     scored_by,
+    model: coldStart?.model,
     signals: {
       features,
       explanations: learned.explanations,
@@ -99,6 +102,24 @@ export function computeMatch(
       ...(coldStart ? { llm_score: coldStart.score } : {}),
     },
   };
+}
+
+/**
+ * Pure: rank jobs by the deterministic heuristic and return the ids of the
+ * top `topN` — the pool eligible for an LLM refinement. Cheap enough to run
+ * over every pending job so the LLM budget goes to the most promising ones
+ * first, rather than whichever happened to be fetched first.
+ */
+export function selectLlmCandidates(jobs: Job[], matchProfile: MatchProfile, topN: number): string[] {
+  return jobs
+    .map((job) => {
+      const features = extractFeatures(job, matchProfile);
+      const dealbreakers = detectDealbreakers(job, matchProfile.profile);
+      return { id: job.id, score: scoreWithWeights(features, DEFAULT_WEIGHTS, dealbreakers).score };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, topN)
+    .map((r) => r.id);
 }
 
 // ---------------------------------------------------------------- loaders
@@ -179,9 +200,19 @@ export async function scoreNewJobsForUser(
   const pending = (jobs ?? []).filter((j) => !scoredIds.has(j.id)).slice(0, limit);
   if (pending.length === 0) return 0;
 
+  // Heuristic-score everything first — cheap, deterministic, no I/O — then
+  // gate the expensive LLM refinement to the most promising candidates
+  // within today's per-user call budget (see PLAN-Aug25.md Phase 0).
+  let llmEligible = new Set<string>();
+  if (opts.useLlm) {
+    const candidateIds = selectLlmCandidates(pending as unknown as Job[], matchProfile, LLM_SCORE_TOP_N);
+    const granted = await claimLlmCalls(supabase, userId, candidateIds.length);
+    llmEligible = new Set(candidateIds.slice(0, granted));
+  }
+
   const rows = [];
   for (const job of pending) {
-    const coldStart = opts.useLlm
+    const coldStart = llmEligible.has(job.id)
       ? await scoreJobWithLlm(job as unknown as Job, matchProfile)
       : null;
     const result = computeMatch(job as unknown as Job, matchProfile, state, coldStart);

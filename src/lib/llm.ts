@@ -13,6 +13,14 @@ import type { z } from 'zod';
 
 export const LLM_MODEL = 'claude-opus-5';
 
+/**
+ * Match scoring runs once per (user, new job) and, unthrottled, dominates the
+ * Anthropic bill — see PLAN-Aug25.md Phase 0. Haiku is materially cheaper and
+ * plenty for a bounded 0-100 relevance call; keep Opus for the low-volume,
+ * higher-stakes resume parse.
+ */
+export const MATCH_LLM_MODEL = 'claude-haiku-4-5-20251001';
+
 export function isLlmEnabled(): boolean {
   return Boolean(process.env.ANTHROPIC_API_KEY?.trim());
 }
@@ -35,6 +43,8 @@ export interface StructuredCallOptions<T extends z.ZodType> {
   maxTokens?: number;
   /** Label used in error logs so a failure is traceable to a feature. */
   label: string;
+  /** Defaults to LLM_MODEL; pass MATCH_LLM_MODEL (or another) to override. */
+  model?: string;
 }
 
 /**
@@ -48,12 +58,13 @@ export async function structured<T extends z.ZodType>({
   effort = 'low',
   maxTokens = 4096,
   label,
+  model = LLM_MODEL,
 }: StructuredCallOptions<T>): Promise<z.infer<T> | null> {
   if (!isLlmEnabled()) return null;
 
   try {
     const response = await getClient().messages.parse({
-      model: LLM_MODEL,
+      model,
       max_tokens: maxTokens,
       system,
       output_config: {

@@ -6,7 +6,7 @@
  */
 
 import { z } from 'zod';
-import { isLlmEnabled, LLM_MODEL, structured } from '@/lib/llm';
+import { isLlmEnabled, MATCH_LLM_MODEL, structured } from '@/lib/llm';
 import type { IngestedJob, Job, MatchProfile } from '@/lib/types';
 
 const MatchSchema = z.object({
@@ -99,6 +99,7 @@ export async function scoreJobWithLlm(
     effort: 'low',
     maxTokens: 2048,
     label: 'match-score',
+    model: MATCH_LLM_MODEL,
   });
 
   if (!result) return null;
@@ -106,6 +107,6 @@ export async function scoreJobWithLlm(
   return {
     score: Math.max(0, Math.min(100, Math.round(result.score))),
     reasoning: result.reasoning,
-    model: LLM_MODEL,
+    model: MATCH_LLM_MODEL,
   };
 }

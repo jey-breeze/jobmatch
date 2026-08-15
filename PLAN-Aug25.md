@@ -105,7 +105,7 @@ Config fields: `tenant`, `datacenter` (wd1/wd3/wd5), `site` (usually `External`)
 ### Phase 0 — De-risk · Aug 4–6 (Tue–Thu) · ~4 hours total
 - [ ] `rm .git/index.lock`, `git add -A`, first commit, push to a **private** GitHub repo
 - [ ] Rotate the Supabase anon key + service role key; delete the seed account `jesse@jobmatch.test`; scrub `docs/DEPLOY.md` of the key and password; confirm `.env.local` is gitignored
-- [ ] **Cut LLM cost.** Switch cold-start to Haiku 4.5, *and* gate it: heuristic-score everything, LLM-score only the top ~40 per user per day. Takes the beta from ~$700–1,500 to ~$20–40. Add a per-user daily call cap so one user can't run up the bill.
+- [x] **Cut LLM cost.** Switch cold-start to Haiku 4.5, *and* gate it: heuristic-score everything, LLM-score only the top ~40 per user per day. Takes the beta from ~$700–1,500 to ~$20–40. Add a per-user daily call cap so one user can't run up the bill.
 - [ ] Decide on Adzuna — email them for written consent or disable the adapter
 - [ ] Deploy to Vercel and confirm the app is live
 

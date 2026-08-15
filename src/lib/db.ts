@@ -220,6 +220,22 @@ export type Database = {
         Update: Partial<Database['public']['Tables']['scoring_weights']['Insert']>;
         Relationships: [];
       };
+      llm_usage: {
+        Row: {
+          user_id: string;
+          day: string;
+          calls: number;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          day?: string;
+          calls?: number;
+          updated_at?: string;
+        };
+        Update: Partial<Database['public']['Tables']['llm_usage']['Insert']>;
+        Relationships: [];
+      };
     };
     Views: {
       job_feed: {
@@ -249,7 +265,12 @@ export type Database = {
         Relationships: [];
       };
     };
-    Functions: Record<never, never>;
+    Functions: {
+      claim_llm_calls: {
+        Args: { p_user_id: string; p_count: number; p_cap: number };
+        Returns: number;
+      };
+    };
     Enums: {
       company_size: 'seed' | 'early' | 'growth' | 'midmarket' | 'large' | 'enterprise';
       dealbreaker:
