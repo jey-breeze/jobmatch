@@ -251,7 +251,20 @@ export type Database = {
         Relationships: [];
       };
     };
-    Functions: Record<never, never>;
+    Functions: {
+      claim_llm_calls: {
+        Args: { p_user_id: string; p_count: number; p_cap: number };
+        Returns: number;
+      };
+      ingest_jobs: {
+        Args: { p_jobs: Json };
+        Returns: number;
+      };
+      reconcile_open_jobs: {
+        Args: { p_stale_days: number };
+        Returns: number;
+      };
+    };
     Enums: {
       company_size: 'seed' | 'early' | 'growth' | 'midmarket' | 'large' | 'enterprise';
       dealbreaker:

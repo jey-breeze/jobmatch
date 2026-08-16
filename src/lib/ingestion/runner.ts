@@ -14,6 +14,12 @@ export interface IngestSourceResult {
 
 const DEFAULT_LIMIT_PER_SOURCE = 50;
 
+/**
+ * Default staleness window for closing jobs, in days. Set to roughly 2x the
+ * ingest cadence (the app currently ingests daily), per INGESTION-BUILD-SPEC §2b.
+ */
+export const DEFAULT_STALE_DAYS = 5;
+
 type JobSourceRow = Database['public']['Tables']['job_sources']['Row'];
 
 /**
@@ -47,6 +53,23 @@ export async function runIngestionForUser(
     results.push(await runOneSource(supabase, source, limitPerSource));
   }
   return results;
+}
+
+/**
+ * Closes jobs no source has produced within the staleness window (§2b). Global,
+ * not per-user — the `jobs` table is shared — so call this once per ingest
+ * cycle, after the fetch, not inside a per-user loop. Returns the count closed.
+ * Service-role only (the RPC is locked down).
+ */
+export async function reconcileOpenJobs(
+  supabase: SupabaseClient<Database>,
+  staleDays: number = DEFAULT_STALE_DAYS,
+): Promise<number> {
+  const { data, error } = await supabase.rpc('reconcile_open_jobs', {
+    p_stale_days: staleDays,
+  });
+  if (error) throw new Error(`reconcile_open_jobs failed: ${error.message}`);
+  return typeof data === 'number' ? data : 0;
 }
 
 /** Narrows the DB's `Json` config column to the string map adapters expect. */
@@ -107,11 +130,18 @@ async function runOneSource(
   }
 }
 
+/** Payload row for the `ingest_jobs` RPC — the job fields plus its fingerprint. */
+type IngestJobRow = Omit<
+  Database['public']['Tables']['jobs']['Insert'],
+  'id' | 'first_seen_at' | 'last_seen_at' | 'is_open'
+>;
+
 /**
- * Dedupes a single source's batch by fingerprint (a source can return the
- * same role twice — cross-posted categories, pagination overlap, etc.) then
- * upserts into the global `jobs` table, ignoring rows that already exist.
- * Returns the count of genuinely new rows.
+ * Dedupes a single source's batch by fingerprint (a source can return the same
+ * role twice — cross-posted categories, pagination overlap) then persists via
+ * the `ingest_jobs` RPC. That RPC inserts new jobs and, on an existing
+ * fingerprint, refreshes only `last_seen_at` / `is_open` (staleness tracking,
+ * §2) without overwriting first-seen content. Returns the count of new rows.
  */
 async function upsertJobs(
   supabase: SupabaseClient<Database>,
@@ -128,9 +158,7 @@ async function upsertJobs(
 
   if (byFingerprint.size === 0) return 0;
 
-  const rows: Database['public']['Tables']['jobs']['Insert'][] = Array.from(
-    byFingerprint.entries(),
-  ).map(([fp, job]) => ({
+  const rows: IngestJobRow[] = Array.from(byFingerprint.entries()).map(([fp, job]) => ({
     fingerprint: fp,
     source_type: job.source_type,
     source_name: job.source_name,
@@ -145,19 +173,15 @@ async function upsertJobs(
     description: job.description,
     url: job.url,
     posted_at: job.posted_at,
-    // `jobs.raw` was dropped (INGESTION-BUILD-SPEC §3): nothing read it, and
-    // url + external_id already let you re-find a posting. Adapters still set
-    // `raw` on the in-memory IngestedJob; it is simply no longer persisted.
   }));
 
-  const { data, error } = await supabase
-    .from('jobs')
-    .upsert(rows, { onConflict: 'fingerprint', ignoreDuplicates: true })
-    .select('id');
+  const { data, error } = await supabase.rpc('ingest_jobs', {
+    p_jobs: rows as unknown as Json,
+  });
 
   if (error) {
-    throw new Error(`upsert into jobs failed: ${error.message}`);
+    throw new Error(`ingest_jobs failed: ${error.message}`);
   }
 
-  return data?.length ?? 0;
+  return typeof data === 'number' ? data : 0;
 }

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
 import { createClient } from '@/lib/supabase/server';
-import { runIngestionForUser } from '@/lib/ingestion/runner';
+import { reconcileOpenJobs, runIngestionForUser } from '@/lib/ingestion/runner';
 import { scoreNewJobsForUser } from '@/lib/matching/score';
 import { isLlmEnabled } from '@/lib/llm';
 
@@ -86,10 +86,22 @@ export async function GET(request: NextRequest) {
     results.push(await runForUser(supabase, profile.id));
   }
 
+  // Close stale jobs once per cycle, after all fetching. Global, so it runs
+  // here (the cron) rather than inside the per-user loop (§2b).
+  let closed = 0;
+  let reconcileError: string | undefined;
+  try {
+    closed = await reconcileOpenJobs(supabase);
+  } catch (err) {
+    reconcileError = err instanceof Error ? err.message : String(err);
+  }
+
   return NextResponse.json({
     ok: true,
     users: results.length,
     llm: isLlmEnabled(),
+    closed,
+    ...(reconcileError ? { reconcileError } : {}),
     results,
   });
 }
