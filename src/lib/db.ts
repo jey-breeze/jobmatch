@@ -32,6 +32,7 @@ export type Database = {
           company_sizes: Database['public']['Enums']['company_size'][];
           dealbreakers: Database['public']['Enums']['dealbreaker'][];
           onboarding_completed_at: string | null;
+          is_admin: boolean;
           created_at: string;
           updated_at: string;
         };
@@ -49,6 +50,8 @@ export type Database = {
           company_sizes?: Database['public']['Enums']['company_size'][];
           dealbreakers?: Database['public']['Enums']['dealbreaker'][];
           onboarding_completed_at?: string | null;
+          // is_admin is intentionally omitted from Insert: a DB trigger blocks
+          // non-service roles from setting it (see migration 20260816000700).
         };
         Update: Partial<Database['public']['Tables']['profiles']['Insert']>;
         Relationships: [];
@@ -85,7 +88,8 @@ export type Database = {
       job_sources: {
         Row: {
           id: string;
-          user_id: string;
+          // null user_id = system-owned global source (discovery, WORKER-SPEC §4a)
+          user_id: string | null;
           name: string;
           type: Database['public']['Enums']['job_source_type'];
           config: Json;
@@ -99,7 +103,7 @@ export type Database = {
         };
         Insert: {
           id?: string;
-          user_id: string;
+          user_id?: string | null;
           name: string;
           type: Database['public']['Enums']['job_source_type'];
           config?: Json;
@@ -222,6 +226,56 @@ export type Database = {
         Update: Partial<Database['public']['Tables']['scoring_weights']['Insert']>;
         Relationships: [];
       };
+      companies: {
+        Row: {
+          id: string;
+          name: string;
+          name_normalized: string;
+          domain: string | null;
+          ats_platform: Database['public']['Enums']['ats_platform'] | null;
+          ats_slug: string | null;
+          resolution_status: Database['public']['Enums']['company_resolution_status'];
+          review_status: Database['public']['Enums']['company_review_status'];
+          job_source_id: string | null;
+          priority: number;
+          last_checked_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          name_normalized: string;
+          domain?: string | null;
+          ats_platform?: Database['public']['Enums']['ats_platform'] | null;
+          ats_slug?: string | null;
+          resolution_status?: Database['public']['Enums']['company_resolution_status'];
+          review_status?: Database['public']['Enums']['company_review_status'];
+          job_source_id?: string | null;
+          priority?: number;
+          last_checked_at?: string | null;
+        };
+        Update: Partial<Database['public']['Tables']['companies']['Insert']>;
+        Relationships: [];
+      };
+      agency_block_list: {
+        Row: {
+          id: string;
+          label: string;
+          name_normalized: string;
+          ats_slug: string | null;
+          domain: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          label: string;
+          name_normalized: string;
+          ats_slug?: string | null;
+          domain?: string | null;
+        };
+        Update: Partial<Database['public']['Tables']['agency_block_list']['Insert']>;
+        Relationships: [];
+      };
     };
     Views: {
       job_feed: {
@@ -266,6 +320,16 @@ export type Database = {
       };
     };
     Enums: {
+      ats_platform:
+        | 'greenhouse'
+        | 'lever'
+        | 'ashby'
+        | 'smartrecruiters'
+        | 'workable'
+        | 'workday'
+        | 'none';
+      company_resolution_status: 'pending' | 'resolved' | 'unreachable';
+      company_review_status: 'allowed' | 'pending' | 'blocked';
       company_size: 'seed' | 'early' | 'growth' | 'midmarket' | 'large' | 'enterprise';
       dealbreaker:
         | 'travel'

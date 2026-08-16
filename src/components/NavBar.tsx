@@ -6,8 +6,15 @@ import { cx } from '@/components/ui';
  * control is a plain form POSTing to the route handler, so no client JS is
  * required just to render the nav.
  */
-export function NavBar({ active }: { active: 'feed' | 'settings' }) {
-  const linkClass = (key: 'feed' | 'settings') =>
+type NavKey = 'feed' | 'settings' | 'admin';
+
+/**
+ * `isAdmin` gates the Admin link. This is cosmetic only (§4f layer 4) — the real
+ * boundary is the server-side guard on /admin routes plus RLS on the data. Never
+ * pass true without an actual admin check upstream.
+ */
+export function NavBar({ active, isAdmin = false }: { active?: NavKey; isAdmin?: boolean }) {
+  const linkClass = (key: NavKey) =>
     cx(
       'rounded-lg px-3 py-1.5 text-sm font-medium transition',
       active === key
@@ -29,6 +36,11 @@ export function NavBar({ active }: { active: 'feed' | 'settings' }) {
             <Link href="/settings" className={linkClass('settings')}>
               Settings
             </Link>
+            {isAdmin ? (
+              <Link href="/admin/review" className={linkClass('admin')}>
+                Admin
+              </Link>
+            ) : null}
           </nav>
         </div>
         <form action="/auth/signout" method="post">
