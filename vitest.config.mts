@@ -9,7 +9,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    // Matches both src/**/foo.test.ts and src/**/__tests__/foo.test.ts
-    include: ['src/**/*.{test,spec}.ts'],
+    // src/ app + lib tests and worker/ tests (same __tests__ convention).
+    include: ['src/**/*.{test,spec}.ts', 'worker/**/*.{test,spec}.ts'],
   },
 });

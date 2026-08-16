@@ -1,0 +1,37 @@
+name: Discover companies
+
+# INGESTION-BUILD-SPEC §5/§6. Harvests ATS board slugs from Common Crawl,
+# validates them, applies the agency gate, and promotes allowed companies to
+# global sources. Weekly — and the scheduled commit history also keeps GitHub
+# from auto-disabling the workflow after 60 days of repo inactivity.
+
+on:
+  schedule:
+    - cron: '0 6 * * 1' # Mondays, 06:00 UTC
+  workflow_dispatch:
+    inputs:
+      limit_per_host:
+        description: 'Max CDX URLs to pull per ATS host'
+        required: false
+        default: '400'
+
+concurrency:
+  group: worker-discover
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run discover
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          DISCOVER_LIMIT_PER_HOST: ${{ github.event.inputs.limit_per_host || '400' }}

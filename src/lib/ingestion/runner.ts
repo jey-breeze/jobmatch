@@ -56,6 +56,35 @@ export async function runIngestionForUser(
 }
 
 /**
+ * Runs ingestion for every active *global* (system-owned, null user_id) source.
+ * WORKER-SPEC §4a — company boards discovered by the worker are promoted to
+ * global sources and fetched here, once, rather than per user. Same adapter
+ * path as runIngestionForUser; only the source-selection filter differs.
+ */
+export async function runIngestionForGlobalSources(
+  supabase: SupabaseClient<Database>,
+  opts?: { limitPerSource?: number },
+): Promise<IngestSourceResult[]> {
+  const limitPerSource = opts?.limitPerSource ?? DEFAULT_LIMIT_PER_SOURCE;
+
+  const { data: sources, error: sourcesError } = await supabase
+    .from('job_sources')
+    .select('*')
+    .is('user_id', null)
+    .eq('active', true);
+
+  if (sourcesError) {
+    throw new Error(`runIngestionForGlobalSources: failed to load sources: ${sourcesError.message}`);
+  }
+
+  const results: IngestSourceResult[] = [];
+  for (const source of sources ?? []) {
+    results.push(await runOneSource(supabase, source, limitPerSource));
+  }
+  return results;
+}
+
+/**
  * Closes jobs no source has produced within the staleness window (§2b). Global,
  * not per-user — the `jobs` table is shared — so call this once per ingest
  * cycle, after the fetch, not inside a per-user loop. Returns the count closed.
