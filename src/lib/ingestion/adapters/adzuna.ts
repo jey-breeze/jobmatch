@@ -1,5 +1,5 @@
 import type { IngestedJob, JobSourceAdapter, SourceConfigField } from '@/lib/types';
-import { inferRemoteModeFrom, normalizeText, parseSalaryFigures, truncateDescription } from '../normalize';
+import { inferRemoteModeFrom, normalizeText, parseSalaryFigures, truncateDescription, stripBoilerplate } from '../normalize';
 
 /**
  * GET https://api.adzuna.com/v1/api/jobs/{country}/search/1
@@ -119,7 +119,7 @@ export const adzunaAdapter: JobSourceAdapter = {
       }
 
       const location = item.location?.display_name?.trim() || null;
-      const description = truncateDescription(normalizeText(item.description ?? ''));
+      const description = truncateDescription(stripBoilerplate(normalizeText(item.description ?? '')));
       const inferredRemote = inferRemoteModeFrom({ location, title, description });
 
       const { min: salary_min, max: salary_max, currency: salary_currency } = parseSalaryFigures(

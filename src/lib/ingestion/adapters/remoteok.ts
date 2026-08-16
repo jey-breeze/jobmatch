@@ -1,5 +1,5 @@
 import type { IngestedJob, JobSourceAdapter, SourceConfigField } from '@/lib/types';
-import { inferRemoteModeFrom, normalizeText, parseSalaryFigures, truncateDescription } from '../normalize';
+import { inferRemoteModeFrom, normalizeText, parseSalaryFigures, truncateDescription, stripBoilerplate } from '../normalize';
 
 /**
  * GET https://remoteok.com/api
@@ -63,7 +63,7 @@ export const remoteokAdapter: JobSourceAdapter = {
       }
 
       const location = item.location?.trim() || null;
-      const description = truncateDescription(normalizeText(item.description ?? ''));
+      const description = truncateDescription(stripBoilerplate(normalizeText(item.description ?? '')));
       const inferredRemote = inferRemoteModeFrom({ location, title, description });
       // RemoteOK uses 0 to mean "not set", not "free" — parseSalaryFigures
       // already treats <= 0 as unknown so this falls through to nulls.

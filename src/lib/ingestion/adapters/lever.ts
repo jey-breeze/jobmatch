@@ -1,5 +1,5 @@
 import type { IngestedJob, JobSourceAdapter, RemoteMode, SourceConfigField } from '@/lib/types';
-import { inferRemoteModeFrom, normalizeText, truncateDescription } from '../normalize';
+import { inferRemoteModeFrom, normalizeText, truncateDescription, stripBoilerplate } from '../normalize';
 
 /**
  * GET https://api.lever.co/v0/postings/{company}?mode=json
@@ -92,7 +92,7 @@ export const leverAdapter: JobSourceAdapter = {
       }
 
       const location = item.categories?.location?.trim() || null;
-      const description = truncateDescription(normalizeText(item.descriptionPlain ?? item.description ?? ''));
+      const description = truncateDescription(stripBoilerplate(normalizeText(item.descriptionPlain ?? item.description ?? '')));
       const inferredRemote = inferRemoteModeFrom({ location, title, description });
 
       const workplaceKey = item.workplaceType?.toLowerCase().trim();

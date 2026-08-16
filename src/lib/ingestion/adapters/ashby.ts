@@ -1,5 +1,5 @@
 import type { IngestedJob, JobSourceAdapter, RemoteMode, SourceConfigField } from '@/lib/types';
-import { inferRemoteModeFrom, normalizeText, parseSalaryFigures, truncateDescription } from '../normalize';
+import { inferRemoteModeFrom, normalizeText, parseSalaryFigures, truncateDescription, stripBoilerplate } from '../normalize';
 import type { SalaryUnit } from '../normalize';
 
 /**
@@ -119,7 +119,7 @@ export const ashbyAdapter: JobSourceAdapter = {
       }
 
       const location = item.location?.trim() || null;
-      const description = truncateDescription(normalizeText(item.descriptionPlain ?? item.descriptionHtml ?? ''));
+      const description = truncateDescription(stripBoilerplate(normalizeText(item.descriptionPlain ?? item.descriptionHtml ?? '')));
       const inferredRemote = inferRemoteModeFrom({ location, title, description });
 
       const workplaceKey = item.workplaceType?.toLowerCase().trim();

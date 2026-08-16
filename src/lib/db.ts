@@ -130,7 +130,8 @@ export type Database = {
           url: string;
           posted_at: string | null;
           first_seen_at: string;
-          raw: Json | null;
+          last_seen_at: string | null;
+          is_open: boolean;
         };
         Insert: {
           id?: string;
@@ -149,7 +150,8 @@ export type Database = {
           url: string;
           posted_at?: string | null;
           first_seen_at?: string;
-          raw?: Json | null;
+          last_seen_at?: string | null;
+          is_open?: boolean;
         };
         Update: Partial<Database['public']['Tables']['jobs']['Insert']>;
         Relationships: [];

@@ -145,9 +145,9 @@ async function upsertJobs(
     description: job.description,
     url: job.url,
     posted_at: job.posted_at,
-    // `raw` is the adapter's original parsed-JSON item, which is always
-    // JSON-safe by construction (it came from res.json()).
-    raw: (job.raw as Json | undefined) ?? null,
+    // `jobs.raw` was dropped (INGESTION-BUILD-SPEC §3): nothing read it, and
+    // url + external_id already let you re-find a posting. Adapters still set
+    // `raw` on the in-memory IngestedJob; it is simply no longer persisted.
   }));
 
   const { data, error } = await supabase
