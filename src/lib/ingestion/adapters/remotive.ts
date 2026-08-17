@@ -1,5 +1,5 @@
 import type { IngestedJob, JobSourceAdapter, SourceConfigField } from '@/lib/types';
-import { inferRemoteModeFrom, normalizeText, parseSalary, truncateDescription } from '../normalize';
+import { inferRemoteModeFrom, normalizeText, parseSalary, truncateDescription, stripBoilerplate } from '../normalize';
 
 /**
  * GET https://remotive.com/api/remote-jobs?limit={limit}[&search={query}]
@@ -74,7 +74,7 @@ export const remotiveAdapter: JobSourceAdapter = {
       }
 
       const location = item.candidate_required_location?.trim() || null;
-      const description = truncateDescription(normalizeText(item.description ?? ''));
+      const description = truncateDescription(stripBoilerplate(normalizeText(item.description ?? '')));
       const inferredRemote = inferRemoteModeFrom({ location, title, description });
       const { min: salary_min, max: salary_max, currency: salary_currency } = parseSalary(item.salary ?? null);
 

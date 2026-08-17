@@ -1,0 +1,32 @@
+name: Ingest jobs
+
+# INGESTION-BUILD-SPEC §6 / WORKER-SPEC §6. Fills the global `jobs` table from
+# active system-owned sources and reconciles staleness. Scoring stays in the
+# webapp. Runs on GitHub Actions — Vercel can't host it (maxDuration 60s, Hobby
+# cron caps at ~250 jobs; target is thousands).
+
+on:
+  schedule:
+    - cron: '0 7 * * *' # daily, 07:00 UTC
+  workflow_dispatch: {} # manual trigger — keep this
+
+concurrency:
+  group: worker-ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run ingest
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

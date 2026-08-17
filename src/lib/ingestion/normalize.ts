@@ -62,12 +62,78 @@ export function normalizeText(input: string | null | undefined): string {
   return text;
 }
 
-export const MAX_DESCRIPTION_CHARS = 12000;
+// The matcher reads only the front of the description — ~6k chars for the
+// heuristic skills/industry scan, ~4k for the LLM — and `jobs.raw` is gone, so
+// there is no reason to store the full text. 8000 stays comfortably above what
+// the matcher reads while leaving room for late-appearing deal-breaker phrases.
+export const MAX_DESCRIPTION_CHARS = 8000;
 
 /** Caps a (already-normalized) description at MAX_DESCRIPTION_CHARS. */
 export function truncateDescription(text: string | null | undefined): string | null {
   if (!text) return null;
   return text.length > MAX_DESCRIPTION_CHARS ? text.slice(0, MAX_DESCRIPTION_CHARS) : text;
+}
+
+// Sentence-level signatures for boilerplate that carries no matching signal.
+// Deliberately high-precision — a sentence is dropped only on a clear hit, and
+// none of these overlap the deal-breaker phrases the matcher scans for
+// (on-call, travel, clearance, sponsorship), so stripping never removes signal.
+const BOILERPLATE_PATTERNS: RegExp[] = [
+  // Equal-opportunity / legal statements.
+  /\bequal opportunity employer\b/i,
+  /\baffirmative action employer\b/i,
+  /\ball qualified applicants\b/i,
+  /\bwithout regard to (?:race|color|religion|creed|sex|gender|sexual orientation|gender identity|national origin|ancestry|age|disability|veteran|marital|genetic)/i,
+  /\bwe (?:do not|don't) discriminate\b/i,
+  /\breasonable accommodation\b/i,
+  /\bprotected veterans?\b/i,
+  /\be-verify\b/i,
+  /\bcommitted to (?:building |fostering |creating )?(?:a )?(?:diverse|inclusive)\b/i,
+  // Application-instruction footers.
+  /\bto apply,?\s+(?:please|click|submit|visit|send|use)\b/i,
+  /\bplease (?:submit|send|apply|visit|click)\b/i,
+  /\b(?:apply|application)s?\s+(?:now|today|online|via|through|here)\b/i,
+  /\bsubmit your (?:resume|application|cv|cover letter)\b/i,
+  /\bclick (?:here|below|the (?:link|button|apply))\b/i,
+  // Generic benefits blurbs (comp/benefits are matched from structured fields).
+  /\bcompetitive (?:salary|pay|compensation|benefits|package)\b/i,
+  /\bcomprehensive (?:health|medical|benefits)\b/i,
+  /\b401\(?k\)?\b/i,
+  /\bunlimited (?:pto|vacation|time off)\b/i,
+];
+
+/** A sentence is boilerplate if it hits any signature above. */
+function isBoilerplateSentence(sentence: string): boolean {
+  return BOILERPLATE_PATTERNS.some((re) => re.test(sentence));
+}
+
+/**
+ * Removes boilerplate sentences (EEO/legal statements, application-instruction
+ * footers, generic benefits blurbs) from an already-normalized description.
+ *
+ * Runs on the single-line normalized text, so it splits on sentence boundaries
+ * rather than paragraphs. Conservative by construction: it only drops sentences
+ * that clearly match, and if that would remove more than ~55% of the text it
+ * assumes the patterns over-matched and returns the input untouched.
+ *
+ * Call BEFORE truncation so real content isn't pushed past the cap by boilerplate.
+ */
+export function stripBoilerplate(text: string | null | undefined): string {
+  if (!text) return '';
+  const trimmed = text.trim();
+  if (!trimmed) return '';
+
+  // Split on sentence boundaries, keeping the punctuation with each sentence.
+  const sentences = trimmed.split(/(?<=[.!?])\s+/);
+  if (sentences.length <= 1) return trimmed; // nothing to safely excise
+
+  const kept = sentences.filter((s) => !isBoilerplateSentence(s));
+  const result = kept.join(' ').replace(/\s+/g, ' ').trim();
+
+  // Safety valve: if we'd remove most of the description, our patterns very
+  // likely over-matched — keep the original rather than gut it.
+  if (result.length < trimmed.length * 0.45) return trimmed;
+  return result;
 }
 
 // ---------------------------------------------------------------- remote mode

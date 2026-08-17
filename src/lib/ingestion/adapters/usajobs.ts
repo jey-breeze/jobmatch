@@ -1,5 +1,5 @@
 import type { IngestedJob, JobSourceAdapter, SourceConfigField } from '@/lib/types';
-import { inferRemoteModeFrom, normalizeText, parseSalaryFigures, truncateDescription } from '../normalize';
+import { inferRemoteModeFrom, normalizeText, parseSalaryFigures, truncateDescription, stripBoilerplate } from '../normalize';
 import type { SalaryUnit } from '../normalize';
 
 /**
@@ -133,7 +133,7 @@ export const usajobsAdapter: JobSourceAdapter = {
       }
 
       const location = item.PositionLocationDisplay?.trim() || null;
-      const description = truncateDescription(normalizeText(item.UserArea?.Details?.JobSummary ?? ''));
+      const description = truncateDescription(stripBoilerplate(normalizeText(item.UserArea?.Details?.JobSummary ?? '')));
       const inferredRemote = inferRemoteModeFrom({ location, title, description });
 
       const remuneration = item.PositionRemuneration?.[0];

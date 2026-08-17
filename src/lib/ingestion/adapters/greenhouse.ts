@@ -1,5 +1,5 @@
 import type { IngestedJob, JobSourceAdapter, SourceConfigField } from '@/lib/types';
-import { inferRemoteModeFrom, normalizeText, truncateDescription } from '../normalize';
+import { inferRemoteModeFrom, normalizeText, truncateDescription, stripBoilerplate } from '../normalize';
 
 /**
  * GET https://boards-api.greenhouse.io/v1/boards/{board_token}/jobs?content=true
@@ -82,7 +82,7 @@ export const greenhouseAdapter: JobSourceAdapter = {
       }
 
       const location = item.location?.name?.trim() || null;
-      const description = truncateDescription(normalizeText(item.content ?? ''));
+      const description = truncateDescription(stripBoilerplate(normalizeText(item.content ?? '')));
       const inferredRemote = inferRemoteModeFrom({ location, title, description });
 
       jobs.push({

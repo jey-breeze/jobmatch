@@ -173,6 +173,7 @@ export async function scoreNewJobsForUser(
   const { data: jobs } = await supabase
     .from('jobs')
     .select('*')
+    .eq('is_open', true)
     .order('posted_at', { ascending: false, nullsFirst: false })
     .limit(limit + scoredIds.size);
 
