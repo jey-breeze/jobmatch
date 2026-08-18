@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { Alert, Button, Card, MatchBadge, cx } from '@/components/ui';
 import type { DecisionAction, FeedStatus } from '@/lib/types';
 import type { FeedGroup } from './group';
@@ -39,6 +39,23 @@ export function JobCard({ job }: { job: FeedGroup }) {
   const [lastAction, setLastAction] = useState<DecisionAction | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  // Apply confirmation: clicking "Apply" only opens the listing (new tab) —
+  // it no longer auto-records the decision. `awaitingConfirm` tracks that
+  // this card is the one that was clicked; the window `focus` listener
+  // (fires when the user comes back from the new tab) then shows a "did you
+  // apply?" prompt, and `showPrompt` keeps it visible across any further
+  // focus events until the user actually answers.
+  const awaitingConfirm = useRef(false);
+  const [showApplyPrompt, setShowApplyPrompt] = useState(false);
+
+  useEffect(() => {
+    function onFocus() {
+      if (awaitingConfirm.current) setShowApplyPrompt(true);
+    }
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, []);
+
   const explanations = job.signals?.explanations ?? [];
   const dealbreakers = job.signals?.dealbreakers_hit ?? [];
   const maxContribution = Math.max(1, ...explanations.map((e) => Math.abs(e.contribution)));
@@ -65,9 +82,22 @@ export function JobCard({ job }: { job: FeedGroup }) {
   }
 
   function onApplyClick() {
-    // The anchor's target="_blank" handles opening the listing; this also
-    // records the decision. Do not preventDefault — both must happen.
+    // The anchor's target="_blank" handles opening the listing. The decision
+    // is no longer recorded here — only once the user confirms, after coming
+    // back, that they actually applied.
+    awaitingConfirm.current = true;
+    setShowApplyPrompt(false);
+  }
+
+  function confirmApplied() {
+    awaitingConfirm.current = false;
+    setShowApplyPrompt(false);
     act('applied');
+  }
+
+  function dismissApplyPrompt() {
+    awaitingConfirm.current = false;
+    setShowApplyPrompt(false);
   }
 
   return (
@@ -169,6 +199,20 @@ export function JobCard({ job }: { job: FeedGroup }) {
         ) : null}
       </div>
 
+      {showApplyPrompt ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-accent/40 bg-accent/10 p-3 text-sm">
+          <span>Did you apply to this job?</span>
+          <div className="ml-auto flex gap-2">
+            <Button size="sm" disabled={isPending} onClick={confirmApplied}>
+              {isPending && lastAction === 'applied' ? 'Recording…' : 'Yes, I applied'}
+            </Button>
+            <Button size="sm" variant="secondary" disabled={isPending} onClick={dismissApplyPrompt}>
+              Not yet
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       {error ? <Alert tone="error">{error}</Alert> : null}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
@@ -186,6 +230,11 @@ export function JobCard({ job }: { job: FeedGroup }) {
         <Button size="sm" variant="danger" disabled={isPending} onClick={() => act('deny')}>
           {isPending && lastAction === 'deny' ? 'Denying…' : 'Deny'}
         </Button>
+        {job.status === 'applied' ? (
+          <Button size="sm" variant="secondary" disabled={isPending} onClick={() => act('approve')}>
+            {isPending && lastAction === 'approve' ? 'Removing…' : 'Remove from Applied'}
+          </Button>
+        ) : null}
         <a
           href={job.url}
           target="_blank"

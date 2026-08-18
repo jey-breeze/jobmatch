@@ -3,7 +3,8 @@ import { redirect } from 'next/navigation';
 import { Alert } from '@/components/ui';
 import { createClient } from '@/lib/supabase/server';
 import { ADAPTERS } from '@/lib/ingestion/registry';
-import { FeedFilters, type SourceOption } from './FeedFilters';
+import { parseCountry } from './country';
+import { FeedFilters, type CountryOption, type SourceOption } from './FeedFilters';
 import { FeedTabs } from './FeedTabs';
 import { groupFeedItems } from './group';
 import { JobCard } from './JobCard';
@@ -65,6 +66,7 @@ export default async function FeedPage({
     if (query.minScore > 0 && item.score < query.minScore) return false;
     if (query.remote && item.remote_mode !== query.remote) return false;
     if (query.source && item.source_type !== query.source) return false;
+    if (query.country && parseCountry(item.location) !== query.country) return false;
     if (
       searchLower &&
       !item.title.toLowerCase().includes(searchLower) &&
@@ -85,6 +87,14 @@ export default async function FeedPage({
     .sort()
     .map((type) => ({ value: type, label: ADAPTERS[type]?.label ?? type }));
 
+  const countryOptions: CountryOption[] = [
+    ...new Set(
+      allItems.map((item) => parseCountry(item.location)).filter((c): c is string => c !== null),
+    ),
+  ]
+    .sort()
+    .map((value) => ({ value }));
+
   return (
     <div>
       <div className="mb-4 flex items-center justify-between">
@@ -95,7 +105,7 @@ export default async function FeedPage({
       <FeedTabs query={query} counts={counts} />
 
       <div className="mt-4">
-        <FeedFilters query={query} sourceOptions={sourceOptions} />
+        <FeedFilters query={query} sourceOptions={sourceOptions} countryOptions={countryOptions} />
       </div>
 
       {allItems.length === 0 ? (
@@ -149,7 +159,7 @@ function NoFilterMatches({ query }: { query: FeedQuery }) {
     <div className="rounded-xl border border-dashed border-border p-8 text-center">
       <p className="text-sm text-muted">No jobs match these filters.</p>
       <Link
-        href={feedHref(query, { q: '', minScore: 0, remote: '', source: '' })}
+        href={feedHref(query, { q: '', minScore: 0, remote: '', source: '', country: '' })}
         className="mt-1 inline-block text-sm font-medium text-accent hover:underline"
       >
         Clear filters
