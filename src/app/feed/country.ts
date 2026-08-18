@@ -124,19 +124,25 @@ const CA_PROVINCE_ABBR_RE = /\b([A-Z]{2})\b/g;
 export function parseCountry(location: string | null | undefined): string | null {
   if (!location) return null;
 
-  const explicit = location.match(COUNTRY_MATCH_RE);
+  // Some sources join location parts with hyphens/slashes ("Remote-United-
+  // States", "Milwaukie, OR/ Seattle, WA"), which breaks the \bunited states\b
+  // word-boundary match. Normalize those separators to spaces first. Case is
+  // preserved — the state-abbreviation matching below is case-sensitive.
+  const text = location.replace(/[-/]+/g, ' ');
+
+  const explicit = text.match(COUNTRY_MATCH_RE);
   if (explicit) return COUNTRY_ALIASES[explicit[1].toLowerCase()];
 
-  if (US_STATE_NAME_RE.test(location)) return 'United States';
+  if (US_STATE_NAME_RE.test(text)) return 'United States';
 
-  const abbrMatch = location.match(US_STATE_ABBR_RE);
+  const abbrMatch = text.match(US_STATE_ABBR_RE);
   if (abbrMatch && US_STATE_ABBR.has(abbrMatch[1])) return 'United States';
 
   // Canadian province abbreviation: scan all 2-letter tokens (a US-state
   // check already ran above, so a code here is either a province or unknown).
   let provinceMatch: RegExpExecArray | null;
   const provinceRe = new RegExp(CA_PROVINCE_ABBR_RE.source, 'g');
-  while ((provinceMatch = provinceRe.exec(location)) !== null) {
+  while ((provinceMatch = provinceRe.exec(text)) !== null) {
     if (CA_PROVINCE_ABBR.has(provinceMatch[1])) return 'Canada';
   }
 

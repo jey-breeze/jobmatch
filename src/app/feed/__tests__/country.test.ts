@@ -28,6 +28,13 @@ describe('parseCountry', () => {
     expect(parseCountry('Vancouver, BC')).toBe('Canada');
   });
 
+  it('handles hyphen/slash-joined location formats', () => {
+    // "Remote-United-States" would otherwise miss the "united states" match,
+    // since the word-boundary regex expects a space between the words.
+    expect(parseCountry('Remote-United-States')).toBe('United States');
+    expect(parseCountry('Milwaukie, OR/ Seattle, WA')).toBe('United States');
+  });
+
   it('prefers United States over the "Georgia" country/state ambiguity', () => {
     // Overwhelmingly the state, not the country, in real job-board data.
     expect(parseCountry('Atlanta, GA')).toBe('United States');
