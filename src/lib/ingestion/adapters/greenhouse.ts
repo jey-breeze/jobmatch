@@ -1,5 +1,11 @@
 import type { IngestedJob, JobSourceAdapter, SourceConfigField } from '@/lib/types';
-import { inferRemoteModeFrom, normalizeText, truncateDescription, stripBoilerplate } from '../normalize';
+import {
+  extractSalaryFromDescription,
+  inferRemoteModeFrom,
+  normalizeText,
+  truncateDescription,
+  stripBoilerplate,
+} from '../normalize';
 
 /**
  * GET https://boards-api.greenhouse.io/v1/boards/{board_token}/jobs?content=true
@@ -82,8 +88,14 @@ export const greenhouseAdapter: JobSourceAdapter = {
       }
 
       const location = item.location?.name?.trim() || null;
-      const description = truncateDescription(stripBoilerplate(normalizeText(item.content ?? '')));
+      const normalizedContent = normalizeText(item.content ?? '');
+      const description = truncateDescription(stripBoilerplate(normalizedContent));
       const inferredRemote = inferRemoteModeFrom({ location, title, description });
+
+      // Greenhouse's API exposes no structured compensation field; many
+      // postings state one anyway (pay-transparency-law boilerplate) inside
+      // the description text, so try to recover it from there.
+      const salary = extractSalaryFromDescription(normalizedContent);
 
       jobs.push({
         source_type: 'greenhouse',
@@ -93,9 +105,9 @@ export const greenhouseAdapter: JobSourceAdapter = {
         company,
         location,
         remote_mode: inferredRemote,
-        salary_min: null,
-        salary_max: null,
-        salary_currency: null,
+        salary_min: salary?.min ?? null,
+        salary_max: salary?.max ?? null,
+        salary_currency: salary?.currency ?? null,
         description,
         url,
         posted_at: postedAt,

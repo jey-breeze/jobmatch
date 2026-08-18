@@ -1,5 +1,11 @@
 import type { IngestedJob, JobSourceAdapter, RemoteMode, SourceConfigField } from '@/lib/types';
-import { inferRemoteModeFrom, normalizeText, truncateDescription, stripBoilerplate } from '../normalize';
+import {
+  extractSalaryFromDescription,
+  inferRemoteModeFrom,
+  normalizeText,
+  truncateDescription,
+  stripBoilerplate,
+} from '../normalize';
 
 /**
  * GET https://api.lever.co/v0/postings/{company}?mode=json
@@ -92,8 +98,13 @@ export const leverAdapter: JobSourceAdapter = {
       }
 
       const location = item.categories?.location?.trim() || null;
-      const description = truncateDescription(stripBoilerplate(normalizeText(item.descriptionPlain ?? item.description ?? '')));
+      const normalizedContent = normalizeText(item.descriptionPlain ?? item.description ?? '');
+      const description = truncateDescription(stripBoilerplate(normalizedContent));
       const inferredRemote = inferRemoteModeFrom({ location, title, description });
+
+      // Lever's public API exposes no structured compensation field at all;
+      // try to recover a stated range from the description text.
+      const salary = extractSalaryFromDescription(normalizedContent);
 
       const workplaceKey = item.workplaceType?.toLowerCase().trim();
       const remoteMode: RemoteMode | null =
@@ -109,9 +120,9 @@ export const leverAdapter: JobSourceAdapter = {
         company: displayName,
         location,
         remote_mode: remoteMode,
-        salary_min: null,
-        salary_max: null,
-        salary_currency: null,
+        salary_min: salary?.min ?? null,
+        salary_max: salary?.max ?? null,
+        salary_currency: salary?.currency ?? null,
         description,
         url,
         posted_at: postedAt,
