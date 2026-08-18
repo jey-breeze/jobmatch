@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  extractSalaryFromDescription,
   fingerprint,
   inferRemoteMode,
   normalizeText,
@@ -150,6 +151,65 @@ describe('parseSalaryFigures', () => {
       max: null,
       currency: 'USD',
     });
+  });
+});
+
+describe('extractSalaryFromDescription', () => {
+  // Real phrasing pulled from live Greenhouse/Lever postings (pay-transparency
+  // boilerplate), to make sure the anchor + range regex actually matches what
+  // companies write, not an idealized format.
+  it.each([
+    ['Base Salary Range: $140,625.00 - $206,250.00 . The base salary range represents...', 140625, 206250],
+    ['Base salary compensation range: $150,000 - 170,000 Please note...', 150000, 170000],
+    ['The annual base salary range for this full-time position is $55,000-65,000 (less applicable taxes).', 55000, 65000],
+    ['Compensation includes a full time base salary of $170,000 - $200,000 (based on level & experience).', 170000, 200000],
+    ['COMPENSATION Base Salary $200,000 - $500,000++ Cash Bonus Sizable performance bonus', 200000, 500000],
+  ])('extracts %s -> %i-%i', (text, min, max) => {
+    expect(extractSalaryFromDescription(text)).toEqual({ min, max, currency: 'USD' });
+  });
+
+  it('picks up a non-USD currency code stated before the amount', () => {
+    const result = extractSalaryFromDescription(
+      "AbCellera's hiring range for this role is CAD $102,000 - $128,000 annually.",
+    );
+    expect(result).toEqual({ min: 102000, max: 128000, currency: 'CAD' });
+  });
+
+  it('annualizes an hourly rate rather than reporting it as-is', () => {
+    // Real trap: this is a real posting's phrasing. $19-20/hr must not surface
+    // as a $19-$20 "salary".
+    const result = extractSalaryFromDescription(
+      'Job Title: Unarmed Security Guard - Driving Pay Rate: $19.00 - $20.06 per hour Location: Los Angeles',
+    );
+    expect(result).toEqual({ min: Math.round(19 * 2080), max: Math.round(20.06 * 2080), currency: 'USD' });
+  });
+
+  it('does not mistake a job level for the low end of the range', () => {
+    // "Level 5" has no $ sign, so it must never become the min figure.
+    const result = extractSalaryFromDescription(
+      'Level 5 role, base salary range $75,000 - $115,000 per year (full-time schedule).',
+    );
+    expect(result).toEqual({ min: 75000, max: 115000, currency: 'USD' });
+  });
+
+  it('rejects an unrelated dollar amount near an anchor word (too large to be a salary)', () => {
+    expect(
+      extractSalaryFromDescription('Own compensation planning for a $2,500,000 marketing budget.'),
+    ).toBeNull();
+  });
+
+  it('rejects text with no anchor word at all', () => {
+    expect(extractSalaryFromDescription('We raised a $2,000,000 - $5,000,000 seed round last year.')).toBeNull();
+  });
+
+  it('returns null for plain descriptions with no salary mentioned', () => {
+    expect(extractSalaryFromDescription('We are looking for a Senior Backend Engineer to join our team.')).toBeNull();
+  });
+
+  it('returns null for empty/missing input', () => {
+    expect(extractSalaryFromDescription('')).toBeNull();
+    expect(extractSalaryFromDescription(null)).toBeNull();
+    expect(extractSalaryFromDescription(undefined)).toBeNull();
   });
 });
 

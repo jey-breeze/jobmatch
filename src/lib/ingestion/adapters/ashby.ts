@@ -1,5 +1,12 @@
 import type { IngestedJob, JobSourceAdapter, RemoteMode, SourceConfigField } from '@/lib/types';
-import { inferRemoteModeFrom, normalizeText, parseSalaryFigures, truncateDescription, stripBoilerplate } from '../normalize';
+import {
+  extractSalaryFromDescription,
+  inferRemoteModeFrom,
+  normalizeText,
+  parseSalaryFigures,
+  truncateDescription,
+  stripBoilerplate,
+} from '../normalize';
 import type { SalaryUnit } from '../normalize';
 
 /**
@@ -119,7 +126,8 @@ export const ashbyAdapter: JobSourceAdapter = {
       }
 
       const location = item.location?.trim() || null;
-      const description = truncateDescription(stripBoilerplate(normalizeText(item.descriptionPlain ?? item.descriptionHtml ?? '')));
+      const normalizedContent = normalizeText(item.descriptionPlain ?? item.descriptionHtml ?? '');
+      const description = truncateDescription(stripBoilerplate(normalizedContent));
       const inferredRemote = inferRemoteModeFrom({ location, title, description });
 
       const workplaceKey = item.workplaceType?.toLowerCase().trim();
@@ -130,6 +138,9 @@ export const ashbyAdapter: JobSourceAdapter = {
       const salaryComponent = item.compensation?.summaryComponents?.find(
         (component) => component.compensationType === 'Salary',
       );
+      // Prefer Ashby's structured compensation field; many companies leave it
+      // blank even though the schema supports it, so fall back to whatever
+      // the description text states.
       const { min: salary_min, max: salary_max, currency: salary_currency } = salaryComponent
         ? parseSalaryFigures(
             salaryComponent.minValue ?? null,
@@ -137,7 +148,7 @@ export const ashbyAdapter: JobSourceAdapter = {
             intervalToUnit(salaryComponent.interval),
             salaryComponent.currencyCode ?? null,
           )
-        : { min: null, max: null, currency: null };
+        : (extractSalaryFromDescription(normalizedContent) ?? { min: null, max: null, currency: null });
 
       jobs.push({
         source_type: 'ashby',

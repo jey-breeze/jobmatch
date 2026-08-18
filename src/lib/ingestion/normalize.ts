@@ -298,6 +298,74 @@ export function parseSalaryFigures(
   return { min: annualMin, max: annualMax, currency };
 }
 
+// ------------------------------------------------------- salary from prose
+
+/**
+ * Adapters that get no structured compensation field (Greenhouse, Lever, and
+ * Ashby postings that left compensation blank) still often state a range in
+ * the description itself — mostly US pay-transparency-law boilerplate
+ * ("Base Salary Range: $109,000.00 - $150,000.00"). `parseSalary` above
+ * can't be pointed at a whole multi-thousand-character description: it takes
+ * the first and last numeric token in whatever string it's given, and a full
+ * description is full of unrelated numbers (years of experience, team size,
+ * "Level 5", zip codes) that would silently produce a wrong salary — worse
+ * than the honest "Not listed" it would otherwise show.
+ *
+ * This scans for an anchor word (salary/compensation/pay/wage/hiring range/
+ * OTE), and only trusts a `$`-prefixed number pair found shortly after one —
+ * numbers without a currency sign near them are never salary candidates here,
+ * which is what keeps "Level 5" or "5 years" from being mistaken for one.
+ * A plausible-annual-salary bounds check on top of that rejects two more
+ * failure modes seen in real listings: hourly rates like "$19.00 - $20.06"
+ * (far below the floor) and unrelated dollar amounts like "$2M in ARR" (far
+ * above the ceiling).
+ */
+const SALARY_ANCHOR_RE =
+  /\b(?:base\s+)?(?:salary|compensation|pay|wage|hiring\s+range|on\s*target\s*earnings|OTE)\b/gi;
+// Deliberately NOT case-insensitive: a real currency code is always written
+// uppercase ("CAD $102,000"). Matching case-insensitively here previously
+// grabbed the tail of nearby words instead — "Salary $" -> "ARY" as a fake
+// currency code, "range $" -> "NGE" — because [A-Z]{3} with /i matches any
+// 3 letters, not just genuine uppercase ones. The rest of the pattern can
+// stay case-insensitive; only this group must not.
+const SALARY_RANGE_RE =
+  /(\b[A-Z]{3}\b)?\s*\$\s*([\d,]+(?:\.\d{1,2})?)\s*([kK])?\s*(?:-|–|to|To)\s*\$?\s*([\d,]+(?:\.\d{1,2})?)\s*([kK])?/;
+const SALARY_WINDOW_CHARS = 200;
+const MIN_PLAUSIBLE_ANNUAL_SALARY = 15_000;
+const MAX_PLAUSIBLE_ANNUAL_SALARY = 800_000;
+
+/** Extracts a min/max salary from a full job description, or null if none found. */
+export function extractSalaryFromDescription(text: string | null | undefined): ParsedSalary | null {
+  if (!text) return null;
+
+  const anchorRe = new RegExp(SALARY_ANCHOR_RE.source, 'gi');
+  let anchor: RegExpExecArray | null;
+  while ((anchor = anchorRe.exec(text)) !== null) {
+    const window = text.slice(anchor.index, anchor.index + SALARY_WINDOW_CHARS);
+    const range = window.match(SALARY_RANGE_RE);
+    if (!range) continue;
+
+    const [, currencyCode, minRaw, minK, maxRaw, maxK] = range;
+    const a = Number.parseFloat(minRaw.replace(/,/g, '')) * (minK ? 1000 : 1);
+    const b = Number.parseFloat(maxRaw.replace(/,/g, '')) * (maxK ? 1000 : 1);
+    if (Number.isNaN(a) || Number.isNaN(b)) continue;
+
+    const unit: SalaryUnit = /\b(per\s*hour|\/\s*hr\b|\/\s*hour\b|hourly)\b/i.test(window)
+      ? 'hour'
+      : 'year';
+    const annualMin = Math.round(annualize(Math.min(a, b), unit));
+    const annualMax = Math.round(annualize(Math.max(a, b), unit));
+    if (annualMin < MIN_PLAUSIBLE_ANNUAL_SALARY || annualMax > MAX_PLAUSIBLE_ANNUAL_SALARY) {
+      continue; // implausible for this window — keep scanning for a better anchor
+    }
+
+    const currency = currencyCode?.toUpperCase() || detectCurrency(window) || 'USD';
+    return { min: annualMin, max: annualMax, currency };
+  }
+
+  return null;
+}
+
 // ---------------------------------------------------------------- fingerprint
 
 const REMOTE_LOCATION_RE = /\b(remote|anywhere|worldwide|distributed|work from home|wfh)\b/i;
