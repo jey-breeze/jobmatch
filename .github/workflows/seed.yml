@@ -1,0 +1,29 @@
+name: Seed companies
+
+# INGESTION-BUILD-SPEC §5. Validates a curated, hardcoded list of known ATS
+# board slugs (worker/registry/seeds.ts) against their real APIs, applies the
+# agency gate, and promotes allowed companies to global sources. Manual,
+# occasional run — not on a schedule.
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: worker-seed
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run seed
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
