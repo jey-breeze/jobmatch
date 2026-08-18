@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { extractSlug, ATS_HOSTS } from '../registry/discover';
+import { describe, expect, it, vi } from 'vitest';
+import { extractSlug, ATS_HOSTS, discoverSlugs } from '../registry/discover';
+import type { PoliteFetcher } from '../fetch';
 import { backoffDelayMs, throttleWaitMs } from '../fetch';
 
 const greenhouseReserved = ATS_HOSTS.find((h) => h.host === 'boards.greenhouse.io')!.reserved;
@@ -51,5 +52,38 @@ describe('throttleWaitMs', () => {
   });
   it('is zero once the interval has passed', () => {
     expect(throttleWaitMs(1000, 8000, 6000)).toBe(0);
+  });
+});
+
+describe('discoverSlugs resilience', () => {
+  // A single host 504-ing (Common Crawl is flaky) must not abort the whole run.
+  it('skips a host whose CDX query fails and keeps the others', async () => {
+    const fetcher = {
+      fetch: vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        // greenhouse hosts fail; everything else returns one usable slug.
+        if (url.includes('boards.greenhouse.io') || url.includes('job-boards.greenhouse.io')) {
+          return new Response('gateway timeout', { status: 504 });
+        }
+        if (url.includes('jobs.lever.co')) {
+          return new Response(JSON.stringify({ url: 'https://jobs.lever.co/palantir/role' }) + '\n', {
+            status: 200,
+          });
+        }
+        // ashby
+        return new Response(JSON.stringify({ url: 'https://jobs.ashbyhq.com/ramp' }) + '\n', {
+          status: 200,
+        });
+      }),
+    } as unknown as PoliteFetcher;
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const out = await discoverSlugs(fetcher, { crawlId: 'CC-MAIN-TEST' });
+    warn.mockRestore();
+
+    // Greenhouse skipped; lever + ashby still harvested.
+    expect(out.some((d) => d.platform === 'greenhouse')).toBe(false);
+    expect(out).toContainEqual({ platform: 'lever', slug: 'palantir' });
+    expect(out).toContainEqual({ platform: 'ashby', slug: 'ramp' });
   });
 });
