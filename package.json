@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "ingest": "tsx worker/ingest.ts",
     "discover": "tsx worker/discover.ts",
-    "seed": "tsx worker/seed.ts"
+    "seed": "tsx worker/seed.ts",
+    "seed-list": "tsx worker/seed-list.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",

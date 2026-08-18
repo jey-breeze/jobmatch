@@ -1,0 +1,46 @@
+name: Seed curated company list
+
+# INGESTION-BUILD-SPEC §5. Resolves a curated CSV of companies (name, domain,
+# country, industry) against Greenhouse/Lever/Ashby, applies the agency gate,
+# and promotes allowed companies to global sources — reusing the exact
+# validate/classify/insert/promote path discovery uses. Manual, occasional
+# run — not on a schedule. Uploads a CSV of companies from this batch that
+# could not be placed on any platform, for manual investigation.
+
+on:
+  workflow_dispatch:
+    inputs:
+      csv_path:
+        description: 'Path to the curated company list CSV to process (columns: name, domain, country, industry)'
+        required: false
+        default: 'worker/registry/data/curated-companies.csv'
+      seed_limit:
+        description: 'Max companies this run processes — bounds the run so it finishes well within Actions'' time limit and avoids ATS rate-limiting from overly large batches'
+        required: false
+        default: '150'
+
+concurrency:
+  group: worker-seed-list
+  cancel-in-progress: false
+
+jobs:
+  seed-list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx tsx worker/seed-list.ts "${{ github.event.inputs.csv_path }}"
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SEED_LIMIT: ${{ github.event.inputs.seed_limit }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unresolved-companies
+          path: worker/registry/data/unresolved-companies.csv
+          if-no-files-found: warn

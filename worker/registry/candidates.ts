@@ -13,8 +13,8 @@ import {
   type BlockListEntry,
 } from '@/lib/ingestion/agency-gate';
 import type { PoliteFetcher } from '../fetch';
-import type { DiscoveredSlug } from './discover';
-import { validateBoard } from './resolve';
+import type { DiscoverablePlatform, DiscoveredSlug } from './discover';
+import { validateBoard, type ValidationOutcome } from './resolve';
 
 export async function loadBlockList(supabase: SupabaseClient<Database>): Promise<BlockListEntry[]> {
   const { data, error } = await supabase
@@ -36,10 +36,15 @@ export async function existingSlugs(supabase: SupabaseClient<Database>): Promise
 export interface ProcessCandidatesResult {
   valid: number;
   dead: number;
+  transient: number;
   allowed: number;
   pending: number;
   blocked: number;
   inserted: number;
+  /** Per-candidate outcomes, in processing order — lets callers (e.g.
+   * seed-list.ts) post-process which slugs were confirmed-missing vs merely
+   * inconclusive this run. */
+  results: Array<{ platform: DiscoverablePlatform; slug: string; outcome: ValidationOutcome }>;
 }
 
 /**
@@ -57,15 +62,29 @@ export async function processCandidates(
   const counts: ProcessCandidatesResult = {
     valid: 0,
     dead: 0,
+    transient: 0,
     allowed: 0,
     pending: 0,
     blocked: 0,
     inserted: 0,
+    results: [],
   };
 
   for (const { platform, slug } of candidates) {
     const validation = await validateBoard(fetcher, platform, slug);
-    if (!validation.valid) {
+    counts.results.push({ platform, slug, outcome: validation.outcome });
+
+    if (validation.outcome === 'transient_error') {
+      // Ambiguous failure (rate-limit, timeout, network blip, malformed
+      // body). Do NOT insert a companies row — that would make
+      // existingSlugs() skip this slug forever, permanently locking out a
+      // company that might really be on this platform. Leave it untouched
+      // so a future run retries it.
+      counts.transient++;
+      continue;
+    }
+
+    if (validation.outcome === 'not_found') {
       counts.dead++;
       // Record it as `unreachable` so `existingSlugs()` skips it on every
       // future run instead of re-validating (and re-throttling) the same
@@ -81,6 +100,7 @@ export async function processCandidates(
       });
       continue;
     }
+
     counts.valid++;
 
     const classification = classifyCompany(
@@ -97,7 +117,21 @@ export async function processCandidates(
       resolution_status: 'resolved',
       review_status: classification.status,
     });
-    if (!error) counts.inserted++;
+    if (!error) {
+      counts.inserted++;
+    } else if (error.code === '23505') {
+      // Unique-violation on (ats_platform, ats_slug): another run (e.g. a
+      // concurrent discover/seed run also finding the same well-known
+      // company) inserted this exact row first. Not a failure — the board
+      // is genuinely captured, just by someone else. Verified live: every
+      // instance of this checked out as resolved+allowed+promoted already.
+      console.log(`[candidates] ${platform}:${slug} already captured by a concurrent run`);
+    } else {
+      // Any other error is a real, unexpected failure: a confirmed-valid
+      // board silently never gets recorded (and never retried, since it's
+      // not "unreachable" either). This used to be swallowed entirely.
+      console.error(`[candidates] insert failed for ${platform}:${slug}: ${error.message}`);
+    }
   }
 
   return counts;

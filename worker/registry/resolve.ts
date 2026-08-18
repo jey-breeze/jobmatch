@@ -13,8 +13,16 @@ const PROBE: Record<DiscoverablePlatform, (slug: string) => string> = {
   ashby: (s) => `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(s)}`,
 };
 
+/**
+ * Three-state validation outcome, distinguishing a confirmed miss from an
+ * ambiguous/transient failure. Collapsing these into a single boolean makes a
+ * throttled-but-real board indistinguishable from one that never existed —
+ * see the callers in ./candidates.ts for why that distinction matters.
+ */
+export type ValidationOutcome = 'valid' | 'not_found' | 'transient_error';
+
 export interface BoardValidation {
-  valid: boolean;
+  outcome: ValidationOutcome;
   /** Rough count of open roles when the probe exposes it (feeds §4c incoherence). */
   openRoleCount: number | null;
 }
@@ -29,26 +37,38 @@ export async function validateBoard(
   try {
     res = await fetcher.fetch(PROBE[platform](slug));
   } catch {
-    return { valid: false, openRoleCount: null };
+    // Network error, after PoliteFetcher's own internal retries are
+    // exhausted — ambiguous, not a confirmed miss.
+    return { outcome: 'transient_error', openRoleCount: null };
   }
-  if (!res.ok) return { valid: false, openRoleCount: null };
+
+  if (res.status === 404) {
+    // Only a clean 404 is a confident "this doesn't exist".
+    return { outcome: 'not_found', openRoleCount: null };
+  }
+  if (!res.ok) {
+    // 429, 5xx, 401, 403, etc. — ambiguous, not a confirmed miss.
+    return { outcome: 'transient_error', openRoleCount: null };
+  }
 
   let body: unknown;
   try {
     body = await res.json();
   } catch {
-    return { valid: false, openRoleCount: null };
+    // Malformed body on an ok response — ambiguous, not a confirmed miss.
+    return { outcome: 'transient_error', openRoleCount: null };
   }
 
   // Shape differs per platform; count jobs where cheap.
   if (platform === 'lever') {
+    // A 200 with an unexpected shape still means the board exists.
     return Array.isArray(body)
-      ? { valid: true, openRoleCount: body.length }
-      : { valid: false, openRoleCount: null };
+      ? { outcome: 'valid', openRoleCount: body.length }
+      : { outcome: 'valid', openRoleCount: null };
   }
   // greenhouse: { jobs: [...] } ; ashby: { jobs: [...] }
   const jobs = (body as { jobs?: unknown }).jobs;
-  if (Array.isArray(jobs)) return { valid: true, openRoleCount: jobs.length };
+  if (Array.isArray(jobs)) return { outcome: 'valid', openRoleCount: jobs.length };
   // A 200 with an unexpected shape still means the board exists.
-  return { valid: true, openRoleCount: null };
+  return { outcome: 'valid', openRoleCount: null };
 }
