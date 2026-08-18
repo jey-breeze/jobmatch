@@ -341,8 +341,8 @@ export function extractSalaryFromDescription(text: string | null | undefined): P
   const anchorRe = new RegExp(SALARY_ANCHOR_RE.source, 'gi');
   let anchor: RegExpExecArray | null;
   while ((anchor = anchorRe.exec(text)) !== null) {
-    const window = text.slice(anchor.index, anchor.index + SALARY_WINDOW_CHARS);
-    const range = window.match(SALARY_RANGE_RE);
+    const snippet = text.slice(anchor.index, anchor.index + SALARY_WINDOW_CHARS);
+    const range = snippet.match(SALARY_RANGE_RE);
     if (!range) continue;
 
     const [, currencyCode, minRaw, minK, maxRaw, maxK] = range;
@@ -350,16 +350,16 @@ export function extractSalaryFromDescription(text: string | null | undefined): P
     const b = Number.parseFloat(maxRaw.replace(/,/g, '')) * (maxK ? 1000 : 1);
     if (Number.isNaN(a) || Number.isNaN(b)) continue;
 
-    const unit: SalaryUnit = /\b(per\s*hour|\/\s*hr\b|\/\s*hour\b|hourly)\b/i.test(window)
+    const unit: SalaryUnit = /\b(per\s*hour|\/\s*hr\b|\/\s*hour\b|hourly)\b/i.test(snippet)
       ? 'hour'
       : 'year';
     const annualMin = Math.round(annualize(Math.min(a, b), unit));
     const annualMax = Math.round(annualize(Math.max(a, b), unit));
     if (annualMin < MIN_PLAUSIBLE_ANNUAL_SALARY || annualMax > MAX_PLAUSIBLE_ANNUAL_SALARY) {
-      continue; // implausible for this window — keep scanning for a better anchor
+      continue; // implausible for this anchor — keep scanning for a better one
     }
 
-    const currency = currencyCode?.toUpperCase() || detectCurrency(window) || 'USD';
+    const currency = currencyCode?.toUpperCase() || detectCurrency(snippet) || 'USD';
     return { min: annualMin, max: annualMax, currency };
   }
 
