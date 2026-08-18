@@ -62,6 +62,18 @@ async function main(): Promise<void> {
     const validation = await validateBoard(fetcher, platform, slug);
     if (!validation.valid) {
       counts.dead++;
+      // Record it as `unreachable` so `existingSlugs()` skips it on every
+      // future run instead of re-validating (and re-throttling) the same
+      // dead board forever. Common Crawl is a stale snapshot — a slug it
+      // once saw can easily no longer resolve.
+      await supabase.from('companies').insert({
+        name: slug,
+        name_normalized: normalizeCompanyName(slug),
+        ats_platform: platform,
+        ats_slug: slug,
+        resolution_status: 'unreachable',
+        last_checked_at: new Date().toISOString(),
+      });
       continue;
     }
     counts.valid++;
