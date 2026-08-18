@@ -132,7 +132,18 @@ export async function discoverSlugs(
   const seen = new Set<string>(); // platform:slug
   const out: DiscoveredSlug[] = [];
   for (const spec of hosts) {
-    const slugs = await discoverHostSlugs(fetcher, spec, crawlId, limitPerHost);
+    // Common Crawl's CDX endpoint is flaky (frequent 504s). A single host's
+    // failure must not abort the whole run — warn, skip it, keep the slugs from
+    // the hosts that did answer. A later run picks up the skipped host.
+    let slugs: Set<string>;
+    try {
+      slugs = await discoverHostSlugs(fetcher, spec, crawlId, limitPerHost);
+    } catch (err) {
+      console.warn(
+        `[discover] skipping ${spec.host}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      continue;
+    }
     for (const slug of slugs) {
       const key = `${spec.platform}:${slug}`;
       if (seen.has(key)) continue;
