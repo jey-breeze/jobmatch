@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { extractSlug, ATS_HOSTS, discoverSlugs } from '../registry/discover';
+import { extractSlug, ATS_HOSTS, discoverSlugs, discoverHostSlugs } from '../registry/discover';
 import type { PoliteFetcher } from '../fetch';
 import { backoffDelayMs, throttleWaitMs } from '../fetch';
 
@@ -56,6 +56,21 @@ describe('throttleWaitMs', () => {
   });
   it('is zero once the interval has passed', () => {
     expect(throttleWaitMs(1000, 8000, 6000)).toBe(0);
+  });
+});
+
+describe('discoverHostSlugs', () => {
+  it('includes collapse=urlkey in the CDX query so duplicate captures are deduped', async () => {
+    const fetcher = {
+      fetch: vi.fn(async () => new Response('', { status: 200 })),
+    } as unknown as PoliteFetcher;
+
+    const spec = ATS_HOSTS.find((h) => h.host === 'boards.greenhouse.io')!;
+    await discoverHostSlugs(fetcher, spec, 'CC-MAIN-TEST', 1500);
+
+    expect(fetcher.fetch).toHaveBeenCalledTimes(1);
+    const calledUrl = String((fetcher.fetch as ReturnType<typeof vi.fn>).mock.calls[0][0]);
+    expect(calledUrl).toContain('collapse=urlkey');
   });
 });
 

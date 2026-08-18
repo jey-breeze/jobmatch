@@ -18,7 +18,7 @@ import { discoverSlugs, type DiscoveredSlug } from './registry/discover';
 import { loadBlockList, existingSlugs, processCandidates } from './registry/candidates';
 import { promoteAllowedCompanies } from './registry/promote';
 
-const LIMIT_PER_HOST = Number(process.env.DISCOVER_LIMIT_PER_HOST ?? 400);
+const LIMIT_PER_HOST = Number(process.env.DISCOVER_LIMIT_PER_HOST ?? 1500);
 
 async function main(): Promise<void> {
   const supabase = getWorkerClient();
@@ -37,7 +37,7 @@ async function main(): Promise<void> {
   const promotion = await promoteAllowedCompanies(supabase);
 
   console.log(
-    `[discover] done — valid ${counts.valid}, dead ${counts.dead}; ` +
+    `[discover] done — valid ${counts.valid}, dead ${counts.dead}, transient ${counts.transient}; ` +
       `allowed ${counts.allowed}, pending ${counts.pending}, blocked ${counts.blocked}; ` +
       `inserted ${counts.inserted}; promoted ${promotion.promoted} to global sources`,
   );

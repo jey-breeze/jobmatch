@@ -95,7 +95,8 @@ export async function discoverHostSlugs(
 ): Promise<Set<string>> {
   const url =
     `https://index.commoncrawl.org/${crawlId}-index` +
-    `?url=${encodeURIComponent(`${spec.host}/*`)}&output=json&fl=url&limit=${limitPerHost}`;
+    `?url=${encodeURIComponent(`${spec.host}/*`)}&output=json&fl=url&limit=${limitPerHost}` +
+    `&collapse=urlkey`;
 
   const res = await fetcher.fetch(url);
   if (res.status === 404) return new Set(); // host absent from this crawl

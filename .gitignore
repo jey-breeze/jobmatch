@@ -42,3 +42,6 @@ next-env.d.ts
 
 # .env.example carries no secrets and should be committed
 !.env.example
+
+# Ephemeral per-run output (uploaded as a GitHub Actions artifact instead)
+worker/registry/data/unresolved-companies.csv

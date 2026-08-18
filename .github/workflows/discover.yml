@@ -11,9 +11,15 @@ on:
   workflow_dispatch:
     inputs:
       limit_per_host:
-        description: 'Max CDX URLs to pull per ATS host'
+        description: >-
+          Max CDX URLs to pull per ATS host. The CDX query now dedupes
+          captures (collapse=urlkey), so each returned row is a distinct URL
+          instead of a repeat capture — a lower limit now reaches far more
+          distinct companies than before, with far fewer Common-Crawl
+          gateway-timeout failures. Very high limits (5000+) are no longer
+          beneficial and mostly just increase timeout risk.
         required: false
-        default: '400'
+        default: '1500'
 
 concurrency:
   group: worker-discover
@@ -34,4 +40,4 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          DISCOVER_LIMIT_PER_HOST: ${{ github.event.inputs.limit_per_host || '400' }}
+          DISCOVER_LIMIT_PER_HOST: ${{ github.event.inputs.limit_per_host || '1500' }}

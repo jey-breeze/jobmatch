@@ -33,7 +33,7 @@ async function main(): Promise<void> {
   const promotion = await promoteAllowedCompanies(supabase);
 
   console.log(
-    `[seed] done — valid ${counts.valid}, dead ${counts.dead}; ` +
+    `[seed] done — valid ${counts.valid}, dead ${counts.dead}, transient ${counts.transient}; ` +
       `allowed ${counts.allowed}, pending ${counts.pending}, blocked ${counts.blocked}; ` +
       `inserted ${counts.inserted}; promoted ${promotion.promoted} to global sources`,
   );
