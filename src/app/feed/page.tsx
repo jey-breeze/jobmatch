@@ -9,6 +9,7 @@ import { groupFeedItems } from './group';
 import { JobCard } from './JobCard';
 import { mapFeedRow } from './map-row';
 import { feedHref, parseFeedQuery, type FeedQuery } from './query';
+import { RefreshFeedButton } from './RefreshFeedButton';
 
 export default async function FeedPage({
   searchParams,
@@ -36,10 +37,11 @@ export default async function FeedPage({
 
   const query = parseFeedQuery(await searchParams);
 
-  const [{ data: feedRows, error: feedError }, { data: sources }] = await Promise.all([
-    supabase.from('job_feed').select('*').eq('user_id', user.id).order('score', { ascending: false }),
-    supabase.from('job_sources').select('id, active').eq('user_id', user.id),
-  ]);
+  const { data: feedRows, error: feedError } = await supabase
+    .from('job_feed')
+    .select('*')
+    .eq('user_id', user.id)
+    .order('score', { ascending: false });
 
   if (feedError) {
     return (
@@ -83,13 +85,11 @@ export default async function FeedPage({
     .sort()
     .map((type) => ({ value: type, label: ADAPTERS[type]?.label ?? type }));
 
-  const hasAnySources = (sources ?? []).length > 0;
-  const hasActiveSources = (sources ?? []).some((s) => s.active);
-
   return (
     <div>
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-xl font-semibold">Job feed</h1>
+        <RefreshFeedButton />
       </div>
 
       <FeedTabs query={query} counts={counts} />
@@ -99,7 +99,7 @@ export default async function FeedPage({
       </div>
 
       {allItems.length === 0 ? (
-        <NoJobsIngestedYet hasAnySources={hasAnySources} hasActiveSources={hasActiveSources} />
+        <NoJobsIngestedYet />
       ) : statusItems.length === 0 ? (
         <EmptyTabState tab={query.tab} />
       ) : filteredItems.length === 0 ? (
@@ -115,27 +115,14 @@ export default async function FeedPage({
   );
 }
 
-function NoJobsIngestedYet({
-  hasAnySources,
-  hasActiveSources,
-}: {
-  hasAnySources: boolean;
-  hasActiveSources: boolean;
-}) {
+function NoJobsIngestedYet() {
   return (
     <div className="rounded-xl border border-dashed border-border p-8 text-center">
-      <h2 className="text-sm font-semibold">No jobs ingested yet</h2>
+      <h2 className="text-sm font-semibold">No jobs in your feed yet</h2>
       <p className="mx-auto mt-1 max-w-sm text-sm text-muted">
-        {!hasAnySources
-          ? "You don't have any job sources configured yet."
-          : !hasActiveSources
-            ? 'Your job sources are all disabled.'
-            : "Your sources are set up, but haven't pulled in any listings yet."}{' '}
-        Head to{' '}
-        <Link href="/settings/sources" className="font-medium text-accent hover:underline">
-          Settings &gt; Sources
-        </Link>{' '}
-        to configure sources and use the &ldquo;Run ingestion now&rdquo; button to fetch listings.
+        New listings are pulled in automatically on a schedule. Hit{' '}
+        <span className="font-medium text-foreground">Refresh feed</span> above to score any that
+        have already been ingested.
       </p>
     </div>
   );
