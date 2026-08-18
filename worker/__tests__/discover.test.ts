@@ -4,7 +4,11 @@ import type { PoliteFetcher } from '../fetch';
 import { backoffDelayMs, throttleWaitMs } from '../fetch';
 
 const greenhouseReserved = ATS_HOSTS.find((h) => h.host === 'boards.greenhouse.io')!.reserved;
-const leverReserved = ATS_HOSTS.find((h) => h.host === 'jobs.lever.co')!.reserved;
+// Lever is no longer in ATS_HOSTS (Common Crawl can't discover it — see the
+// comment above ATS_HOSTS in ../registry/discover), but extractSlug is a
+// pure function still exercised with lever URLs below. Lever's reserved set
+// was always empty.
+const leverReserved = new Set<string>();
 
 describe('extractSlug', () => {
   it('takes the first path segment as the slug', () => {
@@ -61,14 +65,16 @@ describe('discoverSlugs resilience', () => {
     const fetcher = {
       fetch: vi.fn(async (input: string | URL | Request) => {
         const url = String(input);
-        // greenhouse hosts fail; everything else returns one usable slug.
-        if (url.includes('boards.greenhouse.io') || url.includes('job-boards.greenhouse.io')) {
+        // boards.greenhouse.io fails; job-boards.greenhouse.io and ashby each
+        // return one usable slug.
+        if (url.includes('boards.greenhouse.io') && !url.includes('job-boards.greenhouse.io')) {
           return new Response('gateway timeout', { status: 504 });
         }
-        if (url.includes('jobs.lever.co')) {
-          return new Response(JSON.stringify({ url: 'https://jobs.lever.co/palantir/role' }) + '\n', {
-            status: 200,
-          });
+        if (url.includes('job-boards.greenhouse.io')) {
+          return new Response(
+            JSON.stringify({ url: 'https://job-boards.greenhouse.io/stripe/jobs/1' }) + '\n',
+            { status: 200 },
+          );
         }
         // ashby
         return new Response(JSON.stringify({ url: 'https://jobs.ashbyhq.com/ramp' }) + '\n', {
@@ -81,9 +87,9 @@ describe('discoverSlugs resilience', () => {
     const out = await discoverSlugs(fetcher, { crawlId: 'CC-MAIN-TEST' });
     warn.mockRestore();
 
-    // Greenhouse skipped; lever + ashby still harvested.
-    expect(out.some((d) => d.platform === 'greenhouse')).toBe(false);
-    expect(out).toContainEqual({ platform: 'lever', slug: 'palantir' });
+    // The failing greenhouse host contributed nothing, but the run didn't
+    // throw and still harvested slugs from the hosts that did answer.
+    expect(out).toContainEqual({ platform: 'greenhouse', slug: 'stripe' });
     expect(out).toContainEqual({ platform: 'ashby', slug: 'ramp' });
   });
 });

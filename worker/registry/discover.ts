@@ -21,10 +21,15 @@ interface HostSpec {
   reserved: Set<string>;
 }
 
+// Lever is deliberately absent here. Lever's robots.txt blocks Common Crawl's
+// crawler (`User-agent: CCBot` / `Disallow: /`), so `jobs.lever.co/*` in the
+// CDX index only ever yields `robots.txt` — never a company page — verified
+// live. Lever boards can never be discovered this way. Lever remains a valid
+// ingestion + seed platform (see worker/seed.ts / worker/registry/seeds.ts);
+// it just needs a slug from somewhere other than Common Crawl.
 export const ATS_HOSTS: HostSpec[] = [
   { platform: 'greenhouse', host: 'boards.greenhouse.io', reserved: new Set(['embed', 'job_board']) },
   { platform: 'greenhouse', host: 'job-boards.greenhouse.io', reserved: new Set(['embed', 'job_board']) },
-  { platform: 'lever', host: 'jobs.lever.co', reserved: new Set([]) },
   { platform: 'ashby', host: 'jobs.ashbyhq.com', reserved: new Set(['embed']) },
 ];
 
