@@ -53,10 +53,20 @@ export function extractSlug(rawUrl: string, reserved: Set<string>): string | nul
   return segments[0] ? sanitizeSlug(segments[0]) : null;
 }
 
+// Standard web-root files Common Crawl indexes on every host (robots.txt,
+// favicon.ico, ...) that pass the identifier check below but are never a
+// company slug. Caught one for real: a "lever" candidate named literally
+// "robots.txt" got validated against Lever's live API and predictably 503'd
+// — wasting a throttled request and getting recorded as a dead company. No
+// real company slug ends in one of these extensions, so this is safe to
+// reject unconditionally rather than needing a per-host reserved-word list.
+const NON_SLUG_EXTENSION_RE = /\.(txt|xml|ico|json|png|jpe?g|gif|webp|svg|css|js|map|pdf|woff2?|ttf)$/;
+
 function sanitizeSlug(slug: string): string | null {
   const s = slug.toLowerCase().trim();
   // Slugs are simple identifiers; reject anything with path/query noise.
   if (!/^[a-z0-9][a-z0-9._-]*$/.test(s)) return null;
+  if (NON_SLUG_EXTENSION_RE.test(s)) return null;
   return s;
 }
 
