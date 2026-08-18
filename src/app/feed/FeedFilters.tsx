@@ -11,6 +11,10 @@ export interface SourceOption {
   label: string;
 }
 
+export interface CountryOption {
+  value: string;
+}
+
 const REMOTE_LABELS: Record<RemoteMode, string> = {
   remote: 'Remote',
   hybrid: 'Hybrid',
@@ -24,9 +28,11 @@ const SELECT_CLASS =
 export function FeedFilters({
   query,
   sourceOptions,
+  countryOptions,
 }: {
   query: FeedQuery;
   sourceOptions: SourceOption[];
+  countryOptions: CountryOption[];
 }) {
   const router = useRouter();
   const [q, setQ] = useState(query.q);
@@ -46,7 +52,8 @@ export function FeedFilters({
     debounceRef.current = setTimeout(() => go({ q: value }), 350);
   }
 
-  const hasFilters = query.q || query.minScore > 0 || query.remote || query.source;
+  const hasFilters =
+    query.q || query.minScore > 0 || query.remote || query.source || query.country;
 
   return (
     <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
@@ -106,10 +113,26 @@ export function FeedFilters({
         </select>
       </div>
 
+      <div className="w-44">
+        <label className="mb-1.5 block text-xs font-medium text-muted">Country</label>
+        <select
+          className={SELECT_CLASS}
+          value={query.country}
+          onChange={(e) => go({ country: e.target.value })}
+        >
+          <option value="">Any country</option>
+          {countryOptions.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.value}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {hasFilters ? (
         <button
           type="button"
-          onClick={() => go({ q: '', minScore: 0, remote: '', source: '' })}
+          onClick={() => go({ q: '', minScore: 0, remote: '', source: '', country: '' })}
           className="rounded-lg px-3 py-2 text-sm font-medium text-muted underline-offset-2 hover:text-foreground hover:underline"
         >
           Clear filters

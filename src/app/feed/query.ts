@@ -6,6 +6,7 @@ export interface FeedQuery {
   minScore: number;
   remote: string;
   source: string;
+  country: string;
 }
 
 export const DEFAULT_FEED_QUERY: FeedQuery = {
@@ -14,6 +15,7 @@ export const DEFAULT_FEED_QUERY: FeedQuery = {
   minScore: 0,
   remote: '',
   source: '',
+  country: '',
 };
 
 export const FEED_TABS: { key: FeedStatus; label: string }[] = [
@@ -47,6 +49,7 @@ export function parseFeedQuery(
     minScore,
     remote: one(raw.remote),
     source: one(raw.source),
+    country: one(raw.country),
   };
 }
 
@@ -59,6 +62,7 @@ export function feedHref(current: FeedQuery, overrides: Partial<FeedQuery>): str
   if (next.minScore > 0) params.set('minScore', String(next.minScore));
   if (next.remote) params.set('remote', next.remote);
   if (next.source) params.set('source', next.source);
+  if (next.country) params.set('country', next.country);
   const qs = params.toString();
   return qs ? `/feed?${qs}` : '/feed';
 }
