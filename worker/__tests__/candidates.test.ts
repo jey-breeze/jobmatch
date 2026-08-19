@@ -29,7 +29,7 @@ describe('processCandidates', () => {
     } as unknown as PoliteFetcher;
 
     const candidates: DiscoveredSlug[] = [{ platform: 'greenhouse', slug: 'flakyco' }];
-    const result = await processCandidates(client, fetcher, [], candidates);
+    const result = await processCandidates(client, fetcher, [], candidates, 'discover');
 
     expect(inserts).toHaveLength(0);
     expect(result.dead).toBe(0);
@@ -47,7 +47,7 @@ describe('processCandidates', () => {
     } as unknown as PoliteFetcher;
 
     const candidates: DiscoveredSlug[] = [{ platform: 'greenhouse', slug: 'nosuchco' }];
-    const result = await processCandidates(client, fetcher, [], candidates);
+    const result = await processCandidates(client, fetcher, [], candidates, 'seed');
 
     expect(inserts).toHaveLength(1);
     expect(inserts[0].table).toBe('companies');
@@ -55,6 +55,7 @@ describe('processCandidates', () => {
       ats_platform: 'greenhouse',
       ats_slug: 'nosuchco',
       resolution_status: 'unreachable',
+      discovered_via: 'seed',
     });
     expect(result.dead).toBe(1);
     expect(result.transient).toBe(0);
@@ -73,13 +74,14 @@ describe('processCandidates', () => {
     } as unknown as PoliteFetcher;
 
     const candidates: DiscoveredSlug[] = [{ platform: 'greenhouse', slug: 'realco' }];
-    const result = await processCandidates(client, fetcher, [], candidates);
+    const result = await processCandidates(client, fetcher, [], candidates, 'seed_list');
 
     expect(inserts).toHaveLength(1);
     expect(inserts[0].payload).toMatchObject({
       ats_platform: 'greenhouse',
       ats_slug: 'realco',
       resolution_status: 'resolved',
+      discovered_via: 'seed_list',
     });
     expect(result.dead).toBe(0);
     expect(result.transient).toBe(0);

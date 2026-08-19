@@ -6,9 +6,16 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
-import type { DiscoverablePlatform } from './discover';
+import type { DiscoverablePlatform, DiscoveredSlug } from './discover';
 
 type CompanyRow = Database['public']['Tables']['companies']['Row'];
+
+// Same PostgREST 1000-row cap as existingSlugs()/runIngestionForGlobalSources
+// (both fixed earlier). Not yet triggered here -- the backlog was 74 rows at
+// last check -- but this query has no natural ceiling as the companies table
+// grows, so it gets the same defensive pagination rather than waiting to hit
+// the cap for real.
+const POSTGREST_PAGE_SIZE = 1000;
 
 /** Adapter config for a company board, keyed by the ATS platform. */
 function sourceConfigFor(platform: DiscoverablePlatform, slug: string, name: string): {
@@ -26,7 +33,17 @@ function sourceConfigFor(platform: DiscoverablePlatform, slug: string, name: str
 }
 
 export interface PromoteResult {
+  /** Total promoted in this sweep -- includes backlog from other runs, not
+   * just this caller's own candidates (promotion always sweeps the whole
+   * table, since a company can be resolved by one run and left unpromoted
+   * until a later one -- see ownPromoted/backlogPromoted for the split). */
   promoted: number;
+  /** Of `promoted`, how many match a (platform, slug) this run's own
+   * `ownCandidates` list actually attempted -- this run's real contribution. */
+  ownPromoted: number;
+  /** Of `promoted`, how many were already resolved+allowed+unpromoted before
+   * this run started (backlog from a prior or concurrent run's leftovers). */
+  backlogPromoted: number;
   skipped: number;
 }
 
@@ -34,23 +51,40 @@ export interface PromoteResult {
  * For each allowed+resolved company without a source yet, create a global
  * job_source and link it via companies.job_source_id. Idempotent: companies
  * already linked are skipped.
+ *
+ * `ownCandidates` is this run's own (platform, slug) list -- required, not
+ * optional, so a caller can't accidentally lose the own/backlog split. It's
+ * only used to classify what gets logged; every eligible company still gets
+ * promoted regardless of whether it's in this list.
  */
 export async function promoteAllowedCompanies(
   supabase: SupabaseClient<Database>,
+  ownCandidates: DiscoveredSlug[],
 ): Promise<PromoteResult> {
-  const { data: companies, error } = await supabase
-    .from('companies')
-    .select('*')
-    .eq('review_status', 'allowed')
-    .eq('resolution_status', 'resolved')
-    .is('job_source_id', null);
+  const ownKeys = new Set(ownCandidates.map((c) => `${c.platform}:${c.slug}`));
 
-  if (error) throw new Error(`promoteAllowedCompanies: load failed: ${error.message}`);
+  const companies: CompanyRow[] = [];
+  let from = 0;
+  for (;;) {
+    const { data, error } = await supabase
+      .from('companies')
+      .select('*')
+      .eq('review_status', 'allowed')
+      .eq('resolution_status', 'resolved')
+      .is('job_source_id', null)
+      .range(from, from + POSTGREST_PAGE_SIZE - 1);
+    if (error) throw new Error(`promoteAllowedCompanies: load failed: ${error.message}`);
+    companies.push(...(data ?? []));
+    if (!data || data.length < POSTGREST_PAGE_SIZE) break;
+    from += POSTGREST_PAGE_SIZE;
+  }
 
   let promoted = 0;
+  let ownPromoted = 0;
+  let backlogPromoted = 0;
   let skipped = 0;
 
-  for (const company of (companies ?? []) as CompanyRow[]) {
+  for (const company of companies) {
     const platform = company.ats_platform;
     const slug = company.ats_slug;
     if (platform === null || slug === null || platform === 'none') {
@@ -78,7 +112,12 @@ export async function promoteAllowedCompanies(
 
     await supabase.from('companies').update({ job_source_id: source.id }).eq('id', company.id);
     promoted++;
+    if (ownKeys.has(`${platform}:${slug}`)) {
+      ownPromoted++;
+    } else {
+      backlogPromoted++;
+    }
   }
 
-  return { promoted, skipped };
+  return { promoted, ownPromoted, backlogPromoted, skipped };
 }
