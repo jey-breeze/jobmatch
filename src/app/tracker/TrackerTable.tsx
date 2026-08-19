@@ -1,6 +1,7 @@
 import { MatchBadge, cx } from '@/components/ui';
 import { APPLICATION_STAGES } from '@/lib/types';
-import { formatActionDate, type ApplicationCard } from './board';
+import { type ApplicationCard } from './board';
+import { NextActionEditor } from './NextActionEditor';
 import { StageSelect } from './StageSelect';
 
 /**
@@ -26,7 +27,6 @@ export function TrackerTable({ cards, today }: { cards: ApplicationCard[]; today
         </thead>
         <tbody>
           {rows.map((card) => {
-            const overdue = card.nextActionDate !== null && card.nextActionDate <= today;
             const closed = card.stage === 'closed';
             return (
               <tr key={card.id} className={cx('border-b border-border/60', closed && 'opacity-70')}>
@@ -46,10 +46,17 @@ export function TrackerTable({ cards, today }: { cards: ApplicationCard[]; today
                 <td className="py-2 pr-3">
                   <StageSelect id={card.id} stage={card.stage} />
                 </td>
-                <td className={cx('py-2', overdue && !closed ? 'text-red-600' : 'text-muted')}>
-                  {card.nextActionDate && !closed
-                    ? `${card.nextActionNote ? `${card.nextActionNote} · ` : ''}${formatActionDate(card.nextActionDate, today)}`
-                    : '—'}
+                <td className="py-2">
+                  {closed ? (
+                    <span className="text-muted">—</span>
+                  ) : (
+                    <NextActionEditor
+                      id={card.id}
+                      date={card.nextActionDate}
+                      note={card.nextActionNote}
+                      today={today}
+                    />
+                  )}
                 </td>
               </tr>
             );

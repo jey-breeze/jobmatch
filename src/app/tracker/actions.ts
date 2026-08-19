@@ -3,8 +3,9 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { APPLICATION_STAGES, type ApplicationStage } from '@/lib/types';
+import { normalizeActionInput } from './board';
 
-export interface UpdateStageResult {
+export interface TrackerActionResult {
   error: string | null;
 }
 
@@ -17,7 +18,7 @@ export interface UpdateStageResult {
 export async function updateApplicationStage(
   id: string,
   stage: string,
-): Promise<UpdateStageResult> {
+): Promise<TrackerActionResult> {
   if (!APPLICATION_STAGES.includes(stage as ApplicationStage)) {
     return { error: 'Invalid stage.' };
   }
@@ -35,6 +36,36 @@ export async function updateApplicationStage(
     .eq('user_id', user.id);
 
   if (error) return { error: `Failed to move card: ${error.message}` };
+
+  revalidatePath('/tracker');
+  return { error: null };
+}
+
+/**
+ * Sets (or clears) a card's next-action date and note — the behavior-driver
+ * field. Inputs are re-normalized server-side; an empty/invalid date stores
+ * null. RLS scopes the update.
+ */
+export async function setNextAction(
+  id: string,
+  date: string,
+  note: string,
+): Promise<TrackerActionResult> {
+  const { date: cleanDate, note: cleanNote } = normalizeActionInput(date, note);
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'You must be signed in to do that.' };
+
+  const { error } = await supabase
+    .from('applications')
+    .update({ next_action_date: cleanDate, next_action_note: cleanNote })
+    .eq('id', id)
+    .eq('user_id', user.id);
+
+  if (error) return { error: `Failed to save the next action: ${error.message}` };
 
   revalidatePath('/tracker');
   return { error: null };

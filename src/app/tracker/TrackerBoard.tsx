@@ -4,7 +4,8 @@ import { useOptimistic, useState, useTransition } from 'react';
 import { MatchBadge, cx } from '@/components/ui';
 import { APPLICATION_STAGES, type ApplicationStage } from '@/lib/types';
 import { updateApplicationStage } from './actions';
-import { STAGE_LABELS, formatActionDate, type ApplicationCard } from './board';
+import { STAGE_LABELS, type ApplicationCard } from './board';
+import { NextActionEditor } from './NextActionEditor';
 import { StageSelect } from './StageSelect';
 
 /**
@@ -73,7 +74,6 @@ export function TrackerBoard({ cards, today }: { cards: ApplicationCard[]; today
 }
 
 function TrackerCard({ card, today }: { card: ApplicationCard; today: string }) {
-  const overdue = card.nextActionDate !== null && card.nextActionDate <= today;
   const closed = card.stage === 'closed';
 
   return (
@@ -104,11 +104,15 @@ function TrackerCard({ card, today }: { card: ApplicationCard; today: string }) 
         {card.score !== null ? <MatchBadge score={card.score} /> : null}
       </div>
 
-      {card.nextActionDate && !closed ? (
-        <p className={cx('mt-2 text-xs', overdue ? 'text-red-600' : 'text-muted')}>
-          {card.nextActionNote ? `${card.nextActionNote} · ` : ''}
-          {formatActionDate(card.nextActionDate, today)}
-        </p>
+      {!closed ? (
+        <div className="mt-2">
+          <NextActionEditor
+            id={card.id}
+            date={card.nextActionDate}
+            note={card.nextActionNote}
+            today={today}
+          />
+        </div>
       ) : null}
 
       <div className="mt-2">
