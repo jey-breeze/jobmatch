@@ -66,8 +66,6 @@ function sanitizeSlug(slug: string): string | null {
 }
 
 interface CdxOptions {
-  /** Max URLs to pull per host in a single pass. */
-  limitPerHost?: number;
   /** Override the crawl id; defaults to the latest. */
   crawlId?: string;
 }
@@ -84,36 +82,73 @@ export async function latestCrawlId(fetcher: PoliteFetcher): Promise<string> {
 }
 
 /**
- * Query the CDX index for one host and return the distinct slugs found. The CDX
- * endpoint streams one JSON object per line (`output=json&fl=url`).
+ * The CDX index returns URLs in alphabetical order; a single query only ever
+ * reaches the alphabetically-first slice of a host's captures. Pagination
+ * walks the whole alphabet. This asks the index how many pages a host has.
+ */
+async function hostPageCount(fetcher: PoliteFetcher, crawlId: string, host: string): Promise<number> {
+  const url =
+    `https://index.commoncrawl.org/${crawlId}-index` +
+    `?url=${encodeURIComponent(`${host}/*`)}&output=json&showNumPages=true&pageSize=1`;
+
+  const res = await fetcher.fetch(url);
+  if (!res.ok) throw new Error(`CDX showNumPages ${host} failed: ${res.status}`);
+
+  const body = (await res.json()) as { pages?: unknown };
+  const pages = body.pages;
+  if (typeof pages !== 'number' || !Number.isInteger(pages) || pages < 0) {
+    throw new Error(`CDX showNumPages ${host}: invalid pages value ${JSON.stringify(body.pages)}`);
+  }
+  return pages;
+}
+
+/**
+ * Query the CDX index for one host and return the distinct slugs found across
+ * every page (i.e. the whole alphabet, not just the first slice). Each page is
+ * fetched independently — a single flaky page is warned-and-skipped rather
+ * than aborting the whole host, since a skipped page's companies get
+ * harvested on a future run (the pipeline is idempotent).
  */
 export async function discoverHostSlugs(
   fetcher: PoliteFetcher,
   spec: HostSpec,
   crawlId: string,
-  limitPerHost: number,
 ): Promise<Set<string>> {
-  const url =
-    `https://index.commoncrawl.org/${crawlId}-index` +
-    `?url=${encodeURIComponent(`${spec.host}/*`)}&output=json&fl=url&limit=${limitPerHost}` +
-    `&collapse=urlkey`;
-
-  const res = await fetcher.fetch(url);
-  if (res.status === 404) return new Set(); // host absent from this crawl
-  if (!res.ok) throw new Error(`CDX ${spec.host} failed: ${res.status}`);
-
-  const text = await res.text();
   const slugs = new Set<string>();
-  for (const line of text.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
+  const pages = await hostPageCount(fetcher, crawlId, spec.host);
+
+  for (let page = 0; page < pages; page++) {
+    const url =
+      `https://index.commoncrawl.org/${crawlId}-index` +
+      `?url=${encodeURIComponent(`${spec.host}/*`)}&output=json&fl=url` +
+      `&collapse=urlkey&pageSize=1&page=${page}`;
+
+    let res: Response;
     try {
-      const record = JSON.parse(trimmed) as { url?: string };
-      if (!record.url) continue;
-      const slug = extractSlug(record.url, spec.reserved);
-      if (slug) slugs.add(slug);
-    } catch {
-      // Skip malformed CDX lines rather than aborting the whole host.
+      res = await fetcher.fetch(url);
+    } catch (err) {
+      console.warn(
+        `[discover] ${spec.host} page ${page} failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      continue;
+    }
+    if (!res.ok) {
+      console.warn(`[discover] ${spec.host} page ${page} failed: ${res.status}`);
+      continue;
+    }
+
+    const text = await res.text();
+    for (const line of text.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      try {
+        const record = JSON.parse(trimmed) as { url?: string };
+        if (!record.url) continue;
+        const slug = extractSlug(record.url, spec.reserved);
+        if (slug) slugs.add(slug);
+      } catch {
+        // Skip malformed CDX lines rather than aborting the whole page.
+      }
     }
   }
   return slugs;
@@ -129,7 +164,6 @@ export async function discoverSlugs(
   fetcher: PoliteFetcher,
   opts: CdxOptions & { platforms?: DiscoverablePlatform[] } = {},
 ): Promise<DiscoveredSlug[]> {
-  const limitPerHost = opts.limitPerHost ?? 1000;
   const crawlId = opts.crawlId ?? (await latestCrawlId(fetcher));
   const hosts = opts.platforms
     ? ATS_HOSTS.filter((h) => opts.platforms!.includes(h.platform))
@@ -138,12 +172,13 @@ export async function discoverSlugs(
   const seen = new Set<string>(); // platform:slug
   const out: DiscoveredSlug[] = [];
   for (const spec of hosts) {
-    // Common Crawl's CDX endpoint is flaky (frequent 504s). A single host's
-    // failure must not abort the whole run — warn, skip it, keep the slugs from
-    // the hosts that did answer. A later run picks up the skipped host.
+    // Common Crawl's CDX endpoint is flaky (frequent 504s), and the numpages
+    // lookup can itself fail. A single host's failure must not abort the
+    // whole run — warn, skip it, keep the slugs from the hosts that did
+    // answer. A later run picks up the skipped host.
     let slugs: Set<string>;
     try {
-      slugs = await discoverHostSlugs(fetcher, spec, crawlId, limitPerHost);
+      slugs = await discoverHostSlugs(fetcher, spec, crawlId);
     } catch (err) {
       console.warn(
         `[discover] skipping ${spec.host}: ${err instanceof Error ? err.message : String(err)}`,
