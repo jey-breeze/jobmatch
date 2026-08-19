@@ -1,0 +1,49 @@
+import type { ReactNode } from 'react';
+import { redirect } from 'next/navigation';
+import { createClient } from '@/lib/supabase/server';
+import { NavBar, type NavKey } from '@/components/NavBar';
+import { cx } from '@/components/ui';
+
+/**
+ * Shared chrome + gate for every signed-in section (feed, settings, and the
+ * sections to come — tracker, documents, network). Runs the auth and onboarding
+ * gates once and renders the nav, so a new section is just a folder plus a
+ * three-line `layout.tsx` that wraps its content in <AppShell active="…">.
+ *
+ * The onboarding gate used to live inline in feed/page.tsx; it belongs here so
+ * every section inherits it rather than each re-implementing it. Real
+ * authorization is still RLS + proxy.ts; this is the render-time gate.
+ *
+ * `maxWidth` lets a section pick its content width (settings is narrower than
+ * the feed). Pass a literal Tailwind class so the scanner keeps it.
+ */
+export async function AppShell({
+  active,
+  maxWidth = 'max-w-5xl',
+  children,
+}: {
+  active: NavKey;
+  maxWidth?: string;
+  children: ReactNode;
+}) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect('/login');
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('onboarding_completed_at, is_admin')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (!profile?.onboarding_completed_at) redirect('/onboarding');
+
+  return (
+    <div className="flex min-h-full flex-1 flex-col">
+      <NavBar active={active} isAdmin={Boolean(profile.is_admin)} />
+      <main className={cx('mx-auto w-full flex-1 px-4 py-6 sm:px-6', maxWidth)}>{children}</main>
+    </div>
+  );
+}
