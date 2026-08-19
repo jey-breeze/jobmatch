@@ -5,6 +5,7 @@ import { Button, Card } from '@/components/ui';
 import type { Contact } from '@/lib/types';
 import { deleteContact } from './actions';
 import { ContactForm } from './ContactForm';
+import { formatFollowUp } from './contacts';
 
 function initialsOf(name: string): string {
   return name
@@ -18,7 +19,7 @@ function linkHref(value: string): string {
   return /^https?:\/\//.test(value) ? value : `https://${value}`;
 }
 
-export function ContactCard({ contact }: { contact: Contact }) {
+export function ContactCard({ contact, today }: { contact: Contact; today: string }) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +45,7 @@ export function ContactCard({ contact }: { contact: Contact }) {
   }
 
   const subtitle = [contact.role, contact.company].filter(Boolean).join(' · ');
+  const followUpOverdue = contact.follow_up_date !== null && contact.follow_up_date <= today;
 
   return (
     <Card className="flex flex-col gap-2">
@@ -56,6 +58,26 @@ export function ContactCard({ contact }: { contact: Contact }) {
           <p className="truncate text-xs text-muted">{subtitle || '—'}</p>
         </div>
       </div>
+
+      {contact.status || contact.goal || contact.follow_up_date ? (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          {contact.status ? (
+            <span className="rounded-full bg-border/60 px-2 py-0.5 font-medium text-muted">
+              {contact.status}
+            </span>
+          ) : null}
+          {contact.goal ? (
+            <span className="rounded-full bg-accent/15 px-2 py-0.5 font-medium text-accent">
+              {contact.goal}
+            </span>
+          ) : null}
+          {contact.follow_up_date ? (
+            <span className={followUpOverdue ? 'text-red-600' : 'text-muted'}>
+              Follow up {formatFollowUp(contact.follow_up_date, today)}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       {contact.email || contact.linkedin ? (
         <div className="flex flex-col gap-0.5 text-xs">

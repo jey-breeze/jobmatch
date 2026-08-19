@@ -1,3 +1,19 @@
+/** Preset picklist options — the UI suggests these but also accepts free text. */
+export const STATUS_OPTIONS = [
+  'To be contacted',
+  'Follow up needed',
+  'Meeting scheduled',
+  'Thank you sent',
+] as const;
+
+export const GOAL_OPTIONS = [
+  'Networking',
+  'Informational Interview',
+  'Request Referral',
+  'Research Interviewer',
+  'Research Career',
+] as const;
+
 /** Fields a contact form submits, before validation/normalization. */
 export interface ContactFormValues {
   name?: string;
@@ -5,16 +21,22 @@ export interface ContactFormValues {
   role?: string;
   email?: string;
   linkedin?: string;
+  status?: string;
+  goal?: string;
+  follow_up_date?: string;
   notes?: string;
 }
 
-/** Normalized, insertable contact fields. */
+/** Normalized, insertable contact fields (keys match the DB columns). */
 export interface ContactValues {
   name: string;
   company: string | null;
   role: string | null;
   email: string | null;
   linkedin: string | null;
+  status: string | null;
+  goal: string | null;
+  follow_up_date: string | null;
   notes: string | null;
 }
 
@@ -22,9 +44,10 @@ const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 /**
  * Validates and normalizes a contact form's raw values. `name` is required;
- * `email` (if given) must look like an email; every other field trims to a
- * value or null. Pure — used by both the client form and the server action, so
- * the server never trusts the client's copy.
+ * `email` (if given) must look like an email; `follow_up_date` (if given) must
+ * be YYYY-MM-DD; every other field trims to a value or null. Status and goal
+ * are free text (preset picklists are only UI suggestions). Pure — used by both
+ * the client form and the server action, so the server never trusts the client.
  */
 export function parseContactInput(raw: ContactFormValues): {
   values: ContactValues | null;
@@ -38,6 +61,7 @@ export function parseContactInput(raw: ContactFormValues): {
     return { values: null, error: "That email doesn't look right." };
   }
 
+  const followUp = (raw.follow_up_date ?? '').trim();
   const clean = (s?: string): string | null => {
     const t = (s ?? '').trim();
     return t.length > 0 ? t : null;
@@ -50,8 +74,24 @@ export function parseContactInput(raw: ContactFormValues): {
       role: clean(raw.role),
       email: email.length > 0 ? email : null,
       linkedin: clean(raw.linkedin),
+      status: clean(raw.status),
+      goal: clean(raw.goal),
+      follow_up_date: /^\d{4}-\d{2}-\d{2}$/.test(followUp) ? followUp : null,
       notes: clean(raw.notes),
     },
     error: null,
   };
+}
+
+/** Compact follow-up label: "overdue" / "due today" / "Mon D". ISO dates. */
+export function formatFollowUp(iso: string, today: string): string {
+  if (iso < today) return 'overdue';
+  if (iso === today) return 'due today';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  // Date-only ISO parses as UTC midnight; format in UTC or a behind-UTC zone
+  // renders the previous day.
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(
+    date,
+  );
 }

@@ -243,6 +243,9 @@ export type Database = {
           role: string | null;
           email: string | null;
           linkedin: string | null;
+          status: string | null;
+          goal: string | null;
+          follow_up_date: string | null;
           notes: string | null;
           created_at: string;
           updated_at: string;
@@ -255,6 +258,9 @@ export type Database = {
           role?: string | null;
           email?: string | null;
           linkedin?: string | null;
+          status?: string | null;
+          goal?: string | null;
+          follow_up_date?: string | null;
           notes?: string | null;
           created_at?: string;
           updated_at?: string;

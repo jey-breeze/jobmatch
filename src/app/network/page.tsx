@@ -15,7 +15,7 @@ export default async function NetworkPage() {
 
   const { data: rows, error } = await supabase
     .from('contacts')
-    .select('id, name, company, role, email, linkedin, notes')
+    .select('id, name, company, role, email, linkedin, status, goal, follow_up_date, notes')
     .eq('user_id', user.id)
     .order('created_at', { ascending: false });
 
@@ -24,6 +24,7 @@ export default async function NetworkPage() {
   }
 
   const contacts: Contact[] = rows ?? [];
+  const today = new Date().toISOString().slice(0, 10);
 
   return (
     <div>
@@ -52,7 +53,7 @@ export default async function NetworkPage() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {contacts.map((contact) => (
-            <ContactCard key={contact.id} contact={contact} />
+            <ContactCard key={contact.id} contact={contact} today={today} />
           ))}
         </div>
       )}
