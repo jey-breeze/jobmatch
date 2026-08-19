@@ -6,7 +6,7 @@ import { cx } from '@/components/ui';
  * control is a plain form POSTing to the route handler, so no client JS is
  * required just to render the nav.
  */
-export type NavKey = 'feed' | 'settings' | 'admin';
+export type NavKey = 'feed' | 'tracker' | 'settings' | 'admin';
 
 /**
  * `isAdmin` gates the Admin link. This is cosmetic only (§4f layer 4) — the real
@@ -32,6 +32,9 @@ export function NavBar({ active, isAdmin = false }: { active?: NavKey; isAdmin?:
           <nav className="flex items-center gap-1">
             <Link href="/feed" className={linkClass('feed')}>
               Feed
+            </Link>
+            <Link href="/tracker" className={linkClass('tracker')}>
+              Tracker
             </Link>
             <Link href="/settings" className={linkClass('settings')}>
               Settings

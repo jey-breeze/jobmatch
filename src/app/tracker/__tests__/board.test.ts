@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { countDueActions, groupByStage, type ApplicationCard } from '../board';
+
+function card(partial: Partial<ApplicationCard>): ApplicationCard {
+  return {
+    id: 'a',
+    jobId: 'j',
+    title: 'Customer Success Manager',
+    company: 'Ramp',
+    url: null,
+    score: 80,
+    stage: 'saved',
+    nextActionDate: null,
+    nextActionNote: null,
+    ...partial,
+  };
+}
+
+describe('groupByStage', () => {
+  it('returns all five columns in pipeline order, even when empty', () => {
+    const cols = groupByStage([]);
+    expect(cols.map((c) => c.stage)).toEqual(['saved', 'applied', 'interview', 'offer', 'closed']);
+    expect(cols.every((c) => c.cards.length === 0)).toBe(true);
+  });
+
+  it('places each card in its stage column', () => {
+    const cols = groupByStage([
+      card({ id: '1', stage: 'saved' }),
+      card({ id: '2', stage: 'interview' }),
+      card({ id: '3', stage: 'interview' }),
+    ]);
+    const byStage = Object.fromEntries(cols.map((c) => [c.stage, c.cards.map((x) => x.id)]));
+    expect(byStage.saved).toEqual(['1']);
+    expect(byStage.interview).toEqual(['2', '3']);
+    expect(byStage.applied).toEqual([]);
+  });
+});
+
+describe('countDueActions', () => {
+  const today = '2026-08-19';
+
+  it('counts cards whose next action is due on or before today', () => {
+    const n = countDueActions(
+      [
+        card({ nextActionDate: '2026-08-18', stage: 'applied' }), // overdue
+        card({ nextActionDate: '2026-08-19', stage: 'applied' }), // due today
+        card({ nextActionDate: '2026-08-25', stage: 'applied' }), // future
+        card({ nextActionDate: null, stage: 'applied' }), // none
+      ],
+      today,
+    );
+    expect(n).toBe(2);
+  });
+
+  it('excludes closed cards even if their action date is past', () => {
+    const n = countDueActions([card({ nextActionDate: '2026-08-10', stage: 'closed' })], today);
+    expect(n).toBe(0);
+  });
+});
