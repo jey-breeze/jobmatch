@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
-import { processCandidates } from '../registry/candidates';
+import { existingSlugs, processCandidates } from '../registry/candidates';
 import type { PoliteFetcher } from '../fetch';
 import type { DiscoveredSlug } from '../registry/discover';
 
@@ -87,5 +87,64 @@ describe('processCandidates', () => {
     expect(result.results).toEqual([
       { platform: 'greenhouse', slug: 'realco', outcome: 'valid' },
     ]);
+  });
+});
+
+/** Chainable `.from().select().not().range()` mock, one queued page per call. */
+function mockPaginatedSupabase(pages: Array<Array<{ ats_platform: string; ats_slug: string }>>) {
+  const ranges: Array<[number, number]> = [];
+  let call = 0;
+  const client = {
+    from: vi.fn(() => ({
+      select: vi.fn(() => ({
+        not: vi.fn(() => ({
+          range: vi.fn((from: number, to: number) => {
+            ranges.push([from, to]);
+            const data = pages[call] ?? [];
+            call++;
+            return Promise.resolve({ data, error: null });
+          }),
+        })),
+      })),
+    })),
+  };
+  return { client: client as unknown as SupabaseClient<Database>, ranges };
+}
+
+describe('existingSlugs', () => {
+  it('paginates past PostgREST\'s 1000-row response cap', async () => {
+    // Verified live: with 1866 real rows, an unpaginated select returned
+    // exactly 1000 — silently truncated, not an error. A first page at
+    // exactly the cap must trigger a second request; anything less would
+    // have missed real companies (which is exactly what happened).
+    const page1 = Array.from({ length: 1000 }, (_, i) => ({
+      ats_platform: 'greenhouse',
+      ats_slug: `co${i}`,
+    }));
+    const page2 = [
+      { ats_platform: 'lever', ats_slug: 'extra1' },
+      { ats_platform: 'lever', ats_slug: 'extra2' },
+      { ats_platform: 'lever', ats_slug: 'extra3' },
+    ];
+    const { client, ranges } = mockPaginatedSupabase([page1, page2]);
+
+    const result = await existingSlugs(client);
+
+    expect(ranges).toEqual([[0, 999], [1000, 1999]]);
+    expect(result.size).toBe(1003);
+    expect(result.has('greenhouse:co0')).toBe(true);
+    expect(result.has('greenhouse:co999')).toBe(true);
+    expect(result.has('lever:extra3')).toBe(true);
+  });
+
+  it('makes only one request when there are fewer rows than the page size', async () => {
+    const { client, ranges } = mockPaginatedSupabase([
+      [{ ats_platform: 'ashby', ats_slug: 'ramp' }],
+    ]);
+
+    const result = await existingSlugs(client);
+
+    expect(ranges).toEqual([[0, 999]]);
+    expect(result).toEqual(new Set(['ashby:ramp']));
   });
 });
