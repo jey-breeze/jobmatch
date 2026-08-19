@@ -26,18 +26,11 @@ export default async function FeedPage({
     data: { user },
   } = await supabase.auth.getUser();
 
+  // The auth + onboarding gate now lives in AppShell (feed/layout.tsx). This
+  // null check remains only to narrow `user` for the query below — AppShell has
+  // already redirected an unauthenticated visitor before this page renders.
   if (!user) {
     redirect('/login');
-  }
-
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('onboarding_completed_at')
-    .eq('id', user.id)
-    .maybeSingle();
-
-  if (!profile?.onboarding_completed_at) {
-    redirect('/onboarding');
   }
 
   const query = parseFeedQuery(await searchParams);
