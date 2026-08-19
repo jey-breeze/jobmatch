@@ -149,6 +149,36 @@ export async function loadScoringState(
 // ---------------------------------------------------------------- scoring runs
 
 /**
+ * Builds a PostgREST `.or()` filter matching any job whose title contains one of
+ * the user's target titles (case-insensitive substring). Returns null when
+ * there's nothing usable, so the caller can fall back to scoring by recency
+ * rather than filtering everything out and scoring zero jobs.
+ *
+ * Without this, scoreNewJobsForUser scored the newest jobs regardless of
+ * relevance — so a user targeting "Customer Success" got whatever roles were
+ * ingested most recently, and matching jobs sat unscored. Scoring by relevance
+ * instead of recency is Phase 1 of the feed-quality work.
+ *
+ * Target titles are user-entered and PostgREST's or() syntax is comma/paren
+ * delimited, so each term is reduced to alphanumerics/space/&/- before being
+ * wrapped as an ilike pattern. That both prevents filter-injection and keeps a
+ * stray comma in a title from silently breaking the query.
+ */
+export function buildTitleFilter(targetTitles: string[]): string | null {
+  const patterns = new Set<string>();
+  for (const raw of targetTitles) {
+    const cleaned = raw
+      .replace(/[^a-zA-Z0-9 &-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (cleaned.length < 2) continue;
+    patterns.add(`title.ilike.*${cleaned}*`);
+  }
+  if (patterns.size === 0) return null;
+  return [...patterns].join(',');
+}
+
+/**
  * Score every job this user has no `job_matches` row for yet.
  * Uses the LLM for cold start when a key is configured, else the heuristic.
  */
@@ -170,10 +200,16 @@ export async function scoreNewJobsForUser(
     .eq('user_id', userId);
   const scoredIds = new Set((scored ?? []).map((r) => r.job_id));
 
-  const { data: jobs } = await supabase
-    .from('jobs')
-    .select('*')
-    .eq('is_open', true)
+  // Prefer jobs that match the user's target titles; only if they have no
+  // usable titles do we fall back to scoring the newest jobs regardless.
+  const titleFilter = buildTitleFilter(matchProfile.profile.target_titles ?? []);
+
+  let jobQuery = supabase.from('jobs').select('*').eq('is_open', true);
+  if (titleFilter) {
+    jobQuery = jobQuery.or(titleFilter);
+  }
+
+  const { data: jobs } = await jobQuery
     .order('posted_at', { ascending: false, nullsFirst: false })
     .limit(limit + scoredIds.size);
 
