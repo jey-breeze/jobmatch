@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { NavBar, type NavKey } from '@/components/NavBar';
+import type { NavKey } from '@/components/NavBar';
+import { Sidebar } from '@/components/Sidebar';
 import { cx } from '@/components/ui';
 
 /**
@@ -41,8 +42,8 @@ export async function AppShell({
   if (!profile?.onboarding_completed_at) redirect('/onboarding');
 
   return (
-    <div className="flex min-h-full flex-1 flex-col">
-      <NavBar active={active} isAdmin={Boolean(profile.is_admin)} />
+    <div className="flex min-h-full flex-1 flex-col md:flex-row">
+      <Sidebar active={active} isAdmin={Boolean(profile.is_admin)} />
       <main className={cx('mx-auto w-full flex-1 px-4 py-6 sm:px-6', maxWidth)}>{children}</main>
     </div>
   );
