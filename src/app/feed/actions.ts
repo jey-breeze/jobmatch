@@ -6,6 +6,7 @@ import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
 import { applyDecisionLearning } from '@/lib/matching/learning';
 import { scoreNewJobsForUser } from '@/lib/matching/score';
 import { isLlmEnabled } from '@/lib/llm';
+import { stageForDecision } from '@/lib/tracker/seed';
 import type { DecisionAction } from '@/lib/types';
 
 export interface RecordDecisionResult {
@@ -58,8 +59,46 @@ export async function recordDecision(
     };
   }
 
+  await seedTrackerFromDecision(supabase, user.id, jobId, action);
+
   revalidatePath('/feed');
+  revalidatePath('/tracker');
   return { error: null };
+}
+
+/**
+ * Auto-seeds the application tracker from a save/apply decision (advance-only).
+ * See docs/STRUCTURE-BUILD-SPEC.md §8. Best-effort: a failure here is logged but
+ * never fails the decision itself — the decision is the primary effect, and the
+ * card self-heals on the next save/apply. `approve`/`deny` don't seed.
+ */
+async function seedTrackerFromDecision(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  jobId: string,
+  action: DecisionAction,
+): Promise<void> {
+  const stage = stageForDecision(action);
+  if (!stage) return;
+
+  // 1. Create the card if absent (do nothing on an existing one)...
+  const { error: insertError } = await supabase
+    .from('applications')
+    .upsert({ user_id: userId, job_id: jobId, stage }, { onConflict: 'user_id,job_id', ignoreDuplicates: true });
+
+  // 2. ...then advance only. `stage < target` uses the enum's declaration order,
+  // so a re-save never drags an Interview/Offer card backwards.
+  const { error: advanceError } = await supabase
+    .from('applications')
+    .update({ stage })
+    .eq('user_id', userId)
+    .eq('job_id', jobId)
+    .lt('stage', stage);
+
+  const error = insertError ?? advanceError;
+  if (error) {
+    console.error(`[tracker] seed failed for job ${jobId}: ${error.message}`);
+  }
 }
 
 export interface RefreshFeedResult {

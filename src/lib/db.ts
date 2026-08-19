@@ -208,6 +208,32 @@ export type Database = {
         Update: Partial<Database['public']['Tables']['decisions']['Insert']>;
         Relationships: [];
       };
+      applications: {
+        Row: {
+          id: string;
+          user_id: string;
+          job_id: string | null;
+          stage: Database['public']['Enums']['application_stage'];
+          next_action_date: string | null;
+          next_action_note: string | null;
+          notes: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          job_id?: string | null;
+          stage?: Database['public']['Enums']['application_stage'];
+          next_action_date?: string | null;
+          next_action_note?: string | null;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database['public']['Tables']['applications']['Insert']>;
+        Relationships: [];
+      };
       scoring_weights: {
         Row: {
           user_id: string;
@@ -322,6 +348,7 @@ export type Database = {
       };
     };
     Enums: {
+      application_stage: 'saved' | 'applied' | 'interview' | 'offer' | 'closed';
       ats_platform:
         | 'greenhouse'
         | 'lever'
