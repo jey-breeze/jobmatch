@@ -240,6 +240,7 @@ export type Database = {
           priority: number;
           last_checked_at: string | null;
           created_at: string;
+          discovered_via: Database['public']['Enums']['company_discovery_source'] | null;
         };
         Insert: {
           id?: string;
@@ -253,6 +254,7 @@ export type Database = {
           job_source_id?: string | null;
           priority?: number;
           last_checked_at?: string | null;
+          discovered_via?: Database['public']['Enums']['company_discovery_source'] | null;
         };
         Update: Partial<Database['public']['Tables']['companies']['Insert']>;
         Relationships: [];
@@ -328,6 +330,7 @@ export type Database = {
         | 'workable'
         | 'workday'
         | 'none';
+      company_discovery_source: 'discover' | 'seed' | 'seed_list';
       company_resolution_status: 'pending' | 'resolved' | 'unreachable';
       company_review_status: 'allowed' | 'pending' | 'blocked';
       company_size: 'seed' | 'early' | 'growth' | 'midmarket' | 'large' | 'enterprise';

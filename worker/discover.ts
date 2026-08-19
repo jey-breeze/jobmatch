@@ -42,14 +42,15 @@ async function main(): Promise<void> {
       `(${Math.max(0, fresh.length - batch.length)} carried to future runs)`,
   );
 
-  const counts = await processCandidates(supabase, fetcher, blockList, batch);
+  const counts = await processCandidates(supabase, fetcher, blockList, batch, 'discover');
 
-  const promotion = await promoteAllowedCompanies(supabase);
+  const promotion = await promoteAllowedCompanies(supabase, batch);
 
   console.log(
     `[discover] done — valid ${counts.valid}, dead ${counts.dead}, transient ${counts.transient}; ` +
       `allowed ${counts.allowed}, pending ${counts.pending}, blocked ${counts.blocked}; ` +
-      `inserted ${counts.inserted}; promoted ${promotion.promoted} to global sources`,
+      `inserted ${counts.inserted}; promoted ${promotion.promoted} to global sources ` +
+      `(${promotion.ownPromoted} from this run, ${promotion.backlogPromoted} backlog from other runs)`,
   );
 }
 

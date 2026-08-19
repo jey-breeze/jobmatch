@@ -28,14 +28,15 @@ async function main(): Promise<void> {
     `[seed] ${SEED_COMPANIES.length} seed companies, ${skipped} already in companies, ${fresh.length} to process`,
   );
 
-  const counts = await processCandidates(supabase, fetcher, blockList, fresh);
+  const counts = await processCandidates(supabase, fetcher, blockList, fresh, 'seed');
 
-  const promotion = await promoteAllowedCompanies(supabase);
+  const promotion = await promoteAllowedCompanies(supabase, fresh);
 
   console.log(
     `[seed] done — valid ${counts.valid}, dead ${counts.dead}, transient ${counts.transient}; ` +
       `allowed ${counts.allowed}, pending ${counts.pending}, blocked ${counts.blocked}; ` +
-      `inserted ${counts.inserted}; promoted ${promotion.promoted} to global sources`,
+      `inserted ${counts.inserted}; promoted ${promotion.promoted} to global sources ` +
+      `(${promotion.ownPromoted} from this run, ${promotion.backlogPromoted} backlog from other runs)`,
   );
 }
 

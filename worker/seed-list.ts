@@ -106,8 +106,8 @@ async function main(): Promise<void> {
   }
   console.log(`[seed-list] ${candidates.length} (platform, slug) probes to run`);
 
-  const counts = await processCandidates(supabase, fetcher, blockList, candidates);
-  const promotion = await promoteAllowedCompanies(supabase);
+  const counts = await processCandidates(supabase, fetcher, blockList, candidates, 'seed_list');
+  const promotion = await promoteAllowedCompanies(supabase, candidates);
 
   // --- Build the unresolved-companies CSV (confirmed misses only) ---
   //
@@ -186,7 +186,8 @@ async function main(): Promise<void> {
   console.log(
     `[seed-list] done — valid ${counts.valid}, dead ${counts.dead}, transient ${counts.transient}; ` +
       `allowed ${counts.allowed}, pending ${counts.pending}, blocked ${counts.blocked}; ` +
-      `inserted ${counts.inserted}; promoted ${promotion.promoted} to global sources. ` +
+      `inserted ${counts.inserted}; promoted ${promotion.promoted} to global sources ` +
+      `(${promotion.ownPromoted} from this run, ${promotion.backlogPromoted} backlog from other runs). ` +
       `${stillRemaining} companies left for a future run.`,
   );
 }

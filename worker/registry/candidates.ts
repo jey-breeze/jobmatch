@@ -16,6 +16,10 @@ import type { PoliteFetcher } from '../fetch';
 import type { DiscoverablePlatform, DiscoveredSlug } from './discover';
 import { validateBoard, type ValidationOutcome } from './resolve';
 
+/** Which pipeline created a `companies` row — mirrors the
+ * `company_discovery_source` Postgres enum (src/lib/db.ts). */
+export type DiscoverySource = Database['public']['Enums']['company_discovery_source'];
+
 export async function loadBlockList(supabase: SupabaseClient<Database>): Promise<BlockListEntry[]> {
   const { data, error } = await supabase
     .from('agency_block_list')
@@ -75,6 +79,7 @@ export async function processCandidates(
   fetcher: PoliteFetcher,
   blockList: BlockListEntry[],
   candidates: DiscoveredSlug[],
+  discoveredVia: DiscoverySource,
 ): Promise<ProcessCandidatesResult> {
   const counts: ProcessCandidatesResult = {
     valid: 0,
@@ -114,6 +119,7 @@ export async function processCandidates(
         ats_slug: slug,
         resolution_status: 'unreachable',
         last_checked_at: new Date().toISOString(),
+        discovered_via: discoveredVia,
       });
       continue;
     }
@@ -133,6 +139,7 @@ export async function processCandidates(
       ats_slug: slug,
       resolution_status: 'resolved',
       review_status: classification.status,
+      discovered_via: discoveredVia,
     });
     if (!error) {
       counts.inserted++;
