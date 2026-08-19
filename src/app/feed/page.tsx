@@ -9,8 +9,12 @@ import { FeedTabs } from './FeedTabs';
 import { groupFeedItems } from './group';
 import { JobCard } from './JobCard';
 import { mapFeedRow } from './map-row';
+import { Pagination } from './Pagination';
 import { feedHref, parseFeedQuery, type FeedQuery } from './query';
 import { RefreshFeedButton } from './RefreshFeedButton';
+
+/** Grouped job cards per feed page. */
+const PAGE_SIZE = 25;
 
 export default async function FeedPage({
   searchParams,
@@ -42,7 +46,11 @@ export default async function FeedPage({
     .from('job_feed')
     .select('*')
     .eq('user_id', user.id)
-    .order('score', { ascending: false });
+    // Best match first; among similar scores, the fresher listing wins. Age is
+    // shown on each card but never overrides score — a strong old-but-still-open
+    // match should still outrank a weak fresh one.
+    .order('score', { ascending: false })
+    .order('posted_at', { ascending: false, nullsFirst: false });
 
   if (feedError) {
     return (
@@ -81,6 +89,12 @@ export default async function FeedPage({
   // filter still reaches every individual listing.
   const groups = groupFeedItems(filteredItems);
 
+  // Paginate the grouped cards. Clamp the requested page so a stale/too-high
+  // ?page= (e.g. after switching to a smaller tab) lands on the last real page.
+  const totalPages = Math.max(1, Math.ceil(groups.length / PAGE_SIZE));
+  const page = Math.min(query.page, totalPages);
+  const pageGroups = groups.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
   const sourceOptions: SourceOption[] = [
     ...new Set(allItems.map((item) => item.source_type)),
   ]
@@ -115,11 +129,14 @@ export default async function FeedPage({
       ) : filteredItems.length === 0 ? (
         <NoFilterMatches query={query} />
       ) : (
-        <div className="grid gap-3">
-          {groups.map((group) => (
-            <JobCard key={group.job_id} job={group} />
-          ))}
-        </div>
+        <>
+          <div className="grid gap-3">
+            {pageGroups.map((group) => (
+              <JobCard key={group.job_id} job={group} />
+            ))}
+          </div>
+          <Pagination query={{ ...query, page }} totalPages={totalPages} />
+        </>
       )}
     </div>
   );

@@ -7,6 +7,7 @@ export interface FeedQuery {
   remote: string;
   source: string;
   country: string;
+  page: number;
 }
 
 export const DEFAULT_FEED_QUERY: FeedQuery = {
@@ -16,6 +17,7 @@ export const DEFAULT_FEED_QUERY: FeedQuery = {
   remote: '',
   source: '',
   country: '',
+  page: 1,
 };
 
 export const FEED_TABS: { key: FeedStatus; label: string }[] = [
@@ -43,6 +45,9 @@ export function parseFeedQuery(
   const minScoreRaw = Number.parseInt(one(raw.minScore), 10);
   const minScore = Number.isFinite(minScoreRaw) ? Math.max(0, Math.min(100, minScoreRaw)) : 0;
 
+  const pageRaw = Number.parseInt(one(raw.page), 10);
+  const page = Number.isFinite(pageRaw) ? Math.max(1, pageRaw) : 1;
+
   return {
     tab,
     q: one(raw.q).trim(),
@@ -50,12 +55,23 @@ export function parseFeedQuery(
     remote: one(raw.remote),
     source: one(raw.source),
     country: one(raw.country),
+    page,
   };
 }
 
-/** Builds `/feed?...` preserving the current query except for the given overrides. */
+/**
+ * Builds `/feed?...` preserving the current query except for the given overrides.
+ * Any change other than paging itself returns to page 1 — a new tab, search, or
+ * filter invalidates the current page number, so keeping it would land the user
+ * on a page that may no longer exist for the new result set.
+ */
 export function feedHref(current: FeedQuery, overrides: Partial<FeedQuery>): string {
   const next = { ...current, ...overrides };
+  const onlyPageChanged = Object.keys(overrides).every((k) => k === 'page');
+  if (!onlyPageChanged && overrides.page === undefined) {
+    next.page = 1;
+  }
+
   const params = new URLSearchParams();
   if (next.tab !== DEFAULT_FEED_QUERY.tab) params.set('tab', next.tab);
   if (next.q) params.set('q', next.q);
@@ -63,6 +79,7 @@ export function feedHref(current: FeedQuery, overrides: Partial<FeedQuery>): str
   if (next.remote) params.set('remote', next.remote);
   if (next.source) params.set('source', next.source);
   if (next.country) params.set('country', next.country);
+  if (next.page > 1) params.set('page', String(next.page));
   const qs = params.toString();
   return qs ? `/feed?${qs}` : '/feed';
 }

@@ -5,7 +5,7 @@ import { Alert, Button, Card, MatchBadge, cx } from '@/components/ui';
 import type { DecisionAction, FeedStatus } from '@/lib/types';
 import type { FeedGroup } from './group';
 import { recordDecision } from './actions';
-import { formatDate, formatSalary } from './format';
+import { formatAge, formatSalary } from './format';
 import { REASON_TAGS } from './reason-tags';
 
 const STATUS_LABEL: Record<FeedStatus, string> = {
@@ -55,6 +55,10 @@ export function JobCard({ job }: { job: FeedGroup }) {
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, []);
+
+  const age = formatAge(job.posted_at);
+  // "Date unknown" reads wrong with a "Posted" prefix; only label real ages.
+  const postedLabel = age === 'Date unknown' ? age : `Posted ${age}`;
 
   const explanations = job.signals?.explanations ?? [];
   const dealbreakers = job.signals?.dealbreakers_hit ?? [];
@@ -145,7 +149,7 @@ export function JobCard({ job }: { job: FeedGroup }) {
           {formatSalary(job.salary_min, job.salary_max, job.salary_currency)}
         </span>
         <span className="text-muted">
-          {job.source_name ?? job.source_type} · {formatDate(job.posted_at)}
+          {job.source_name ?? job.source_type} · {postedLabel}
         </span>
       </div>
 
