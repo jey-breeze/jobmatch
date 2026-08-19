@@ -46,3 +46,16 @@ export function countDueActions(cards: ApplicationCard[], today: string): number
     (c) => c.stage !== 'closed' && c.nextActionDate !== null && c.nextActionDate <= today,
   ).length;
 }
+
+/** Compact next-action label: "overdue" / "due today" / "Mon D". ISO dates. */
+export function formatActionDate(iso: string, today: string): string {
+  if (iso < today) return 'overdue';
+  if (iso === today) return 'due today';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  // A date-only ISO string parses as UTC midnight; format in UTC too, or a
+  // behind-UTC local zone renders the previous calendar day.
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(
+    date,
+  );
+}

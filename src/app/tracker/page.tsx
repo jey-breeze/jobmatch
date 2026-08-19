@@ -1,16 +1,28 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { Alert, MatchBadge, cx } from '@/components/ui';
+import { Alert, cx } from '@/components/ui';
 import { createClient } from '@/lib/supabase/server';
-import { countDueActions, groupByStage, type ApplicationCard } from './board';
-import { StageSelect } from './StageSelect';
+import { countDueActions, type ApplicationCard } from './board';
+import { TrackerBoard } from './TrackerBoard';
+import { TrackerTable } from './TrackerTable';
 
-export default async function TrackerPage() {
+type TrackerView = 'board' | 'table';
+
+export default async function TrackerPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   // AppShell already gates; this narrows `user` for the queries below.
   if (!user) redirect('/login');
+
+  const sp = await searchParams;
+  const viewRaw = Array.isArray(sp.view) ? sp.view[0] : sp.view;
+  const view: TrackerView = viewRaw === 'table' ? 'table' : 'board';
 
   const { data: apps, error } = await supabase
     .from('applications')
@@ -53,105 +65,65 @@ export default async function TrackerPage() {
   });
 
   const today = new Date().toISOString().slice(0, 10);
-  const columns = groupByStage(cards);
   const dueCount = countDueActions(cards, today);
 
   return (
     <div>
-      <div className="mb-1 flex items-baseline gap-3">
-        <h1 className="text-xl font-semibold">Tracker</h1>
-        <span className="text-sm text-muted">
-          {cards.length} {cards.length === 1 ? 'application' : 'applications'}
-          {dueCount > 0 ? (
-            <>
-              {' · '}
-              <span className="text-red-600">
-                {dueCount} action{dueCount === 1 ? '' : 's'} due
-              </span>
-            </>
-          ) : null}
-        </span>
+      <div className="mb-1 flex items-center justify-between gap-3">
+        <div className="flex items-baseline gap-3">
+          <h1 className="text-xl font-semibold">Tracker</h1>
+          <span className="text-sm text-muted">
+            {cards.length} {cards.length === 1 ? 'application' : 'applications'}
+            {dueCount > 0 ? (
+              <>
+                {' · '}
+                <span className="text-red-600">
+                  {dueCount} action{dueCount === 1 ? '' : 's'} due
+                </span>
+              </>
+            ) : null}
+          </span>
+        </div>
+        {cards.length > 0 ? <ViewToggle view={view} /> : null}
       </div>
       <p className="mb-5 text-xs text-muted">
-        Cards appear automatically when you save or apply from your feed.
+        Cards appear automatically when you save or approve a job from your feed. Drag between
+        columns to move them.
       </p>
 
       {cards.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border p-8 text-center">
           <h2 className="text-sm font-semibold">No applications yet</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-muted">
-            Save or apply to a job from your feed and it lands here, ready to track through
+            Save or approve a job from your feed and it lands here, ready to track through
             interviews and offers.
           </p>
         </div>
+      ) : view === 'table' ? (
+        <TrackerTable cards={cards} today={today} />
       ) : (
-        <div className="overflow-x-auto pb-2">
-          <div className="grid min-w-[760px] grid-cols-5 gap-3">
-            {columns.map((col) => (
-              <section key={col.stage}>
-                <div className="mb-2 flex items-center justify-between px-1">
-                  <span className="text-xs font-semibold text-muted">{col.label}</span>
-                  <span className="text-xs text-muted/70">{col.cards.length}</span>
-                </div>
-                <div className="flex flex-col gap-2">
-                  {col.cards.map((card) => (
-                    <TrackerCard key={card.id} card={card} today={today} />
-                  ))}
-                </div>
-              </section>
-            ))}
-          </div>
-        </div>
+        <TrackerBoard cards={cards} today={today} />
       )}
     </div>
   );
 }
 
-function TrackerCard({ card, today }: { card: ApplicationCard; today: string }) {
-  const overdue = card.nextActionDate !== null && card.nextActionDate <= today;
-  const closed = card.stage === 'closed';
-
-  return (
-    <div
+function ViewToggle({ view }: { view: TrackerView }) {
+  const tab = (key: TrackerView, label: string, href: string) => (
+    <Link
+      href={href}
       className={cx(
-        'rounded-xl border border-border bg-surface p-2.5',
-        closed && 'opacity-70',
+        'rounded-lg px-2.5 py-1 text-xs font-medium transition',
+        view === key ? 'bg-accent text-accent-fg' : 'text-muted hover:text-foreground',
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="truncate text-xs font-medium" title={card.title}>
-            {card.url ? (
-              <a href={card.url} target="_blank" rel="noopener noreferrer" className="hover:underline">
-                {card.title}
-              </a>
-            ) : (
-              card.title
-            )}
-          </p>
-          <p className="truncate text-xs text-muted">{card.company}</p>
-        </div>
-        {card.score !== null ? <MatchBadge score={card.score} /> : null}
-      </div>
-
-      {card.nextActionDate && !closed ? (
-        <p className={cx('mt-2 text-xs', overdue ? 'text-red-600' : 'text-muted')}>
-          {card.nextActionNote ? `${card.nextActionNote} · ` : ''}
-          {formatActionDate(card.nextActionDate, today)}
-        </p>
-      ) : null}
-
-      <div className="mt-2">
-        <StageSelect id={card.id} stage={card.stage} />
-      </div>
+      {label}
+    </Link>
+  );
+  return (
+    <div className="flex gap-1 rounded-lg border border-border p-0.5">
+      {tab('board', 'Board', '/tracker')}
+      {tab('table', 'Table', '/tracker?view=table')}
     </div>
   );
-}
-
-/** Short next-action label: "due today" when it's today or past, else "Mon D". */
-function formatActionDate(iso: string, today: string): string {
-  if (iso <= today) return 'due today';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(date);
 }
