@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { countDueActions, formatActionDate, groupByStage, type ApplicationCard } from '../board';
+import {
+  countDueActions,
+  formatActionDate,
+  groupByStage,
+  normalizeActionInput,
+  type ApplicationCard,
+} from '../board';
 
 function card(partial: Partial<ApplicationCard>): ApplicationCard {
   return {
@@ -65,5 +71,20 @@ describe('formatActionDate', () => {
     expect(formatActionDate('2026-08-18', today)).toBe('overdue');
     expect(formatActionDate('2026-08-19', today)).toBe('due today');
     expect(formatActionDate('2026-08-24', today)).toBe('Aug 24');
+  });
+});
+
+describe('normalizeActionInput', () => {
+  it('keeps a valid date and trimmed note', () => {
+    expect(normalizeActionInput('2026-08-24', '  follow up  ')).toEqual({
+      date: '2026-08-24',
+      note: 'follow up',
+    });
+  });
+
+  it('nulls out an empty or malformed date and an empty note', () => {
+    expect(normalizeActionInput('', '')).toEqual({ date: null, note: null });
+    expect(normalizeActionInput('not-a-date', 'ping')).toEqual({ date: null, note: 'ping' });
+    expect(normalizeActionInput('2026-08-24', '   ')).toEqual({ date: '2026-08-24', note: null });
   });
 });
