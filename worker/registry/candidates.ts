@@ -24,13 +24,30 @@ export async function loadBlockList(supabase: SupabaseClient<Database>): Promise
   return data ?? [];
 }
 
+// PostgREST caps a response at 1000 rows regardless of table size — an
+// unpaginated select silently truncates rather than erroring. Verified live:
+// with 1866 rows in `companies`, a plain select returned exactly 1000. That
+// meant every caller's "already known" set was missing ~46% of real
+// companies, so runs kept re-discovering (and re-validating) companies they
+// already had, relying entirely on the unique-index collision to catch it at
+// insert time rather than skipping them up front.
+const POSTGREST_PAGE_SIZE = 1000;
+
 export async function existingSlugs(supabase: SupabaseClient<Database>): Promise<Set<string>> {
-  const { data, error } = await supabase
-    .from('companies')
-    .select('ats_platform, ats_slug')
-    .not('ats_slug', 'is', null);
-  if (error) throw new Error(`existingSlugs: ${error.message}`);
-  return new Set((data ?? []).map((c) => `${c.ats_platform}:${c.ats_slug}`));
+  const seen = new Set<string>();
+  let from = 0;
+  for (;;) {
+    const { data, error } = await supabase
+      .from('companies')
+      .select('ats_platform, ats_slug')
+      .not('ats_slug', 'is', null)
+      .range(from, from + POSTGREST_PAGE_SIZE - 1);
+    if (error) throw new Error(`existingSlugs: ${error.message}`);
+    for (const c of data ?? []) seen.add(`${c.ats_platform}:${c.ats_slug}`);
+    if (!data || data.length < POSTGREST_PAGE_SIZE) break;
+    from += POSTGREST_PAGE_SIZE;
+  }
+  return seen;
 }
 
 export interface ProcessCandidatesResult {
