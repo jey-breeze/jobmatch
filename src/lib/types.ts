@@ -85,6 +85,17 @@ export type FeedStatus = 'pending' | 'approve' | 'deny' | 'save' | 'applied';
 export const APPLICATION_STAGES = ['saved', 'applied', 'interview', 'offer', 'closed'] as const;
 export type ApplicationStage = (typeof APPLICATION_STAGES)[number];
 
+/** A networking contact (Network section). */
+export interface Contact {
+  id: string;
+  name: string;
+  company: string | null;
+  role: string | null;
+  email: string | null;
+  linkedin: string | null;
+  notes: string | null;
+}
+
 // ---------------------------------------------------------------- profile
 
 /** Structured onboarding answers. Never free text — scoring consumes these directly. */

@@ -16,6 +16,7 @@ import type { NavKey } from '@/components/NavBar';
 const LINKS: { key: NavKey; href: string; label: string }[] = [
   { key: 'feed', href: '/feed', label: 'Feed' },
   { key: 'tracker', href: '/tracker', label: 'Tracker' },
+  { key: 'network', href: '/network', label: 'Network' },
   { key: 'settings', href: '/settings', label: 'Settings' },
 ];
 

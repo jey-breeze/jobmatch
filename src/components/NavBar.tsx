@@ -6,7 +6,7 @@ import { cx } from '@/components/ui';
  * control is a plain form POSTing to the route handler, so no client JS is
  * required just to render the nav.
  */
-export type NavKey = 'feed' | 'tracker' | 'settings' | 'admin';
+export type NavKey = 'feed' | 'tracker' | 'network' | 'settings' | 'admin';
 
 /**
  * `isAdmin` gates the Admin link. This is cosmetic only (§4f layer 4) — the real

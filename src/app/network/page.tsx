@@ -1,0 +1,61 @@
+import { redirect } from 'next/navigation';
+import { Alert } from '@/components/ui';
+import { createClient } from '@/lib/supabase/server';
+import type { Contact } from '@/lib/types';
+import { AddContact } from './AddContact';
+import { ContactCard } from './ContactCard';
+
+export default async function NetworkPage() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  // AppShell already gates; this narrows `user` for the query below.
+  if (!user) redirect('/login');
+
+  const { data: rows, error } = await supabase
+    .from('contacts')
+    .select('id, name, company, role, email, linkedin, notes')
+    .eq('user_id', user.id)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    return <Alert tone="error">Failed to load your contacts: {error.message}</Alert>;
+  }
+
+  const contacts: Contact[] = rows ?? [];
+
+  return (
+    <div>
+      <div className="mb-1 flex items-baseline gap-3">
+        <h1 className="text-xl font-semibold">Network</h1>
+        <span className="text-sm text-muted">
+          {contacts.length} {contacts.length === 1 ? 'contact' : 'contacts'}
+        </span>
+      </div>
+      <p className="mb-4 text-xs text-muted">
+        People in your job search — recruiters, referrals, folks you met networking.
+      </p>
+
+      <div className="mb-5">
+        <AddContact />
+      </div>
+
+      {contacts.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border p-8 text-center">
+          <h2 className="text-sm font-semibold">No contacts yet</h2>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-muted">
+            Add the people you meet during your search — a recruiter, a referral, someone from an
+            event — and keep their details and your notes in one place.
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {contacts.map((contact) => (
+            <ContactCard key={contact.id} contact={contact} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
