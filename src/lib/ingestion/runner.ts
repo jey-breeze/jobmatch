@@ -36,20 +36,27 @@ export async function runIngestionForUser(
 ): Promise<IngestSourceResult[]> {
   const limitPerSource = opts?.limitPerSource ?? DEFAULT_LIMIT_PER_SOURCE;
 
-  const { data: sources, error: sourcesError } = await supabase
-    .from('job_sources')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('active', true);
-
-  if (sourcesError) {
-    throw new Error(
-      `runIngestionForUser: failed to load job_sources for user ${userId}: ${sourcesError.message}`,
-    );
+  const sources: JobSourceRow[] = [];
+  let from = 0;
+  for (;;) {
+    const { data, error } = await supabase
+      .from('job_sources')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('active', true)
+      .range(from, from + POSTGREST_PAGE_SIZE - 1);
+    if (error) {
+      throw new Error(
+        `runIngestionForUser: failed to load job_sources for user ${userId}: ${error.message}`,
+      );
+    }
+    sources.push(...(data ?? []));
+    if (!data || data.length < POSTGREST_PAGE_SIZE) break;
+    from += POSTGREST_PAGE_SIZE;
   }
 
   const results: IngestSourceResult[] = [];
-  for (const source of sources ?? []) {
+  for (const source of sources) {
     results.push(await runOneSource(supabase, source, limitPerSource));
   }
   return results;
@@ -67,22 +74,37 @@ export async function runIngestionForGlobalSources(
 ): Promise<IngestSourceResult[]> {
   const limitPerSource = opts?.limitPerSource ?? DEFAULT_LIMIT_PER_SOURCE;
 
-  const { data: sources, error: sourcesError } = await supabase
-    .from('job_sources')
-    .select('*')
-    .is('user_id', null)
-    .eq('active', true);
-
-  if (sourcesError) {
-    throw new Error(`runIngestionForGlobalSources: failed to load sources: ${sourcesError.message}`);
+  const sources: JobSourceRow[] = [];
+  let from = 0;
+  for (;;) {
+    const { data, error } = await supabase
+      .from('job_sources')
+      .select('*')
+      .is('user_id', null)
+      .eq('active', true)
+      .range(from, from + POSTGREST_PAGE_SIZE - 1);
+    if (error) {
+      throw new Error(`runIngestionForGlobalSources: failed to load sources: ${error.message}`);
+    }
+    sources.push(...(data ?? []));
+    if (!data || data.length < POSTGREST_PAGE_SIZE) break;
+    from += POSTGREST_PAGE_SIZE;
   }
 
   const results: IngestSourceResult[] = [];
-  for (const source of sources ?? []) {
+  for (const source of sources) {
     results.push(await runOneSource(supabase, source, limitPerSource));
   }
   return results;
 }
+
+// PostgREST caps a response at 1000 rows regardless of table size — an
+// unpaginated select silently truncates rather than erroring. Verified live:
+// with 1708 active global sources, a single ingest run touched exactly 1000
+// of them (in 3 minutes — well under the 30-minute timeout, so this was never
+// a time problem) and 708 sources had literally never been ingested, ever.
+// Same bug, same fix as existingSlugs() in worker/registry/candidates.ts.
+const POSTGREST_PAGE_SIZE = 1000;
 
 /**
  * Closes jobs no source has produced within the staleness window (§2b). Global,
