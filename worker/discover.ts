@@ -18,21 +18,31 @@ import { discoverSlugs, type DiscoveredSlug } from './registry/discover';
 import { loadBlockList, existingSlugs, processCandidates } from './registry/candidates';
 import { promoteAllowedCompanies } from './registry/promote';
 
-const LIMIT_PER_HOST = Number(process.env.DISCOVER_LIMIT_PER_HOST ?? 1500);
+const MAX_VALIDATIONS = Number(process.env.DISCOVER_MAX_VALIDATIONS ?? 200);
 
 async function main(): Promise<void> {
   const supabase = getWorkerClient();
   const fetcher = new PoliteFetcher();
 
   console.log('[discover] harvesting slugs from Common Crawl…');
-  const discovered = await discoverSlugs(fetcher, { limitPerHost: LIMIT_PER_HOST });
+  const discovered = await discoverSlugs(fetcher, {});
   console.log(`[discover] ${discovered.length} distinct candidate slugs`);
 
   const [blockList, seen] = await Promise.all([loadBlockList(supabase), existingSlugs(supabase)]);
   const fresh: DiscoveredSlug[] = discovered.filter((d) => !seen.has(`${d.platform}:${d.slug}`));
   console.log(`[discover] ${fresh.length} new (not already in companies)`);
 
-  const counts = await processCandidates(supabase, fetcher, blockList, fresh);
+  // Validating everything (6-8s each) would blow the Actions timeout, so bound
+  // it to a batch per run. Discovery is idempotent (existingSlugs skips
+  // already-tried companies), so the remainder is simply carried to the next
+  // scheduled/manual run rather than lost.
+  const batch = fresh.slice(0, MAX_VALIDATIONS);
+  console.log(
+    `[discover] validating first ${batch.length} of ${fresh.length} new candidates this run ` +
+      `(${Math.max(0, fresh.length - batch.length)} carried to future runs)`,
+  );
+
+  const counts = await processCandidates(supabase, fetcher, blockList, batch);
 
   const promotion = await promoteAllowedCompanies(supabase);
 

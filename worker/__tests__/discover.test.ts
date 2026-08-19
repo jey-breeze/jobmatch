@@ -60,30 +60,95 @@ describe('throttleWaitMs', () => {
 });
 
 describe('discoverHostSlugs', () => {
-  it('includes collapse=urlkey in the CDX query so duplicate captures are deduped', async () => {
+  it('includes collapse=urlkey, pageSize=1 and page= in the CDX page query, after first checking page count', async () => {
     const fetcher = {
-      fetch: vi.fn(async () => new Response('', { status: 200 })),
+      fetch: vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.includes('showNumPages=true')) {
+          return new Response(JSON.stringify({ pages: 1, pageSize: 1, blocks: 1 }), { status: 200 });
+        }
+        return new Response('', { status: 200 });
+      }),
     } as unknown as PoliteFetcher;
 
     const spec = ATS_HOSTS.find((h) => h.host === 'boards.greenhouse.io')!;
-    await discoverHostSlugs(fetcher, spec, 'CC-MAIN-TEST', 1500);
+    await discoverHostSlugs(fetcher, spec, 'CC-MAIN-TEST');
 
-    expect(fetcher.fetch).toHaveBeenCalledTimes(1);
-    const calledUrl = String((fetcher.fetch as ReturnType<typeof vi.fn>).mock.calls[0][0]);
-    expect(calledUrl).toContain('collapse=urlkey');
+    expect(fetcher.fetch).toHaveBeenCalledTimes(2); // numpages + one page
+    const calls = (fetcher.fetch as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]));
+    expect(calls[0]).toContain('showNumPages=true');
+    const pageUrl = calls[1];
+    expect(pageUrl).toContain('collapse=urlkey');
+    expect(pageUrl).toContain('pageSize=1');
+    expect(pageUrl).toContain('page=0');
+  });
+
+  it('walks every page and returns slugs from all of them', async () => {
+    const fetcher = {
+      fetch: vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.includes('showNumPages=true')) {
+          return new Response(JSON.stringify({ pages: 2, pageSize: 1, blocks: 2 }), { status: 200 });
+        }
+        if (url.includes('page=0')) {
+          return new Response(JSON.stringify({ url: 'https://jobs.ashbyhq.com/anthropic' }) + '\n', {
+            status: 200,
+          });
+        }
+        // page=1
+        return new Response(JSON.stringify({ url: 'https://jobs.ashbyhq.com/zapier' }) + '\n', {
+          status: 200,
+        });
+      }),
+    } as unknown as PoliteFetcher;
+
+    const spec = ATS_HOSTS.find((h) => h.host === 'jobs.ashbyhq.com')!;
+    const slugs = await discoverHostSlugs(fetcher, spec, 'CC-MAIN-TEST');
+
+    expect(slugs).toEqual(new Set(['anthropic', 'zapier']));
+  });
+
+  it('skips a single failing page but still returns slugs from the pages that succeeded', async () => {
+    const fetcher = {
+      fetch: vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.includes('showNumPages=true')) {
+          return new Response(JSON.stringify({ pages: 2, pageSize: 1, blocks: 2 }), { status: 200 });
+        }
+        if (url.includes('page=0')) {
+          return new Response(JSON.stringify({ url: 'https://jobs.ashbyhq.com/anthropic' }) + '\n', {
+            status: 200,
+          });
+        }
+        // page=1: transient gateway failure
+        return new Response('gateway timeout', { status: 504 });
+      }),
+    } as unknown as PoliteFetcher;
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const spec = ATS_HOSTS.find((h) => h.host === 'jobs.ashbyhq.com')!;
+    const slugs = await discoverHostSlugs(fetcher, spec, 'CC-MAIN-TEST');
+    warn.mockRestore();
+
+    // Did not throw, and page 0's slug survived even though page 1 failed.
+    expect(slugs).toEqual(new Set(['anthropic']));
   });
 });
 
 describe('discoverSlugs resilience', () => {
-  // A single host 504-ing (Common Crawl is flaky) must not abort the whole run.
-  it('skips a host whose CDX query fails and keeps the others', async () => {
+  // A single host's numpages lookup failing (Common Crawl is flaky) must not
+  // abort the whole run.
+  it('skips a host whose CDX numpages query fails and keeps the others', async () => {
     const fetcher = {
       fetch: vi.fn(async (input: string | URL | Request) => {
         const url = String(input);
-        // boards.greenhouse.io fails; job-boards.greenhouse.io and ashby each
-        // return one usable slug.
+        // boards.greenhouse.io's numpages call fails; job-boards.greenhouse.io
+        // and ashby each return one usable slug.
         if (url.includes('boards.greenhouse.io') && !url.includes('job-boards.greenhouse.io')) {
           return new Response('gateway timeout', { status: 504 });
+        }
+        if (url.includes('showNumPages=true')) {
+          return new Response(JSON.stringify({ pages: 1, pageSize: 1, blocks: 1 }), { status: 200 });
         }
         if (url.includes('job-boards.greenhouse.io')) {
           return new Response(

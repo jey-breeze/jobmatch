@@ -10,16 +10,18 @@ on:
     - cron: '0 6 * * 1' # Mondays, 06:00 UTC
   workflow_dispatch:
     inputs:
-      limit_per_host:
+      max_validations:
         description: >-
-          Max CDX URLs to pull per ATS host. The CDX query now dedupes
-          captures (collapse=urlkey), so each returned row is a distinct URL
-          instead of a repeat capture — a lower limit now reaches far more
-          distinct companies than before, with far fewer Common-Crawl
-          gateway-timeout failures. Very high limits (5000+) are no longer
-          beneficial and mostly just increase timeout risk.
+          The harvest now paginates the full CDX index per host (the whole
+          alphabet, not just the "a" slice), which can surface thousands of
+          new candidates in one run. Validating each one against its ATS API
+          takes 6-8s, so this bounds how many NEW companies are validated per
+          run to stay within the time limit. Discovery is resumable —
+          already-tried companies are recorded and skipped on future runs, so
+          re-running (or the weekly schedule) simply processes the next
+          batch.
         required: false
-        default: '1500'
+        default: '200'
 
 concurrency:
   group: worker-discover
@@ -28,7 +30,7 @@ concurrency:
 jobs:
   discover:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,4 +42,4 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          DISCOVER_LIMIT_PER_HOST: ${{ github.event.inputs.limit_per_host || '1500' }}
+          DISCOVER_MAX_VALIDATIONS: ${{ github.event.inputs.max_validations || '200' }}
