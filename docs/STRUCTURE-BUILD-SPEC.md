@@ -198,3 +198,70 @@ New tables: **`applications`, `contacts`, `interactions`, `documents`,
 | 3 | Applied tab: keep / link into Tracker / fold in | Fold into Tracker (revisit at step 2) |
 | 4 | External jobs: `user_jobs` table vs into `jobs` | **`user_jobs`** (preserve the invariant) |
 | 5 | Do external/user-added jobs get scored? | **Yes** — into `job_matches`, so they show a match % |
+
+---
+
+## 8. Application Tracker — v1 build plan (decided)
+
+Settled after competitor research (Teal / Huntr / Simplify) and the mockup. The
+field converges on one pipeline, so we adopt it rather than invent.
+
+### Scope
+
+**In v1:** 5-stage kanban `Saved → Applied → Interview → Offer → Closed`;
+**auto-seeded** from the feed (no manual entry); the existing **match %** on every
+card; a **next-action date** per active card (the one field research flags as the
+difference between a passive log and a tool that changes behavior); board + table
+views; funnel stats (applied→interview, interview→offer).
+
+**Deferred:** manual / external-job entry (arrives with the browser extension →
+`user_jobs`); contacts per application (arrives with the Network section);
+interview *scheduling* as a feature (the next-action date is in v1; a calendar is
+not).
+
+### Data model — mirror, don't overload `decisions`
+
+`decisions` is the append-only **learning** log with a fixed action enum; pipeline
+stages are mutable app state and must not pollute it. So a dedicated
+`applications` table is the single source of truth for the board:
+
+```
+application_stage enum: 'saved','applied','interview','offer','closed'
+  -- declared in pipeline order ON PURPOSE: Postgres compares enums by
+  -- declaration order, so `stage < 'applied'` gives advance-only seeding for free.
+
+applications:
+  id, user_id (FK auth.users, RLS-owned), job_id (FK jobs, nullable for the
+  future external case), stage (default 'saved'), next_action_date,
+  next_action_note, notes, created_at, updated_at (touch trigger).
+  unique (user_id, job_id).
+```
+
+The board reads `applications` joined to `jobs` (title/company) and `job_matches`
+(this user's score) — one source, clean drag = one `update stage`.
+
+### Auto-seed (advance-only)
+
+Extend `recordDecision` (feed/actions.ts): after the decision insert, if the
+action is `save` or `applied`, upsert an `applications` row —
+
+1. `upsert(..., { onConflict: 'user_id,job_id', ignoreDuplicates: true })` — create
+   the card if absent.
+2. `update stage = target where user_id/job_id and stage < target` — advance only.
+
+So `save → ≥ saved`, `applied → ≥ applied`, and a re-save never downgrades an
+Interview/Offer card. `approve`/`deny`/un-apply do **not** touch the tracker in v1
+(a card, once created, is managed on the board). Seeding is best-effort: a seed
+failure is logged, never failing the decision itself (the decision is the
+primary effect; the card self-heals on the next save/apply).
+
+### Build order
+
+1. Migration: `application_stage` enum + `applications` table + RLS + touch trigger.
+2. Types (`src/lib/types.ts`) + `db.ts` rows/enums; pure `stageForDecision` helper + test.
+3. Auto-seed wiring in `recordDecision`.
+4. `/tracker` route: `<AppShell active="tracker">` layout + board UI (columns, cards,
+   stage-change control) + `tracker` added to `NavKey`/NavBar.
+
+Stages beyond `Applied` are set by the user on the board; `Saved`/`Applied` mirror
+the existing feed decisions.

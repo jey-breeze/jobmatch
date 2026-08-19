@@ -77,6 +77,14 @@ export type ScoreSource = 'llm' | 'heuristic' | 'learned';
 /** Derived feed status (see the `job_feed` view). */
 export type FeedStatus = 'pending' | 'approve' | 'deny' | 'save' | 'applied';
 
+/**
+ * Application-tracker pipeline stage. Order is meaningful — it mirrors the
+ * Postgres enum's declaration order, which the advance-only auto-seed relies on
+ * (see docs/STRUCTURE-BUILD-SPEC.md §8).
+ */
+export const APPLICATION_STAGES = ['saved', 'applied', 'interview', 'offer', 'closed'] as const;
+export type ApplicationStage = (typeof APPLICATION_STAGES)[number];
+
 // ---------------------------------------------------------------- profile
 
 /** Structured onboarding answers. Never free text — scoring consumes these directly. */
