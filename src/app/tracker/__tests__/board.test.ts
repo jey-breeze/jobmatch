@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countDueActions, groupByStage, type ApplicationCard } from '../board';
+import { countDueActions, formatActionDate, groupByStage, type ApplicationCard } from '../board';
 
 function card(partial: Partial<ApplicationCard>): ApplicationCard {
   return {
@@ -55,5 +55,15 @@ describe('countDueActions', () => {
   it('excludes closed cards even if their action date is past', () => {
     const n = countDueActions([card({ nextActionDate: '2026-08-10', stage: 'closed' })], today);
     expect(n).toBe(0);
+  });
+});
+
+describe('formatActionDate', () => {
+  const today = '2026-08-19';
+
+  it('labels past, present, and future dates', () => {
+    expect(formatActionDate('2026-08-18', today)).toBe('overdue');
+    expect(formatActionDate('2026-08-19', today)).toBe('due today');
+    expect(formatActionDate('2026-08-24', today)).toBe('Aug 24');
   });
 });
