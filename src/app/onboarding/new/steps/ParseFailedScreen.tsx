@@ -16,13 +16,13 @@ import { OnboardingCard, ContentColumn, ScreenTitle } from '../components/chrome
 export function ParseFailedScreen({
   reason,
   onRetryFile,
-  onUseLinkedIn,
+  onPasteInstead,
   onAnswerQuestions,
 }: {
   /** What went wrong, in the user's terms. */
   reason: string;
   onRetryFile: () => void;
-  onUseLinkedIn: () => void;
+  onPasteInstead: () => void;
   onAnswerQuestions: () => void;
 }) {
   return (
@@ -44,7 +44,7 @@ export function ParseFailedScreen({
 
         <div className="flex max-w-[460px] flex-col gap-2">
           <SecondaryAction onClick={onRetryFile}>Try a different file</SecondaryAction>
-          <SecondaryAction onClick={onUseLinkedIn}>Import from LinkedIn instead</SecondaryAction>
+          <SecondaryAction onClick={onPasteInstead}>Paste the text instead</SecondaryAction>
           <button
             type="button"
             onClick={onAnswerQuestions}

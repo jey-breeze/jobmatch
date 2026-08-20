@@ -424,6 +424,25 @@ export type Database = {
         Args: { p_user_id: string; p_count: number; p_cap: number };
         Returns: number;
       };
+      onboarding_counts: {
+        Args: {
+          p_titles?: string[];
+          p_locations?: string[];
+          p_remote?: string[];
+          p_dealbreakers?: string[];
+          p_floor?: number | null;
+          p_hide_unlisted?: boolean;
+          p_target?: number | null;
+        };
+        Returns: {
+          total: number;
+          remote: number;
+          disclosed: number;
+          unlisted: number;
+          strong: number;
+          at_target: number;
+        }[];
+      };
       ingest_jobs: {
         Args: { p_jobs: Json };
         Returns: number;

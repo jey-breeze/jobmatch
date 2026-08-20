@@ -32,18 +32,18 @@ export function StartScreen({
   onTypeItMyself,
 }: {
   indexSize: number;
-  onContinue: (input: { file: File | null; linkedinUrl: string }) => void;
+  onContinue: (input: { file: File | null; pastedText: string }) => void;
   onTypeItMyself: () => void;
 }) {
   const [file, setFile] = useState<File | null>(null);
-  const [linkedinUrl, setLinkedinUrl] = useState('');
+  const [pastedText, setPastedText] = useState('');
 
-  const trimmedUrl = linkedinUrl.trim();
-  const hasInput = file !== null || trimmedUrl.length > 0;
+  const trimmedText = pastedText.trim();
+  const hasInput = file !== null || trimmedText.length > 0;
 
   function submit() {
     if (!hasInput) return;
-    onContinue({ file, linkedinUrl: trimmedUrl });
+    onContinue({ file, pastedText: trimmedText });
   }
 
   return (
@@ -69,29 +69,38 @@ export function StartScreen({
           <span className="h-px flex-1" style={{ background: 'var(--wv-line)' }} />
         </div>
 
+        {/* Was a LinkedIn URL import. LinkedIn profile access requires their
+            Partner Program (job matching is not an approved use case) and
+            scraping breaches their terms, so that row could only ever dead-end.
+            Pasting the résumé text serves the same intent — a way in without a
+            file to hand — and runs through the same parser as an upload. */}
         <div
-          className="flex items-center gap-[10px] rounded-xl bg-[var(--wv-surface)] px-4 py-[13px] transition-colors duration-150 focus-within:border-[var(--wv-accent-strong)]"
+          className="flex items-start gap-[10px] rounded-xl bg-[var(--wv-surface)] px-4 py-[13px] transition-colors duration-150 focus-within:border-[var(--wv-accent-strong)]"
           style={{ border: '1px solid var(--wv-line-strong)' }}
         >
-          <input
-            type="url"
-            inputMode="url"
-            value={linkedinUrl}
-            onChange={(e) => setLinkedinUrl(e.target.value)}
+          <textarea
+            value={pastedText}
+            onChange={(e) => setPastedText(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') submit();
+              // Enter submits; Shift+Enter keeps its usual newline, since this
+              // is a textarea people will paste multi-line text into.
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                submit();
+              }
             }}
-            placeholder="Paste your LinkedIn URL"
-            aria-label="LinkedIn profile URL"
-            className="min-w-0 flex-1 bg-transparent text-[15px] text-[var(--wv-ink)] outline-none placeholder:text-[rgba(42,35,32,.45)]"
+            rows={pastedText ? 4 : 1}
+            placeholder="Paste your résumé text"
+            aria-label="Résumé text"
+            className="min-w-0 flex-1 resize-none bg-transparent text-[15px] leading-[1.5] text-[var(--wv-ink)] outline-none placeholder:text-[rgba(42,35,32,.45)]"
           />
           <button
             type="button"
             onClick={submit}
-            disabled={trimmedUrl.length === 0}
-            className="shrink-0 text-[13.5px] font-bold text-[var(--wv-accent-strong)] transition-opacity disabled:opacity-40"
+            disabled={trimmedText.length === 0}
+            className="shrink-0 pt-0.5 text-[13.5px] font-bold text-[var(--wv-accent-strong)] transition-opacity disabled:opacity-40"
           >
-            Import
+            Use
           </button>
         </div>
 

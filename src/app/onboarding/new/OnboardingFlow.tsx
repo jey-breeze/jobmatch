@@ -2,10 +2,11 @@
 
 import { useCallback, useState, useTransition } from 'react';
 import type { ResumeSignal } from '@/lib/types';
-import { uploadResume } from '../actions';
+import { saveResumeText, uploadResume } from '../actions';
 import { StartScreen } from './steps/StartScreen';
 import { ParsingScreen } from './steps/ParsingScreen';
 import { ParseFailedScreen } from './steps/ParseFailedScreen';
+import { ConfirmScreen, type ConfirmValue } from './steps/ConfirmScreen';
 
 /**
  * The wizard shell. Owns which screen is showing and the answers collected so
@@ -15,21 +16,23 @@ import { ParseFailedScreen } from './steps/ParseFailedScreen';
  * `State` block so they slot in without reshaping it.
  */
 
-type Screen = 'start' | 'parsing' | 'parse-failed' | 'confirm';
+type Screen = 'start' | 'parsing' | 'parse-failed' | 'confirm' | 'intent';
 
 export interface FlowState {
   resumeFile: File | null;
-  linkedinUrl: string;
+  pastedText: string;
   signal: ResumeSignal | null;
   /** Which values came from the résumé — drives the ✦ marker on screen 03. */
   resumeSourced: string[];
+  confirm: ConfirmValue;
 }
 
 const EMPTY: FlowState = {
   resumeFile: null,
-  linkedinUrl: '',
+  pastedText: '',
   signal: null,
   resumeSourced: [],
+  confirm: { titles: [], seniority: [], locations: [] },
 };
 
 export function OnboardingFlow({ indexSize }: { indexSize: number }) {
@@ -53,25 +56,21 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
     ];
   }
 
-  function handleContinue({ file, linkedinUrl }: { file: File | null; linkedinUrl: string }) {
-    setState((s) => ({ ...s, resumeFile: file, linkedinUrl }));
+  function handleContinue({ file, pastedText }: { file: File | null; pastedText: string }) {
+    setState((s) => ({ ...s, resumeFile: file, pastedText }));
     setFailure(null);
-
-    if (!file) {
-      // LinkedIn import is not wired yet — that lands with screen 03's
-      // confirmation data. Say so rather than pretending to parse.
-      setFailure('LinkedIn import is not connected yet.');
-      setScreen('parse-failed');
-      return;
-    }
-
-    setFileName(file.name);
+    setFileName(file ? file.name : 'your pasted résumé');
     setScreen('parsing');
 
     startTransition(async () => {
-      const form = new FormData();
-      form.set('resume', file);
-      const result = await uploadResume(form);
+      let result;
+      if (file) {
+        const form = new FormData();
+        form.set('resume', file);
+        result = await uploadResume(form);
+      } else {
+        result = await saveResumeText(pastedText);
+      }
 
       if (!result.ok) {
         setFailure(result.error);
@@ -88,10 +87,20 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
         return;
       }
 
+      const parsed = result.signal ?? null;
       setState((s) => ({
         ...s,
-        signal: result.signal ?? null,
-        resumeSourced: result.signal ? sourcedValues(result.signal) : [],
+        signal: parsed,
+        resumeSourced: parsed ? sourcedValues(parsed) : [],
+        // Pre-select everything we read. The screen is a confirmation, not a
+        // blank form — the user turns things OFF, they don't start from zero.
+        confirm: parsed
+          ? {
+              titles: parsed.titles,
+              seniority: parsed.seniority ? [parsed.seniority] : [],
+              locations: parsed.location ? [parsed.location] : [],
+            }
+          : s.confirm,
       }));
     });
   }
@@ -130,7 +139,7 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
           setFailure(null);
           setScreen('start');
         }}
-        onUseLinkedIn={() => {
+        onPasteInstead={() => {
           setState(EMPTY);
           setFailure(null);
           setScreen('start');
@@ -140,27 +149,30 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
     );
   }
 
-  // Placeholder until screen 03 lands, so the flow is reviewable end-to-end
+  if (screen === 'confirm') {
+    return (
+      <ConfirmScreen
+        signal={state.signal}
+        resumeSourced={state.resumeSourced}
+        value={state.confirm}
+        onChange={(confirm) => setState((s) => ({ ...s, confirm }))}
+        onBack={() => setScreen('start')}
+        onNext={() => setScreen('intent')}
+      />
+    );
+  }
+
+  // Placeholder until screen 04 lands, so the flow is reviewable end-to-end
   // without pretending the rest exists.
   return (
     <div className="wv-onb mx-auto max-w-[1000px] rounded-2xl p-10 text-center">
-      <p className="text-[15px] text-[var(--wv-muted)]">
-        Screen 03 (Confirm) is not built yet.
-      </p>
-      {state.signal ? (
-        <pre className="mx-auto mt-4 max-w-[600px] overflow-x-auto rounded-xl bg-[var(--wv-surface)] p-4 text-left font-mono text-[12px] text-[var(--wv-ink)]">
-          {JSON.stringify(state.signal, null, 2)}
-        </pre>
-      ) : null}
+      <p className="text-[15px] text-[var(--wv-muted)]">Screen 04 (Intent) is not built yet.</p>
       <button
         type="button"
-        onClick={() => {
-          setState(EMPTY);
-          setScreen('start');
-        }}
+        onClick={() => setScreen('confirm')}
         className="mt-4 text-[14px] font-medium text-[var(--wv-accent-strong)] underline"
       >
-        Start over
+        Back to Confirm
       </button>
     </div>
   );
