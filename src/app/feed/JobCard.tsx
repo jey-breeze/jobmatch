@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { Alert, Button, Card, MatchRing, cx, scoreBand } from '@/components/ui';
 import type { DecisionAction, FeedStatus } from '@/lib/types';
 import type { FeedGroup } from './group';
-import { recordDecision } from './actions';
+import { getJobDetail, recordDecision, type JobDetail } from './actions';
 import { formatAge, formatSalary } from './format';
 import { JobDescription } from './JobDescription';
 import { REASON_TAGS } from './reason-tags';
@@ -39,6 +39,25 @@ export function JobCard({ job }: { job: FeedGroup }) {
   const [lastAction, setLastAction] = useState<DecisionAction | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  // The feed list omits the heavy `signals` + `description` columns; fetch them
+  // once here, when this job's detail opens. JobCard is keyed on job_id by
+  // FeedSplit, so this remounts (and refetches) whenever the selection changes.
+  const [detail, setDetail] = useState<JobDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    getJobDetail(job.job_id).then((res) => {
+      if (active) {
+        setDetail(res);
+        setDetailLoading(false);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [job.job_id]);
+
   // Apply confirmation: clicking "Apply" only opens the listing (new tab) —
   // it no longer auto-records the decision. `awaitingConfirm` tracks that
   // this card is the one that was clicked; the window `focus` listener
@@ -60,8 +79,8 @@ export function JobCard({ job }: { job: FeedGroup }) {
   // "Date unknown" reads wrong with a "Posted" prefix; only label real ages.
   const postedLabel = age === 'Date unknown' ? age : `Posted ${age}`;
 
-  const explanations = job.signals?.explanations ?? [];
-  const dealbreakers = job.signals?.dealbreakers_hit ?? [];
+  const explanations = detail?.signals?.explanations ?? [];
+  const dealbreakers = detail?.signals?.dealbreakers_hit ?? [];
   const band = scoreBand(job.score);
   // Top strengths become chips (label is the part of the note before the colon).
   const strengthChips = explanations
@@ -194,7 +213,19 @@ export function JobCard({ job }: { job: FeedGroup }) {
         </Alert>
       ) : null}
 
-      {explanations.length > 0 ? (
+      {detailLoading ? (
+        <div className="border-t border-border pt-3">
+          <h4 className="mb-2.5 text-sm font-bold">Why this matched</h4>
+          <div className="space-y-2.5" aria-hidden="true">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i}>
+                <div className="mb-1 h-3 w-1/3 animate-pulse rounded bg-border/60" />
+                <div className="h-2 w-full animate-pulse rounded-full bg-border/60" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : explanations.length > 0 ? (
         <div className="border-t border-border pt-3">
           <h4 className="mb-2.5 text-sm font-bold">Why this matched</h4>
           <div className="space-y-2.5">
@@ -217,7 +248,11 @@ export function JobCard({ job }: { job: FeedGroup }) {
         </div>
       ) : null}
 
-      <JobDescription jobId={job.job_id} raw={job.description} />
+      <JobDescription
+        sections={detail?.sections ?? null}
+        raw={detail?.raw ?? null}
+        loading={detailLoading}
+      />
 
       {showApplyPrompt ? (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-accent/40 bg-accent/10 p-3 text-sm">
