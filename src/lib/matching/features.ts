@@ -28,7 +28,12 @@ type ScorableJob = Pick<
   | 'description'
   | 'source_type'
   | 'posted_at'
->;
+> & {
+  // Deterministic facts extracted at ingestion. Optional so a freshly-adapted
+  // job (IngestedJob, pre-insert) can still be scored before they exist.
+  years_experience_min?: number | null;
+  dealbreaker_flags?: readonly Dealbreaker[];
+};
 
 const STOPWORDS = new Set([
   'a', 'an', 'and', 'the', 'of', 'for', 'to', 'in', 'on', 'at', 'with', 'or',
@@ -112,6 +117,20 @@ export function detectDealbreakers(
   profile: MatchProfile['profile'],
 ): Dealbreaker[] {
   if (profile.dealbreakers.length === 0) return [];
+
+  // Prefer the flags computed at ingestion. Re-running seven regexes over a
+  // ~5KB description for every job in a scoring batch is pure repeated work,
+  // and reading the stored column also guarantees the score agrees with what
+  // search and the detail pane show. Falls back to matching in-process for
+  // rows not yet backfilled, and for jobs being scored before insert.
+  const stored = job.dealbreaker_flags;
+  if (stored) {
+    const flagged = new Set<string>(stored as readonly string[]);
+    return profile.dealbreakers.filter(
+      (db) => flagged.has(db) || (db === 'onsite_required' && job.remote_mode === 'onsite'),
+    );
+  }
+
   const haystack = `${job.title} ${job.description ?? ''} ${job.location ?? ''}`;
   const hits: Dealbreaker[] = [];
 
@@ -123,6 +142,35 @@ export function detectDealbreakers(
     if (DEALBREAKER_PATTERNS[db].test(haystack)) hits.push(db);
   }
   return hits;
+}
+
+/**
+ * How the posting's stated experience bar compares to the candidate's.
+ *
+ * Returns the neutral 0.5 whenever either side is unknown — most postings state
+ * no bar, and a missing number must never look like a bad one.
+ *
+ * Being UNDER the bar is penalised far more steeply than being over it. A
+ * couple of years short is routinely fine and worth surfacing; ten years short
+ * is not. Over the bar tapers only gently: being more experienced than asked is
+ * a mild signal that the role may be junior, never a reason to bury it.
+ */
+export function experienceFit(
+  required: number | null | undefined,
+  candidate: number | null | undefined,
+): number {
+  if (required == null || candidate == null) return 0.5;
+  if (required <= 0) return 0.5;
+
+  if (candidate >= required) {
+    const excess = candidate / required - 1;
+    return clamp01(Math.max(0.7, 1 - excess * 0.1));
+  }
+
+  const gap = required - candidate;
+  if (gap <= 1) return 0.8;
+  if (gap <= 2) return 0.65;
+  return clamp01(Math.max(0.1, (candidate / required) * 0.6));
 }
 
 /**
@@ -270,9 +318,13 @@ export function extractFeatures(
     recency = ageDays < 0 ? 1 : clamp01(Math.exp(-ageDays / 20));
   }
 
+  // --- experience_match
+  const experience_match = experienceFit(job.years_experience_min, resume?.years_experience);
+
   return {
     title_match,
     seniority_match,
+    experience_match,
     industry_match,
     location_match,
     remote_match,

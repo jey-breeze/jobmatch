@@ -190,6 +190,15 @@ export interface Job extends IngestedJob {
   id: string;
   fingerprint: string;
   first_seen_at: string;
+  /**
+   * Deterministic facts read from the posting at ingestion (see
+   * src/lib/ingestion/job-facts.ts). Optional here because a row written
+   * before those columns existed, or a job being scored pre-insert, simply
+   * won't carry them — every consumer treats absence as "not stated".
+   */
+  years_experience_min?: number | null;
+  education_level?: string | null;
+  dealbreaker_flags?: Dealbreaker[];
 }
 
 // ---------------------------------------------------------------- sources
@@ -258,6 +267,11 @@ export interface AdapterContext {
 export const FEATURE_NAMES = [
   'title_match',
   'seniority_match',
+  // How the posting's stated years-of-experience bar compares to the
+  // candidate's. Distinct from seniority_match, which reads the job TITLE —
+  // a "Senior Engineer" asking for 12 years and one asking for 4 are very
+  // different jobs for the same person.
+  'experience_match',
   'industry_match',
   'location_match',
   'remote_match',

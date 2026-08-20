@@ -23,6 +23,7 @@ import {
 export const DEFAULT_WEIGHTS: FeatureWeights = {
   title_match: 3.0,
   seniority_match: 1.5,
+  experience_match: 1.8,
   industry_match: 1.0,
   location_match: 1.2,
   remote_match: 1.5,
@@ -38,6 +39,7 @@ export const MAX_WEIGHT = 8;
 const FEATURE_LABELS: Record<FeatureName, string> = {
   title_match: 'Title',
   seniority_match: 'Seniority',
+  experience_match: 'Experience',
   industry_match: 'Industry',
   location_match: 'Location',
   remote_match: 'Remote fit',
