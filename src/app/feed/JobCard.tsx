@@ -31,7 +31,6 @@ const REMOTE_LABEL: Record<string, string> = {
 };
 
 export function JobCard({ job }: { job: FeedGroup }) {
-  const [expanded, setExpanded] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [notes, setNotes] = useState('');
@@ -62,8 +61,12 @@ export function JobCard({ job }: { job: FeedGroup }) {
 
   const explanations = job.signals?.explanations ?? [];
   const dealbreakers = job.signals?.dealbreakers_hit ?? [];
-  const maxContribution = Math.max(1, ...explanations.map((e) => Math.abs(e.contribution)));
   const band = scoreBand(job.score);
+  // Top strengths become chips (label is the part of the note before the colon).
+  const strengthChips = explanations
+    .filter((e) => e.value >= 0.75)
+    .slice(0, 4)
+    .map((e) => e.note.split(':')[0].trim());
 
   function toggleTag(key: string) {
     setSelectedTags((prev) =>
@@ -109,12 +112,12 @@ export function JobCard({ job }: { job: FeedGroup }) {
     <Card className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-lg font-bold text-accent">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-accent/15 text-xl font-bold text-accent">
             {job.company.charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="truncate text-base font-semibold">{job.title}</h3>
+              <h3 className="text-lg font-bold leading-tight">{job.title}</h3>
               {job.status !== 'pending' ? (
                 <span
                   className={cx(
@@ -126,16 +129,13 @@ export function JobCard({ job }: { job: FeedGroup }) {
                 </span>
               ) : null}
             </div>
-            <p className="mt-0.5 truncate text-sm text-muted">
+            <p className="mt-0.5 text-sm text-muted">
               {job.company}
               {job.location ? ` · ${job.location}` : ''}
               {job.remote_mode ? ` · ${REMOTE_LABEL[job.remote_mode] ?? job.remote_mode}` : ''}
             </p>
             {job.variantCount > 1 ? (
-              <p
-                className="mt-0.5 truncate text-xs text-muted"
-                title={job.variantLocations.join(', ')}
-              >
+              <p className="mt-0.5 truncate text-xs text-muted" title={job.variantLocations.join(', ')}>
                 + {job.variantCount - 1} more{' '}
                 {job.variantCount === 2 ? 'location' : 'locations'}
                 {job.variantLocations.length > 0
@@ -148,16 +148,21 @@ export function JobCard({ job }: { job: FeedGroup }) {
           </div>
         </div>
         <div className="flex shrink-0 flex-col items-center gap-1">
-          <MatchRing score={job.score} />
-          <span
-            className={cx('rounded-full px-2 py-0.5 text-[11px] font-semibold', band.className)}
-          >
+          <MatchRing score={job.score} size={66} />
+          <span className={cx('rounded-full px-2 py-0.5 text-[11px] font-semibold', band.className)}>
             {band.label}
           </span>
         </div>
       </div>
 
       <div className="flex flex-wrap gap-1.5 text-xs">
+        {job.remote_mode || job.location ? (
+          <span className="inline-flex items-center rounded-full bg-background px-2.5 py-1 font-medium">
+            {job.remote_mode ? (REMOTE_LABEL[job.remote_mode] ?? job.remote_mode) : ''}
+            {job.remote_mode && job.location ? ' · ' : ''}
+            {job.location ?? ''}
+          </span>
+        ) : null}
         <span className="inline-flex items-center rounded-full bg-background px-2.5 py-1 font-medium">
           {formatSalary(job.salary_min, job.salary_max, job.salary_currency)}
         </span>
@@ -166,55 +171,59 @@ export function JobCard({ job }: { job: FeedGroup }) {
         </span>
       </div>
 
-      {job.reasoning ? (
-        <p className="line-clamp-1 text-sm text-muted" title={job.reasoning}>
-          {job.reasoning}
-        </p>
+      {strengthChips.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5">
+          {strengthChips.map((c) => (
+            <span
+              key={c}
+              className="inline-flex items-center gap-1.5 rounded-full bg-accent/10 px-2.5 py-1 text-xs font-semibold text-accent"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+              {c}
+            </span>
+          ))}
+        </div>
       ) : null}
 
-      <div>
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          className="text-xs font-medium text-accent hover:underline"
-        >
-          {expanded ? 'Hide why this matched' : 'Why this matched'}
-        </button>
+      {job.reasoning ? <p className="text-sm text-muted">{job.reasoning}</p> : null}
 
-        {expanded ? (
-          <div className="mt-3 space-y-3 rounded-lg border border-border bg-background p-3">
-            {dealbreakers.length > 0 ? (
-              <Alert tone="error">
-                Flags your deal-breakers: {dealbreakers.join(', ').replace(/_/g, ' ')}
-              </Alert>
-            ) : null}
-            <div className="space-y-2">
-              {explanations.slice(0, 6).map((e) => (
-                <div key={e.feature} className="text-xs">
-                  <div className="mb-0.5 flex items-center justify-between text-muted">
-                    <span>{e.note}</span>
-                    <span className="tabular-nums">{e.contribution.toFixed(1)} pts</span>
+      {dealbreakers.length > 0 ? (
+        <Alert tone="error">
+          Flags your deal-breakers: {dealbreakers.join(', ').replace(/_/g, ' ')}
+        </Alert>
+      ) : null}
+
+      {explanations.length > 0 ? (
+        <div className="border-t border-border pt-3">
+          <h4 className="mb-2.5 text-sm font-bold">Why this matched</h4>
+          <div className="space-y-2.5">
+            {explanations.slice(0, 6).map((e) => {
+              const v = Math.round(Math.max(0, Math.min(1, e.value)) * 100);
+              const barColor = v >= 75 ? 'bg-accent' : v >= 50 ? 'bg-warning' : 'bg-muted';
+              return (
+                <div key={e.feature}>
+                  <div className="mb-1 flex items-center justify-between text-xs">
+                    <span className="font-medium text-foreground/80">{e.note.split(':')[0].trim()}</span>
+                    <span className="font-bold tabular-nums">{v}</span>
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-border/60">
-                    <div
-                      className={cx(
-                        'h-full rounded-full',
-                        e.contribution >= 0 ? 'bg-accent' : 'bg-danger',
-                      )}
-                      style={{
-                        width: `${Math.min(100, (Math.abs(e.contribution) / maxContribution) * 100)}%`,
-                      }}
-                    />
+                    <div className={cx('h-full rounded-full', barColor)} style={{ width: `${v}%` }} />
                   </div>
                 </div>
-              ))}
-              {explanations.length === 0 ? (
-                <p className="text-xs text-muted">No feature breakdown available yet.</p>
-              ) : null}
-            </div>
+              );
+            })}
           </div>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
+
+      {job.description ? (
+        <div className="border-t border-border pt-3">
+          <h4 className="mb-1.5 text-sm font-bold">The role</h4>
+          <p className="line-clamp-6 whitespace-pre-line text-sm leading-relaxed text-foreground/80">
+            {job.description}
+          </p>
+        </div>
+      ) : null}
 
       {showApplyPrompt ? (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-accent/40 bg-accent/10 p-3 text-sm">
