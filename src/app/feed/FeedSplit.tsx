@@ -21,10 +21,7 @@ export function FeedSplit({ groups }: { groups: FeedGroup[] }) {
   return (
     <div className="feed-split" data-open={open}>
       <div
-        className={cx(
-          'flex flex-col gap-2.5',
-          open ? 'hidden md:flex' : 'mx-auto w-full max-w-3xl',
-        )}
+        className={cx('feed-list-col flex flex-col gap-2.5', open ? 'hidden md:flex' : 'flex')}
       >
         {groups.map((group) => (
           <FeedRow
