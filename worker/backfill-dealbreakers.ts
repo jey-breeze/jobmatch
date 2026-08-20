@@ -29,21 +29,68 @@ import type { Dealbreaker } from '@/lib/types';
 import { getWorkerClient } from './env';
 import { dealbreakerFlags } from '@/lib/matching/features';
 
-const PAGE_SIZE = 500;
+// Each row carries a full description (~5KB), so a page is a few MB on the
+// wire. 500 was enough to hit Postgres' statement timeout deep into the table;
+// 250 keeps each read comfortably inside it.
+const PAGE_SIZE = 250;
 const WRITE_CONCURRENCY = 8;
+const READ_ATTEMPTS = 4;
+
+const ZERO_UUID = '00000000-0000-0000-0000-000000000000';
 
 interface Args {
   apply: boolean;
   limit: number | null;
+  after: string;
 }
 
 function parseArgs(argv: string[]): Args {
-  const i = argv.indexOf('--limit');
-  const raw = i === -1 ? null : Number.parseInt(argv[i + 1] ?? '', 10);
+  const limitFlag = argv.indexOf('--limit');
+  const raw = limitFlag === -1 ? null : Number.parseInt(argv[limitFlag + 1] ?? '', 10);
+  const afterFlag = argv.indexOf('--after');
+  const after = afterFlag === -1 ? ZERO_UUID : (argv[afterFlag + 1] ?? ZERO_UUID);
   return {
     apply: argv.includes('--apply'),
     limit: raw !== null && Number.isFinite(raw) && raw > 0 ? raw : null,
+    after,
   };
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * One page of rows, retrying on transient read failures.
+ *
+ * A statement timeout mid-run is the expected failure here, not an exceptional
+ * one: this walks 100k+ wide rows against a hosted database. Retrying with
+ * backoff turns it into a pause instead of losing the whole pass.
+ */
+async function readPage(supabase: SupabaseClient<Database>, after: string) {
+  let lastError = '';
+  for (let attempt = 1; attempt <= READ_ATTEMPTS; attempt++) {
+    const { data, error } = await supabase
+      .from('jobs')
+      .select('id, title, description, location, remote_mode, dealbreaker_flags')
+      .gt('id', after)
+      .order('id', { ascending: true })
+      .limit(PAGE_SIZE);
+
+    if (!error) return data ?? [];
+
+    lastError = error.message;
+    if (attempt < READ_ATTEMPTS) {
+      const wait = 500 * 2 ** (attempt - 1);
+      console.warn(
+        `[backfill-dealbreakers] read failed (attempt ${attempt}/${READ_ATTEMPTS}): ` +
+          `${error.message} — retrying in ${wait}ms`,
+      );
+      await sleep(wait);
+    }
+  }
+  throw new Error(
+    `Failed to read jobs after ${READ_ATTEMPTS} attempts: ${lastError}. ` +
+      `Resume with: npm run backfill-dealbreakers -- --apply --after ${after}`,
+  );
 }
 
 async function pooled<T>(items: T[], size: number, task: (item: T) => Promise<void>): Promise<void> {
@@ -70,7 +117,9 @@ async function main(): Promise<void> {
       `${args.limit ? `, limit ${args.limit} rows` : ''}`,
   );
 
-  let after = '00000000-0000-0000-0000-000000000000';
+  let after = args.after;
+  if (after !== ZERO_UUID) console.log(`[backfill-dealbreakers] resuming after id ${after}`);
+
   let scanned = 0;
   let changed = 0;
   let written = 0;
@@ -78,15 +127,8 @@ async function main(): Promise<void> {
   const distribution = new Map<Dealbreaker, number>();
 
   for (;;) {
-    const { data, error } = await supabase
-      .from('jobs')
-      .select('id, title, description, location, remote_mode, dealbreaker_flags')
-      .gt('id', after)
-      .order('id', { ascending: true })
-      .limit(PAGE_SIZE);
-
-    if (error) throw new Error(`Failed to read jobs: ${error.message}`);
-    if (!data || data.length === 0) break;
+    const data = await readPage(supabase, after);
+    if (data.length === 0) break;
 
     after = data[data.length - 1].id;
     scanned += data.length;
@@ -119,9 +161,12 @@ async function main(): Promise<void> {
     }
 
     if (scanned % 5000 < PAGE_SIZE) {
+      // The cursor is logged so an interrupted run can resume with --after
+      // instead of re-walking the whole table.
       console.log(
         `[backfill-dealbreakers] scanned ${scanned}, needing update ${changed}` +
-          (args.apply ? `, written ${written}${failed ? `, failed ${failed}` : ''}` : ''),
+          (args.apply ? `, written ${written}${failed ? `, failed ${failed}` : ''}` : '') +
+          ` — cursor ${after}`,
       );
     }
 
