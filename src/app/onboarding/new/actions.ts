@@ -163,6 +163,14 @@ export interface AnswerPatch {
   remoteModes?: string[];
   intent?: string;
   resumeSourced?: string[];
+  /** Ranking target in DOLLARS. Stored in min_salary, which the scorer already
+   *  treats as a ranking input and never as a filter. */
+  target?: number | null;
+  /** Hard floor in DOLLARS — the only pay control that filters. */
+  salaryFloor?: number | null;
+  salaryFloorEnabled?: boolean;
+  unlistedPay?: string;
+  dealbreakers?: string[];
   step?: number;
 }
 
@@ -177,6 +185,11 @@ export async function saveAnswers(patch: AnswerPatch): Promise<{ error: string |
   if (patch.industries) update.industries = patch.industries;
   if (patch.remoteModes) update.remote_modes = patch.remoteModes as ProfileUpdate['remote_modes'];
   if (patch.intent) update.intent = patch.intent as ProfileUpdate['intent'];
+  if (patch.target !== undefined) update.min_salary = patch.target;
+  if (patch.salaryFloor !== undefined) update.salary_floor = patch.salaryFloor;
+  if (patch.salaryFloorEnabled !== undefined) update.salary_floor_enabled = patch.salaryFloorEnabled;
+  if (patch.unlistedPay) update.unlisted_pay = patch.unlistedPay as ProfileUpdate['unlisted_pay'];
+  if (patch.dealbreakers) update.dealbreakers = patch.dealbreakers as ProfileUpdate['dealbreakers'];
   if (patch.resumeSourced) update.resume_sourced = patch.resumeSourced;
   if (patch.step !== undefined) update.onboarding_step = patch.step;
 

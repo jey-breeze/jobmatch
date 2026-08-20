@@ -168,6 +168,67 @@ body {
   }
 }
 
+/* Screen 06 salary slider.
+   A real <input type="range">, per the handoff — not a div-drag rebuild — so
+   it keeps native keyboard stepping, touch behaviour and screen-reader
+   semantics for free. Only the track and thumb are restyled. */
+.wv-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  background: transparent;
+  cursor: grab;
+}
+
+.wv-range:active {
+  cursor: grabbing;
+}
+
+.wv-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: #e7ddd0;
+}
+
+.wv-range::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: #e7ddd0;
+}
+
+.wv-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--wv-accent-strong);
+  border: 3px solid #fff;
+  box-shadow: 0 2px 8px rgba(42, 35, 32, 0.28);
+  /* Centre the 24px thumb on the 6px track. */
+  margin-top: -9px;
+}
+
+.wv-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--wv-accent-strong);
+  border: 3px solid #fff;
+  box-shadow: 0 2px 8px rgba(42, 35, 32, 0.28);
+}
+
+/* Keyboard focus must be obvious on a control this consequential. */
+.wv-range:focus-visible::-webkit-slider-thumb {
+  outline: 3px solid #2a2320;
+  outline-offset: 2px;
+}
+
+.wv-range:focus-visible::-moz-range-thumb {
+  outline: 3px solid #2a2320;
+  outline-offset: 2px;
+}
+
 /* The handoff asks for reduced motion to drop transforms but keep opacity. */
 @media (prefers-reduced-motion: reduce) {
   .wv-enter,
