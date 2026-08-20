@@ -8,6 +8,7 @@ import { ParsingScreen } from './steps/ParsingScreen';
 import { ParseFailedScreen } from './steps/ParseFailedScreen';
 import { ConfirmScreen, type ConfirmValue } from './steps/ConfirmScreen';
 import { IntentScreen, type IntentValue } from './steps/IntentScreen';
+import { TasteScreen, type TasteValue } from './steps/TasteScreen';
 import { saveAnswers } from './actions';
 import type { MatchCounts } from '@/lib/onboarding/counts';
 
@@ -19,7 +20,7 @@ import type { MatchCounts } from '@/lib/onboarding/counts';
  * `State` block so they slot in without reshaping it.
  */
 
-type Screen = 'start' | 'parsing' | 'parse-failed' | 'confirm' | 'intent' | 'taste';
+type Screen = 'start' | 'parsing' | 'parse-failed' | 'confirm' | 'intent' | 'taste' | 'refine' | 'ready';
 
 export interface FlowState {
   resumeFile: File | null;
@@ -29,6 +30,7 @@ export interface FlowState {
   resumeSourced: string[];
   confirm: ConfirmValue;
   intent: IntentValue;
+  taste: TasteValue;
 }
 
 const EMPTY: FlowState = {
@@ -39,6 +41,8 @@ const EMPTY: FlowState = {
   confirm: { titles: [], seniority: [], locations: [] },
   // The handoff's default: most people arriving here are actively applying.
   intent: 'applying',
+  // Remote + Hybrid on by default, per the handoff.
+  taste: { industries: [], workModes: ['remote', 'hybrid'] },
 };
 
 export function OnboardingFlow({ indexSize }: { indexSize: number }) {
@@ -108,6 +112,9 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
               locations: parsed.location ? [parsed.location] : [],
             }
           : s.confirm,
+        taste: parsed
+          ? { ...s.taste, industries: parsed.industries }
+          : s.taste,
       }));
     });
   }
@@ -196,17 +203,49 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
     );
   }
 
-  // Placeholder until screen 05 lands, so the flow is reviewable end-to-end
+  if (screen === 'taste') {
+    return (
+      <TasteScreen
+        signal={state.signal}
+        resumeSourced={state.resumeSourced}
+        confirmTitles={state.confirm.titles}
+        confirmLocations={state.confirm.locations}
+        value={state.taste}
+        onChange={(taste) => setState((s) => ({ ...s, taste }))}
+        onBack={() => setScreen('intent')}
+        onSkip={() => {
+          void saveAnswers({
+            industries: state.taste.industries,
+            remoteModes: state.taste.workModes,
+            step: 7,
+          });
+          setScreen('ready');
+        }}
+        onNext={() => {
+          void saveAnswers({
+            industries: state.taste.industries,
+            remoteModes: state.taste.workModes,
+            step: 6,
+          });
+          setScreen('refine');
+        }}
+      />
+    );
+  }
+
+  // Placeholder until screens 06-07 land, so the flow is reviewable end-to-end
   // without pretending the rest exists.
   return (
     <div className="wv-onb mx-auto max-w-[1000px] rounded-2xl p-10 text-center">
-      <p className="text-[15px] text-[var(--wv-muted)]">Screen 05 (Taste) is not built yet.</p>
+      <p className="text-[15px] text-[var(--wv-muted)]">
+        Screen {screen === 'ready' ? '07 (Ready)' : '06 (Refine)'} is not built yet.
+      </p>
       <button
         type="button"
-        onClick={() => setScreen('intent')}
+        onClick={() => setScreen('taste')}
         className="mt-4 text-[14px] font-medium text-[var(--wv-accent-strong)] underline"
       >
-        Back to Intent
+        Back to Taste
       </button>
     </div>
   );
