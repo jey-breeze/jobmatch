@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Alert, cx } from '@/components/ui';
 import { createClient } from '@/lib/supabase/server';
+import { getLocalToday } from '@/lib/timezone';
 import { countDueActions, type ApplicationCard } from './board';
 import { TrackerBoard } from './TrackerBoard';
 import { TrackerTable } from './TrackerTable';
@@ -64,7 +65,7 @@ export default async function TrackerPage({
     };
   });
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = await getLocalToday();
   const dueCount = countDueActions(cards, today);
 
   return (
