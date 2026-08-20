@@ -3,12 +3,18 @@ import { structured, isLlmEnabled } from '@/lib/llm';
 import { SENIORITY_LEVELS, EMPTY_RESUME_SIGNAL, type ResumeSignal } from '@/lib/types';
 import { heuristicParseResume } from './heuristic';
 
-const resumeSignalSchema = z.object({
+/**
+ * Exported so the OCR path (resume/ocr.ts) extracts into the exact same shape
+ * as the text path. Two schemas would let the two paths drift into producing
+ * different signals from the same résumé.
+ */
+export const resumeSignalSchema = z.object({
   skills: z.array(z.string()).default([]),
   years_experience: z.number().nullable().default(null),
   titles: z.array(z.string()).default([]),
   industries: z.array(z.string()).default([]),
   seniority: z.enum(SENIORITY_LEVELS).nullable().default(null),
+  location: z.string().nullable().default(null),
   summary: z.string().optional(),
 });
 
@@ -16,7 +22,9 @@ const SYSTEM_PROMPT = `You extract structured career signal from raw resume text
 Only report skills, titles, and industries that are actually present or clearly implied in the text.
 "seniority" must be your best single overall assessment of the candidate's current level, chosen from
 the given enum — pick the closest match, never invent a level outside it. If the resume gives no
-signal for a field, return an empty array (or null for years_experience/seniority). Do not fabricate
+signal for a field, return an empty array (or null for years_experience/seniority/location). "location"
+is where the candidate is based as written on the resume ("Denver, CO") — not an employer's address, and
+null if the resume does not say. Do not fabricate
 information that is not supported by the text.`;
 
 /**
@@ -52,13 +60,15 @@ export async function parseResumeText(
   return { signal: heuristicParseResume(trimmed), source: 'heuristic' };
 }
 
-function normalizeSignal(parsed: z.infer<typeof resumeSignalSchema>): ResumeSignal {
+/** Shared with the OCR path so both produce an identical ResumeSignal shape. */
+export function normalizeSignal(parsed: z.infer<typeof resumeSignalSchema>): ResumeSignal {
   return {
     skills: parsed.skills,
     years_experience: parsed.years_experience,
     titles: parsed.titles,
     industries: parsed.industries,
     seniority: parsed.seniority,
+    location: parsed.location,
     ...(parsed.summary ? { summary: parsed.summary } : {}),
   };
 }

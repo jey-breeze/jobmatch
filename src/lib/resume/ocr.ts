@@ -1,0 +1,110 @@
+import 'server-only';
+
+import { HAIKU_MODEL, SONNET_MODEL, isLlmEnabled, structuredFromPdf } from '@/lib/llm';
+import type { ResumeSignal } from '@/lib/types';
+import { normalizeSignal, resumeSignalSchema } from './parse';
+
+/**
+ * OCR fallback for résumés with no text layer.
+ *
+ * `extractText` reads a PDF's embedded text. A scanned or photographed résumé
+ * has none, so extraction returns an empty string and the whole flow lands on
+ * the "we couldn't read that" edge state — for a file a human can read fine.
+ * This reads it visually instead: Claude renders each page and extracts
+ * straight into `ResumeSignal`, the same shape the text path produces.
+ *
+ * Straight to the structured shape rather than PDF -> raw text -> a second
+ * parse call: the output is a handful of fields instead of the whole document,
+ * which roughly halves the cost.
+ *
+ * Model ladder — Haiku first, Sonnet only if Haiku returns nothing usable.
+ * Haiku handles a clean single-column scan; it degrades on skewed, photographed
+ * or dense two-column layouts, which is exactly where escalation earns its
+ * ~2x. Most résumés never reach Sonnet.
+ *
+ * DOCX never comes here: mammoth extracts its text reliably, so there is no
+ * such thing as a "scanned" DOCX.
+ */
+
+const SYSTEM_PROMPT = `You read a résumé that has been supplied as page images (a scan or photo, with no
+selectable text) and extract structured career signal for a job-matching app.
+
+Report only what you can actually read on the page. If a field has no support in the document, return
+an empty array (or null for years_experience/seniority) — never guess, and never fill a field from
+what a résumé "usually" contains. Scans are imperfect: if a word is illegible, omit it rather than
+inventing a plausible reading. "seniority" is your best single assessment of the candidate's current
+level, chosen from the given enum.`;
+
+const PROMPT = `Extract this candidate's career signal: their skills, job titles, industries, total years of
+experience, and current seniority level.`;
+
+export interface OcrResult {
+  signal: ResumeSignal;
+  /** Which model produced it — recorded so escalation rate is observable. */
+  model: string;
+}
+
+/**
+ * Reads a scanned résumé PDF. Returns null when the LLM is disabled or both
+ * models fail, so the caller can fall through to the parse-failure screen.
+ * Never throws.
+ *
+ * The caller is responsible for claiming LLM budget before calling this: a
+ * user could otherwise re-upload repeatedly to burn spend (see
+ * docs/SECURITY.md).
+ */
+export async function parseResumeFromScan(bytes: ArrayBuffer): Promise<OcrResult | null> {
+  if (!isLlmEnabled()) return null;
+
+  const pdfBase64 = Buffer.from(bytes).toString('base64');
+
+  for (const model of [HAIKU_MODEL, SONNET_MODEL]) {
+    const parsed = await structuredFromPdf({
+      schema: resumeSignalSchema,
+      system: SYSTEM_PROMPT,
+      prompt: PROMPT,
+      pdfBase64,
+      model,
+      label: `resume-ocr:${model}`,
+    });
+
+    if (!parsed) continue;
+
+    const signal = normalizeSignal(parsed);
+    // An all-empty signal means the model read the pages but found nothing —
+    // for a résumé that is a failed read, not a candidate with no history, so
+    // it escalates rather than being accepted.
+    if (isUsable(signal)) return { signal, model };
+
+    console.warn(`[resume-ocr] ${model} returned an empty signal; escalating`);
+  }
+
+  return null;
+}
+
+/** A read is usable if it recovered any substantive field. */
+function isUsable(signal: ResumeSignal): boolean {
+  return (
+    signal.titles.length > 0 ||
+    signal.skills.length > 0 ||
+    signal.industries.length > 0 ||
+    signal.years_experience !== null ||
+    signal.seniority !== null
+  );
+}
+
+/**
+ * Whether extracted text is too thin to be a real résumé, i.e. the PDF is
+ * almost certainly a scan.
+ *
+ * A scanned PDF usually extracts to "" but not always — some carry a handful
+ * of characters from a header, a watermark, or a stray embedded font, so an
+ * emptiness check alone would miss them and hand the parser a few words of
+ * noise. 200 characters is well below any real résumé and comfortably above
+ * that incidental text.
+ */
+export const MIN_RESUME_TEXT_CHARS = 200;
+
+export function looksLikeScan(text: string): boolean {
+  return text.trim().length < MIN_RESUME_TEXT_CHARS;
+}

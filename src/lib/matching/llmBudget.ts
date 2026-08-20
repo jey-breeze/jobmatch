@@ -27,6 +27,13 @@ export const LLM_DAILY_CALL_CAP = 60;
  * they're claimed under different cap values against the same daily counter.
  */
 export const DESCRIPTION_DAILY_CALL_CAP = 120;
+/**
+ * Per-user, per-day ceiling for résumé OCR. Deliberately small: a person
+ * uploads a résumé once, maybe a handful of times while iterating on it, and
+ * each call is a multi-page vision read — the most expensive thing the app
+ * does per call. A low cap makes re-upload loops cheap to absorb.
+ */
+export const OCR_DAILY_CALL_CAP = 8;
 
 /**
  * Atomically reserve up to `want` LLM calls against today's per-user budget.

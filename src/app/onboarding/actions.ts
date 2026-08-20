@@ -3,9 +3,13 @@
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { createClient, getUser } from '@/lib/supabase/server';
+import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
 import type { Json } from '@/lib/db';
+import type { ResumeSignal } from '@/lib/types';
 import { extractText } from '@/lib/resume/extract';
 import { parseResumeText } from '@/lib/resume/parse';
+import { looksLikeScan, parseResumeFromScan } from '@/lib/resume/ocr';
+import { claimLlmCalls, OCR_DAILY_CALL_CAP } from '@/lib/matching/llmBudget';
 import {
   titlesStepSchema,
   industriesStepSchema,
@@ -137,8 +141,58 @@ export interface ResumeSummary {
 }
 
 export type UploadResumeResult =
-  | { ok: true; resume: ResumeSummary; warning?: string }
+  | {
+      ok: true;
+      resume: ResumeSummary;
+      warning?: string;
+      /** Parsed career signal — what onboarding shows the user to confirm. */
+      signal?: ResumeSignal;
+      /** How it was read: embedded text, or a visual read of a scan. */
+      parsedBy?: 'text' | 'ocr';
+    }
   | { ok: false; error: string };
+
+/**
+ * Reads a résumé into a ResumeSignal, falling back to a visual read when the
+ * file carries no usable text layer.
+ *
+ * A scanned or photographed PDF extracts to (near) nothing, which would send a
+ * perfectly readable file to the "we couldn't read that" screen. OCR is only
+ * reached in that case, is capped per user per day, and is claimed through the
+ * service-role client because `claim_llm_calls` is not executable by a user
+ * session — so re-uploading cannot raise the ceiling (docs/SECURITY.md).
+ */
+async function readResume(
+  userId: string,
+  bytes: ArrayBuffer,
+  mimeType: string,
+): Promise<{ text: string; signal: ResumeSignal; parsedBy: 'text' | 'ocr' }> {
+  const text = await extractText(bytes, mimeType);
+
+  const isPdf = mimeType.toLowerCase().includes('pdf');
+  if (!isPdf || !looksLikeScan(text)) {
+    const { signal } = await parseResumeText(text);
+    return { text, signal, parsedBy: 'text' };
+  }
+
+  if (hasServiceRole()) {
+    const granted = await claimLlmCalls(createServiceClient(), userId, 1, OCR_DAILY_CALL_CAP);
+    if (granted >= 1) {
+      const ocr = await parseResumeFromScan(bytes);
+      if (ocr) {
+        console.info(`[resume] read a scanned PDF via ${ocr.model}`);
+        return { text, signal: ocr.signal, parsedBy: 'ocr' };
+      }
+    }
+  }
+
+  // OCR unavailable or unsuccessful. Throwing here is deliberate: the caller
+  // records parse_status 'failed', which is what drives the designed
+  // parse-failure screen — better than silently storing an empty signal.
+  throw new Error(
+    "It looks like a scan, so there's no text for us to read.",
+  );
+}
 
 const MAX_RESUME_BYTES = 10 * 1024 * 1024;
 const PDF_MIME = 'application/pdf';
@@ -222,8 +276,7 @@ export async function uploadResume(formData: FormData): Promise<UploadResumeResu
   }
 
   try {
-    const text = await extractText(bytes, mimeType);
-    const { signal } = await parseResumeText(text);
+    const { text, signal, parsedBy } = await readResume(userId, bytes, mimeType);
     const { error: parsedUpdateError } = await supabase
       .from('resumes')
       .update({
@@ -245,7 +298,7 @@ export async function uploadResume(formData: FormData): Promise<UploadResumeResu
       };
     }
 
-    return { ok: true, resume: { ...resumeRow, parse_status: 'parsed' } };
+    return { ok: true, resume: { ...resumeRow, parse_status: 'parsed' }, signal, parsedBy };
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown parsing error.';
     await supabase

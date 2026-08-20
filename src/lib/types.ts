@@ -141,6 +141,12 @@ export interface ResumeSignal {
   titles: string[];
   industries: string[];
   seniority: SeniorityLevel | null;
+  /**
+   * Where the candidate is based, as written on the résumé ("Denver, CO").
+   * Onboarding pre-fills the "Where" answer from this and marks it with ✦ —
+   * the flow's first rule is to never make the user type what we can read.
+   */
+  location: string | null;
   summary?: string;
 }
 
@@ -150,6 +156,7 @@ export const EMPTY_RESUME_SIGNAL: ResumeSignal = {
   titles: [],
   industries: [],
   seniority: null,
+  location: null,
 };
 
 /** Everything the matching engine knows about the user. */
