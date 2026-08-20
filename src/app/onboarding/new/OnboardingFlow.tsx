@@ -10,6 +10,8 @@ import { ParseFailedScreen } from './steps/ParseFailedScreen';
 import { ConfirmScreen, type ConfirmValue } from './steps/ConfirmScreen';
 import { IntentScreen, type IntentValue } from './steps/IntentScreen';
 import { TasteScreen, type TasteValue } from './steps/TasteScreen';
+import { RefineScreen } from './steps/RefineScreen';
+import { DEFAULT_REFINE, type RefineState } from '@/lib/onboarding/refine';
 import { saveAnswers } from './actions';
 import { completeOnboarding } from '../actions';
 import type { MatchCounts } from '@/lib/onboarding/counts';
@@ -33,6 +35,7 @@ export interface FlowState {
   confirm: ConfirmValue;
   intent: IntentValue;
   taste: TasteValue;
+  refine: RefineState;
 }
 
 const EMPTY: FlowState = {
@@ -45,6 +48,7 @@ const EMPTY: FlowState = {
   intent: 'applying',
   // Remote + Hybrid on by default, per the handoff.
   taste: { industries: [], workModes: ['remote', 'hybrid'] },
+  refine: DEFAULT_REFINE,
 };
 
 export function OnboardingFlow({ indexSize }: { indexSize: number }) {
@@ -235,20 +239,48 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
     );
   }
 
-  // Screens 06-07 are still to come. Since /onboarding now routes here, this
+  if (screen === 'refine') {
+    return (
+      <RefineScreen
+        signal={state.signal}
+        titles={state.confirm.titles}
+        locations={state.confirm.locations}
+        workModes={state.taste.workModes}
+        value={state.refine}
+        onChange={(refine) => setState((s) => ({ ...s, refine }))}
+        onBack={() => setScreen('taste')}
+        onNext={() => {
+          void saveAnswers({
+            // Slider values are in thousands; the columns are in dollars.
+            // The target lands in min_salary, which the scorer already treats
+            // as a ranking input and never as a filter.
+            target: state.refine.target * 1000,
+            salaryFloor: state.refine.floor * 1000,
+            salaryFloorEnabled: state.refine.floorOn,
+            unlistedPay: state.refine.unlisted,
+            dealbreakers: state.refine.dealbreakers,
+            step: 7,
+          });
+          setScreen('ready');
+        }}
+      />
+    );
+  }
+
+  // Screen 07 is still to come. Since /onboarding now routes here, this
   // placeholder must be able to FINISH — otherwise the auth gate would bounce
   // an un-onboarded user back to a flow with no exit, forever.
   return (
     <div className="wv-onb mx-auto max-w-[1000px] rounded-2xl p-10 text-center">
       <p className="text-[15px] text-[var(--wv-muted)]">
-        Screen {screen === 'ready' ? '07 (Ready)' : '06 (Refine)'} is still being built.
+        Screen 07 (Ready) is still being built.
       </p>
       <p className="mx-auto mt-2 max-w-[46ch] text-[13.5px] text-[var(--wv-muted)]">
         Your answers so far are saved. You can finish now and refine salary, company stage and
         deal-breakers later from Settings.
       </p>
       <div className="mt-5 flex items-center justify-center gap-3">
-        <GhostButton onClick={() => setScreen('taste')}>Back</GhostButton>
+        <GhostButton onClick={() => setScreen('refine')}>Back</GhostButton>
         <PrimaryButton
           onClick={() => {
             startTransition(async () => {
