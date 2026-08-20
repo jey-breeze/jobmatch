@@ -7,7 +7,7 @@ import { parseCountry } from './country';
 import { FeedFilters, type CountryOption, type SourceOption } from './FeedFilters';
 import { FeedTabs } from './FeedTabs';
 import { groupFeedItems } from './group';
-import { JobCard } from './JobCard';
+import { FeedSplit } from './FeedSplit';
 import { mapFeedRow } from './map-row';
 import { Pagination } from './Pagination';
 import { feedHref, parseFeedQuery, type FeedQuery } from './query';
@@ -123,11 +123,7 @@ export default async function FeedPage({
         <NoFilterMatches query={query} />
       ) : (
         <>
-          <div className="grid gap-3">
-            {pageGroups.map((group) => (
-              <JobCard key={group.job_id} job={group} />
-            ))}
-          </div>
+          <FeedSplit groups={pageGroups} />
           <Pagination query={{ ...query, page }} totalPages={totalPages} />
         </>
       )}
