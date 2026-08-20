@@ -200,6 +200,41 @@ describe('extractSalaryFromDescription', () => {
     ).toBeNull();
   });
 
+  it('finds a range separated from its anchor by a long list of states', () => {
+    // Real pay-transparency footers enumerate every covered jurisdiction
+    // between the anchor and the figures. A 200-char window cut those off and
+    // ~2k postings went unparsed as a result.
+    const text =
+      'The salary range for this role in Colorado, Connecticut, Hawaii, Illinois, Maryland, ' +
+      'Minnesota, Nevada, New Jersey, New York, Vermont, Virginia, Washington, and the District ' +
+      'of Columbia, and the city of Cleveland is: $148,800 — $306,500 USD';
+    expect(extractSalaryFromDescription(text)).toEqual({
+      min: 148800,
+      max: 306500,
+      currency: 'USD',
+    });
+  });
+
+  it('infers an hourly rate stated under a salary heading with no unit', () => {
+    // "Base salary range: $25.77 — $37.02" carries no "per hour", but nobody
+    // earns $25.77 a year. Discarding it lost a real range.
+    expect(extractSalaryFromDescription('Base salary range: $25.77 — $37.02 USD')).toEqual({
+      min: Math.round(25.77 * 2080),
+      max: Math.round(37.02 * 2080),
+      currency: 'USD',
+    });
+  });
+
+  it('does not treat a genuine annual range as hourly', () => {
+    // The inference is bounded: only figures small enough to be impossible as
+    // annual pay are read as hourly.
+    expect(extractSalaryFromDescription('Base salary range: $95,000 — $130,000')).toEqual({
+      min: 95000,
+      max: 130000,
+      currency: 'USD',
+    });
+  });
+
   it('picks up a non-USD currency code stated before the amount', () => {
     const result = extractSalaryFromDescription(
       "AbCellera's hiring range for this role is CAD $102,000 - $128,000 annually.",
