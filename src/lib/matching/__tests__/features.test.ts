@@ -196,6 +196,29 @@ describe('dealbreakerFlags', () => {
       'contract_only',
     );
   });
+
+  // Real text pulled from live postings. "unpaid" used to be an unqualified
+  // alternative in the pattern, so all five negatives below were flagged as
+  // equity-only pay — and because that flag hides a job, each one silently
+  // dropped a good role.
+  it.each([
+    'This is an unpaid position. To apply, the cover letter should include…',
+    'This is a year long commitment, unpaid. Opportunities to explore areas of interest.',
+    'Compensation is equity-only until we close the round.',
+    'There is no salary attached to this advisory seat.',
+  ])('flags genuinely unpaid work: %s', (description) => {
+    expect(dealbreakerFlags(makeJob({ description }))).toContain('unpaid_equity_only');
+  });
+
+  it.each([
+    'One hour, thinking out loud side by side. No take-home, no unpaid homework, ever.',
+    'Contact payers to investigate delayed, pending, or unpaid claims.',
+    'Sabbatical: after two years, enjoy up to three months away (unpaid) to recharge.',
+    'Follow up with sellers to resolve failed or unpaid subscription charges.',
+    'Monitor organic and unpaid Shopping tab performance in Google Search Console.',
+  ])('does not flag an unrelated use of "unpaid": %s', (description) => {
+    expect(dealbreakerFlags(makeJob({ description }))).not.toContain('unpaid_equity_only');
+  });
 });
 
 describe('detectDealbreakers', () => {

@@ -93,7 +93,17 @@ const DEALBREAKER_PATTERNS: Record<Dealbreaker, RegExp> = {
   no_sponsorship: /\b(unable\s+to\s+sponsor|cannot\s+sponsor|no\s+(?:visa\s+)?sponsorship|sponsorship\s+is\s+not\s+available|without\s+sponsorship)\b/i,
   contract_only: /\b(contract(?:or)?\s+(?:position|role|only)|1099|fixed[-\s]term|temporary\s+(?:position|contract))\b/i,
   security_clearance: /\b(security\s+clearance|ts\/sci|top\s+secret|secret\s+clearance|public\s+trust)\b/i,
-  unpaid_equity_only: /\b(equity[-\s]only|unpaid|no\s+salary|deferred\s+compensation)\b/i,
+  // "unpaid" was previously an unqualified alternative, which fired on any
+  // posting containing the word anywhere — "no unpaid homework, ever" (a
+  // hiring-process perk), "follow up with unpaid claims" (a medical-billing
+  // duty), "Sabbatical … (unpaid)" (a benefit). Since this flag HIDES a job
+  // when the user selects the deal-breaker, a false positive silently drops a
+  // good role, which is the costlier error. Every alternative now carries its
+  // own qualifier, so the word only counts when it modifies the role itself.
+  // The qualifier can lead ("unpaid position") or trail ("year long
+  // commitment, unpaid"), so both orders are matched.
+  unpaid_equity_only:
+    /\b(equity[-\s]only|unpaid\s+(?:position|role|internship|opportunity|commitment)|(?:position|role|internship|commitment)\s*,?\s*(?:is\s+)?unpaid|no\s+salary|deferred\s+compensation)\b/i,
 };
 
 /** Deal-breakers the job text triggers AND the user actually cares about. */
