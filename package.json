@@ -14,7 +14,7 @@
     "discover": "tsx worker/discover.ts",
     "seed": "tsx worker/seed.ts",
     "seed-list": "tsx worker/seed-list.ts",
-    "backfill-dealbreakers": "tsx worker/backfill-dealbreakers.ts",
+    "backfill-job-facts": "tsx worker/backfill-job-facts.ts",
     "backfill-salary": "tsx worker/backfill-salary.ts"
   },
   "dependencies": {

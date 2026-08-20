@@ -149,6 +149,13 @@ export type Database = {
           last_seen_at: string | null;
           is_open: boolean;
           dealbreaker_flags: Database['public']['Enums']['dealbreaker'][];
+          education_level: Database['public']['Enums']['education_level'] | null;
+          education_equivalent_ok: boolean;
+          years_experience_min: number | null;
+          seniority_level: Database['public']['Enums']['seniority_level'] | null;
+          sponsorship: Database['public']['Enums']['sponsorship'];
+          travel_required: boolean;
+          employment_type: Database['public']['Enums']['employment_type'];
         };
         Insert: {
           id?: string;
@@ -170,6 +177,13 @@ export type Database = {
           last_seen_at?: string | null;
           is_open?: boolean;
           dealbreaker_flags?: Database['public']['Enums']['dealbreaker'][];
+          education_level?: Database['public']['Enums']['education_level'] | null;
+          education_equivalent_ok?: boolean;
+          years_experience_min?: number | null;
+          seniority_level?: Database['public']['Enums']['seniority_level'] | null;
+          sponsorship?: Database['public']['Enums']['sponsorship'];
+          travel_required?: boolean;
+          employment_type?: Database['public']['Enums']['employment_type'];
         };
         Update: Partial<Database['public']['Tables']['jobs']['Insert']>;
         Relationships: [];
@@ -469,6 +483,12 @@ export type Database = {
       // Onboarding: stored as text with CHECK constraints (see migration
       // 20260820000300), not Postgres enums — typed as unions here so the app
       // still can't write a value the constraint would reject.
+      // Deterministic job facts (migration 20260821000100). Stored as text with
+      // CHECK constraints, typed as unions so the app can't write a value the
+      // constraint would reject.
+      education_level: 'associates' | 'bachelors' | 'masters' | 'phd';
+      sponsorship: 'offered' | 'not_offered' | 'unstated';
+      employment_type: 'full_time' | 'contract' | 'internship' | 'unstated';
       search_intent: 'looking' | 'applying' | 'interviewing' | 'urgent';
       unlisted_pay: 'flag' | 'lower' | 'hide';
       dealbreaker:

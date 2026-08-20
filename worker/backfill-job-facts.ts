@@ -1,5 +1,7 @@
 /**
- * `npm run backfill-dealbreakers` — populate `jobs.dealbreaker_flags`.
+ * `npm run backfill-job-facts` — populate the deterministic columns on `jobs`:
+ * `dealbreaker_flags` plus education, experience, seniority, sponsorship,
+ * travel and employment type.
  *
  * The onboarding Refine screen counts how many matches each deal-breaker would
  * rule out. That question is table-wide, so it has to be answered in SQL, which
@@ -19,8 +21,8 @@
  *     correct and avoids deep-offset cost on 100k+ rows.
  *
  * Usage:
- *   npm run backfill-dealbreakers                # dry run, reports distribution
- *   npm run backfill-dealbreakers -- --apply     # write
+ *   npm run backfill-job-facts                # dry run, reports distribution
+ *   npm run backfill-job-facts -- --apply     # write
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -28,6 +30,9 @@ import type { Database } from '@/lib/db';
 import type { Dealbreaker } from '@/lib/types';
 import { getWorkerClient } from './env';
 import { dealbreakerFlags } from '@/lib/matching/features';
+import { extractJobFacts } from '@/lib/ingestion/job-facts';
+
+type JobUpdate = Database['public']['Tables']['jobs']['Update'];
 
 // Each row carries a full description (~5KB), so a page is a few MB on the
 // wire. 500 was enough to hit Postgres' statement timeout deep into the table;
@@ -70,7 +75,7 @@ async function readPage(supabase: SupabaseClient<Database>, after: string) {
   for (let attempt = 1; attempt <= READ_ATTEMPTS; attempt++) {
     const { data, error } = await supabase
       .from('jobs')
-      .select('id, title, description, location, remote_mode, dealbreaker_flags')
+      .select('id, title, description, location, remote_mode, dealbreaker_flags, education_level, years_experience_min, sponsorship, travel_required, employment_type')
       .gt('id', after)
       .order('id', { ascending: true })
       .limit(PAGE_SIZE);
@@ -81,7 +86,7 @@ async function readPage(supabase: SupabaseClient<Database>, after: string) {
     if (attempt < READ_ATTEMPTS) {
       const wait = 500 * 2 ** (attempt - 1);
       console.warn(
-        `[backfill-dealbreakers] read failed (attempt ${attempt}/${READ_ATTEMPTS}): ` +
+        `[backfill-job-facts] read failed (attempt ${attempt}/${READ_ATTEMPTS}): ` +
           `${error.message} — retrying in ${wait}ms`,
       );
       await sleep(wait);
@@ -89,7 +94,7 @@ async function readPage(supabase: SupabaseClient<Database>, after: string) {
   }
   throw new Error(
     `Failed to read jobs after ${READ_ATTEMPTS} attempts: ${lastError}. ` +
-      `Resume with: npm run backfill-dealbreakers -- --apply --after ${after}`,
+      `Resume with: npm run backfill-job-facts -- --apply --after ${after}`,
   );
 }
 
@@ -113,12 +118,12 @@ async function main(): Promise<void> {
   const supabase: SupabaseClient<Database> = getWorkerClient();
 
   console.log(
-    `[backfill-dealbreakers] ${args.apply ? 'APPLY — writing changes' : 'DRY RUN — no writes'}` +
+    `[backfill-job-facts] ${args.apply ? 'APPLY — writing changes' : 'DRY RUN — no writes'}` +
       `${args.limit ? `, limit ${args.limit} rows` : ''}`,
   );
 
   let after = args.after;
-  if (after !== ZERO_UUID) console.log(`[backfill-dealbreakers] resuming after id ${after}`);
+  if (after !== ZERO_UUID) console.log(`[backfill-job-facts] resuming after id ${after}`);
 
   let scanned = 0;
   let changed = 0;
@@ -133,13 +138,34 @@ async function main(): Promise<void> {
     after = data[data.length - 1].id;
     scanned += data.length;
 
-    const updates: { id: string; flags: Dealbreaker[] }[] = [];
+    const updates: { id: string; row: JobUpdate }[] = [];
     for (const job of data) {
       const flags = dealbreakerFlags(job);
       for (const f of flags) distribution.set(f, (distribution.get(f) ?? 0) + 1);
-      if (!sameFlags(job.dealbreaker_flags ?? [], flags)) {
-        updates.push({ id: job.id, flags });
-      }
+
+      const facts = extractJobFacts(job);
+      const row: JobUpdate = {
+        dealbreaker_flags: flags,
+        education_level: facts.educationLevel,
+        education_equivalent_ok: facts.educationEquivalentOk,
+        years_experience_min: facts.yearsExperienceMin,
+        seniority_level: facts.seniorityLevel,
+        sponsorship: facts.sponsorship,
+        travel_required: facts.travelRequired,
+        employment_type: facts.employmentType,
+      };
+
+      // Skip rows already carrying these exact values, so a re-run after a
+      // pattern change only writes what actually moved.
+      const unchanged =
+        sameFlags(job.dealbreaker_flags ?? [], flags) &&
+        job.education_level === facts.educationLevel &&
+        job.years_experience_min === facts.yearsExperienceMin &&
+        job.sponsorship === facts.sponsorship &&
+        job.travel_required === facts.travelRequired &&
+        job.employment_type === facts.employmentType;
+
+      if (!unchanged) updates.push({ id: job.id, row });
     }
     changed += updates.length;
 
@@ -147,12 +173,12 @@ async function main(): Promise<void> {
       await pooled(updates, WRITE_CONCURRENCY, async (u) => {
         const { error: writeError } = await supabase
           .from('jobs')
-          .update({ dealbreaker_flags: u.flags })
+          .update(u.row)
           .eq('id', u.id);
         if (writeError) {
           failed++;
           if (failed <= 5) {
-            console.error(`[backfill-dealbreakers] ${u.id} failed: ${writeError.message}`);
+            console.error(`[backfill-job-facts] ${u.id} failed: ${writeError.message}`);
           }
         } else {
           written++;
@@ -164,7 +190,7 @@ async function main(): Promise<void> {
       // The cursor is logged so an interrupted run can resume with --after
       // instead of re-walking the whole table.
       console.log(
-        `[backfill-dealbreakers] scanned ${scanned}, needing update ${changed}` +
+        `[backfill-job-facts] scanned ${scanned}, needing update ${changed}` +
           (args.apply ? `, written ${written}${failed ? `, failed ${failed}` : ''}` : '') +
           ` — cursor ${after}`,
       );
@@ -174,7 +200,7 @@ async function main(): Promise<void> {
     if (args.limit !== null && scanned >= args.limit) break;
   }
 
-  console.log(`\n[backfill-dealbreakers] flag distribution across ${scanned} rows:`);
+  console.log(`\n[backfill-job-facts] flag distribution across ${scanned} rows:`);
   const rows = [...distribution.entries()].sort((a, b) => b[1] - a[1]);
   if (rows.length === 0) {
     console.log('  (none matched)');
@@ -187,7 +213,7 @@ async function main(): Promise<void> {
   }
 
   console.log(
-    `\n[backfill-dealbreakers] done — scanned ${scanned}, ${changed} needed updating` +
+    `\n[backfill-job-facts] done — scanned ${scanned}, ${changed} needed updating` +
       (args.apply
         ? `; wrote ${written}${failed ? `, ${failed} failed` : ''}.`
         : `. Re-run with --apply to write them.`),
@@ -195,6 +221,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  console.error('[backfill-dealbreakers] failed:', err);
+  console.error('[backfill-job-facts] failed:', err);
   process.exitCode = 1;
 });
