@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
 import { applyDecisionLearning } from '@/lib/matching/learning';
 import { scoreNewJobsForUser } from '@/lib/matching/score';
+import { claimLlmCalls, DESCRIPTION_DAILY_CALL_CAP } from '@/lib/matching/llmBudget';
 import { HAIKU_MODEL, isLlmEnabled } from '@/lib/llm';
 import { reformatDescription } from '@/lib/description-format';
 import { stageForDecision } from '@/lib/tracker/seed';
@@ -212,19 +213,29 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
     .maybeSingle();
   const raw = job?.description ?? null;
 
-  if (!isLlmEnabled() || !raw) return { signals, sections: null, raw };
+  if (!isLlmEnabled() || !raw || !hasServiceRole()) {
+    return { signals, sections: null, raw };
+  }
+
+  // Spend is capped per user per day. Every uncached job open costs a Haiku
+  // call, and any signed-in user can enumerate the whole `jobs` table, so this
+  // is the only thing bounding an account's Anthropic bill on this path. The
+  // claim goes through the service-role client because `claim_llm_calls` has
+  // EXECUTE revoked from `authenticated` — a user cannot raise their own cap.
+  // Granted 0 (cap reached, or the RPC failed) falls back to the raw text.
+  const service = createServiceClient();
+  const granted = await claimLlmCalls(service, user.id, 1, DESCRIPTION_DAILY_CALL_CAP);
+  if (granted < 1) return { signals, sections: null, raw };
 
   const sections = await reformatDescription(raw);
   if (!sections) return { signals, sections: null, raw };
 
-  if (hasServiceRole()) {
-    const { error } = await createServiceClient()
-      .from('job_summaries')
-      .insert({ job_id: jobId, sections: sections as unknown as Json, model: HAIKU_MODEL });
-    // A unique-violation means a concurrent open cached it first — not an error.
-    if (error && error.code !== '23505') {
-      console.error(`[feed] caching formatted description failed: ${error.message}`);
-    }
+  const { error } = await service
+    .from('job_summaries')
+    .insert({ job_id: jobId, sections: sections as unknown as Json, model: HAIKU_MODEL });
+  // A unique-violation means a concurrent open cached it first — not an error.
+  if (error && error.code !== '23505') {
+    console.error(`[feed] caching formatted description failed: ${error.message}`);
   }
 
   return { signals, sections, raw };

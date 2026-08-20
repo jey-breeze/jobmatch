@@ -1,3 +1,7 @@
+// Build-time guard — ANTHROPIC_API_KEY must never be reachable from a Client
+// Component. See the same note in src/lib/supabase/service.ts.
+import 'server-only';
+
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import type { z } from 'zod';

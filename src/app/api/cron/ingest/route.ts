@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
 import { createClient } from '@/lib/supabase/server';
@@ -34,8 +35,15 @@ async function runForUser(
 ): Promise<UserRunResult> {
   try {
     const sources = await runIngestionForUser(supabase, userId);
+    // Scoring stays on the deterministic heuristic + learned model, matching
+    // `refreshFeed`. Previously this read `isLlmEnabled()`, so simply adding an
+    // API key silently switched the daily cron — and every "Run ingestion now"
+    // click — onto paid LLM cold-start scoring. The LLM cold-start is a
+    // marginal nudge that fades as the learned model takes over; see
+    // docs/ROADMAP.md. Flip to `isLlmEnabled()` to A/B it — the per-user daily
+    // budget in llmBudget.ts caps the spend either way.
     const scored = await scoreNewJobsForUser(supabase, userId, {
-      useLlm: isLlmEnabled(),
+      useLlm: false,
       limit: 100,
     });
     return { userId, sources, scored };
@@ -47,6 +55,21 @@ async function runForUser(
       error: error instanceof Error ? error.message : String(error),
     };
   }
+}
+
+/**
+ * Constant-time bearer-token check. A plain `!==` leaks how many leading bytes
+ * matched via timing; negligible over the public internet, but this is the only
+ * thing standing between an anonymous caller and a full ingestion run.
+ */
+function bearerMatches(header: string | null, secret: string): boolean {
+  if (!header) return false;
+  const expected = Buffer.from(`Bearer ${secret}`);
+  const actual = Buffer.from(header);
+  // timingSafeEqual throws on length mismatch, which is itself an early exit —
+  // compare lengths first so the failure path is uniform.
+  if (expected.length !== actual.length) return false;
+  return timingSafeEqual(expected, actual);
 }
 
 function serviceRoleMissing() {
@@ -66,7 +89,7 @@ export async function GET(request: NextRequest) {
   if (!secret) {
     return NextResponse.json({ error: 'CRON_SECRET is not configured' }, { status: 503 });
   }
-  if (request.headers.get('authorization') !== `Bearer ${secret}`) {
+  if (!bearerMatches(request.headers.get('authorization'), secret)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   if (!hasServiceRole()) return serviceRoleMissing();

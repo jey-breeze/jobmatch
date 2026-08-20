@@ -1,3 +1,9 @@
+// Build-time guard: importing this from a Client Component is a hard error
+// rather than a silent no-op. Next never inlines non-NEXT_PUBLIC_ env vars into
+// the client bundle, so the key itself cannot leak — but this makes the mistake
+// fail loudly at build instead of shipping a client that silently can't work.
+import 'server-only';
+
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
 
