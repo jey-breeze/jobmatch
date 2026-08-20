@@ -1,6 +1,8 @@
 import Link from 'next/link';
+import { cookies } from 'next/headers';
 import { cx } from '@/components/ui';
 import type { NavKey } from '@/components/NavBar';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { WeaveMark } from '@/components/WeaveMark';
 
 /**
@@ -21,7 +23,8 @@ const LINKS: { key: NavKey; href: string; label: string }[] = [
   { key: 'settings', href: '/settings', label: 'Settings' },
 ];
 
-export function Sidebar({ active, isAdmin = false }: { active?: NavKey; isAdmin?: boolean }) {
+export async function Sidebar({ active, isAdmin = false }: { active?: NavKey; isAdmin?: boolean }) {
+  const theme = (await cookies()).get('theme')?.value === 'dark' ? 'dark' : 'light';
   const linkClass = (key: NavKey) =>
     cx(
       'shrink-0 rounded-lg px-3 py-2 text-sm font-medium transition',
@@ -59,14 +62,17 @@ export function Sidebar({ active, isAdmin = false }: { active?: NavKey; isAdmin?
         ) : null}
       </nav>
 
-      <form action="/auth/signout" method="post" className="ml-auto shrink-0 md:ml-0 md:mt-auto">
-        <button
-          type="submit"
-          className="rounded-lg px-3 py-2 text-sm font-medium text-muted transition hover:bg-border/50 hover:text-foreground"
-        >
-          Sign out
-        </button>
-      </form>
+      <div className="ml-auto flex shrink-0 items-center gap-1 md:ml-0 md:mt-auto">
+        <ThemeToggle initialTheme={theme} />
+        <form action="/auth/signout" method="post">
+          <button
+            type="submit"
+            className="rounded-lg px-3 py-2 text-sm font-medium text-muted transition hover:bg-border/50 hover:text-foreground"
+          >
+            Sign out
+          </button>
+        </form>
+      </div>
     </aside>
   );
 }

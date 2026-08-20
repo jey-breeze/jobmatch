@@ -1,6 +1,9 @@
 /**
  * Minimal shared UI primitives. Server-safe (no 'use client') — these are
  * presentational only. Keep them small; feature-specific UI belongs with its route.
+ *
+ * All colors come from the Loom tokens (accent / success / warning / danger),
+ * so every primitive is theme-aware without `dark:` overrides.
  */
 import type { ComponentProps, ReactNode } from 'react';
 
@@ -8,11 +11,15 @@ function cx(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(' ');
 }
 
+/** Soft, warm floating-card shadow (barely visible in dark, where the border carries it). */
+const CARD_SHADOW = 'shadow-[0_1px_2px_rgba(42,35,32,0.04),0_12px_28px_-16px_rgba(42,35,32,0.18)]';
+
 export function Card({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       className={cx(
-        'rounded-xl border border-border bg-surface p-5 shadow-sm',
+        'rounded-2xl border border-border/70 bg-surface p-5',
+        CARD_SHADOW,
         className,
       )}
       {...props}
@@ -32,17 +39,19 @@ export function Button({
   ...props
 }: ButtonProps) {
   const variants = {
-    primary: 'bg-accent text-accent-fg hover:opacity-90',
+    // Clay gradient — the signature Weave primary.
+    primary:
+      'text-accent-fg [background-image:linear-gradient(180deg,var(--accent),var(--accent-strong))] shadow-[0_1px_2px_rgba(42,35,32,0.15)] hover:brightness-105 active:brightness-95',
     secondary: 'border border-border bg-surface hover:bg-background',
     ghost: 'hover:bg-border/50',
-    danger: 'border border-red-300 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950',
+    danger: 'border border-danger/40 text-danger hover:bg-danger/10',
   };
   return (
     <button
       className={cx(
-        'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition',
+        'inline-flex items-center justify-center gap-1.5 rounded-xl font-semibold transition',
         'disabled:cursor-not-allowed disabled:opacity-50',
-        size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-4 py-2 text-sm',
+        size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-4 py-2.5 text-sm',
         variants[variant],
         className,
       )}
@@ -55,7 +64,7 @@ export function Input({ className, ...props }: ComponentProps<'input'>) {
   return (
     <input
       className={cx(
-        'w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm',
+        'w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm',
         'outline-none focus:border-accent focus:ring-1 focus:ring-accent',
         className,
       )}
@@ -88,20 +97,18 @@ export function Field({
   );
 }
 
-/** Colour ramp for the match % badge: green high, amber mid, grey low. */
+/** Match % band: Strong (green) ≥75, Partial (gold) 50–74, Low (gray) below. */
 export function scoreTone(score: number) {
-  if (score >= 75)
-    return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300';
-  if (score >= 50)
-    return 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300';
-  return 'bg-stone-200 text-stone-700 dark:bg-stone-800 dark:text-stone-300';
+  if (score >= 75) return 'bg-success/15 text-success';
+  if (score >= 50) return 'bg-warning/15 text-warning';
+  return 'bg-muted/15 text-muted';
 }
 
 export function MatchBadge({ score }: { score: number }) {
   return (
     <span
       className={cx(
-        'inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-sm font-semibold tabular-nums',
+        'inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-sm font-bold tabular-nums',
         scoreTone(score),
       )}
       title="Match score"
@@ -120,13 +127,11 @@ export function Alert({
 }) {
   const tones = {
     info: 'border-border bg-surface text-muted',
-    error:
-      'border-red-300 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-300',
-    success:
-      'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300',
+    error: 'border-danger/30 bg-danger/10 text-danger',
+    success: 'border-success/30 bg-success/10 text-success',
   };
   return (
-    <div className={cx('rounded-lg border px-3 py-2 text-sm', tones[tone])}>
+    <div className={cx('rounded-xl border px-3 py-2 text-sm', tones[tone])}>
       {children}
     </div>
   );

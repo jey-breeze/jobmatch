@@ -1,6 +1,10 @@
 @import "tailwindcss";
 
-/* Weave — Loom palette (warm, tactile). Light theme. */
+/* `dark:` utilities key off the explicit data-theme (set on <html> from a
+   cookie), so the toggle controls them — not the OS preference. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Weave — Loom palette (warm, tactile). Light theme (default). */
 :root {
   --background: #faf6f0; /* cream page */
   --surface: #ffffff; /* white cards */
@@ -8,14 +12,37 @@
   --foreground: #2a2320; /* ink */
   --muted: #8a7f74; /* warm gray */
   --accent: #c65d3b; /* clay */
+  --accent-strong: #b04e2f; /* deeper clay — button gradient bottom */
   --accent-fg: #ffffff;
   --success: #3f7d5e; /* green — Strong / positive */
   --success-fg: #ffffff;
   --warning: #c0862b; /* gold — Partial */
   --warning-fg: #2a2320;
+  --danger: #bb4a34; /* warm red — deny / errors */
+  --danger-fg: #ffffff;
   /* Woven-mark strands (clay + tan). */
   --mark-a: #c65d3b;
   --mark-b: #e39a6e;
+}
+
+/* Loom — dark theme (warm brown-blacks, brighter clay). */
+:root[data-theme="dark"] {
+  --background: #1a1613;
+  --surface: #241e1a;
+  --border: #3a302a;
+  --foreground: #f5ede6;
+  --muted: #b0a398;
+  --accent: #e7714b;
+  --accent-strong: #cf5f3b;
+  --accent-fg: #ffffff;
+  --success: #6fb48d;
+  --success-fg: #1a1613;
+  --warning: #e0a94d;
+  --warning-fg: #1a1613;
+  --danger: #e8705f;
+  --danger-fg: #1a1613;
+  --mark-a: #e7714b;
+  --mark-b: #f2b48c;
 }
 
 @theme inline {
@@ -30,27 +57,10 @@
   --color-success-fg: var(--success-fg);
   --color-warning: var(--warning);
   --color-warning-fg: var(--warning-fg);
+  --color-danger: var(--danger);
+  --color-danger-fg: var(--danger-fg);
   --font-sans: var(--font-baloo-2);
   --font-mono: var(--font-geist-mono);
-}
-
-/* Loom — dark theme (warm brown-blacks, brighter clay). */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #1a1613;
-    --surface: #241e1a;
-    --border: #3a302a;
-    --foreground: #f5ede6;
-    --muted: #b0a398;
-    --accent: #e7714b;
-    --accent-fg: #ffffff;
-    --success: #6fb48d;
-    --success-fg: #1a1613;
-    --warning: #e0a94d;
-    --warning-fg: #1a1613;
-    --mark-a: #e7714b;
-    --mark-b: #f2b48c;
-  }
 }
 
 body {

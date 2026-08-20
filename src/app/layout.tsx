@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { Baloo_2, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -21,14 +22,18 @@ export const metadata: Metadata = {
   description: "Every job source, woven into one feed and scored against what you actually want.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Explicit theme from the cookie (default light), set on <html> before paint
+  // so there's no flash and Tailwind's `dark:` variant resolves server-side.
+  const theme = (await cookies()).get("theme")?.value === "dark" ? "dark" : "light";
   return (
     <html
       lang="en"
+      data-theme={theme}
       className={`${baloo.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">{children}</body>
