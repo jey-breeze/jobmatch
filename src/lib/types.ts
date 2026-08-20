@@ -19,6 +19,8 @@ export const JOB_SOURCE_TYPES = [
 ] as const;
 export type JobSourceType = (typeof JOB_SOURCE_TYPES)[number];
 
+import type { EducationLevel } from './education';
+
 export const REMOTE_MODES = ['remote', 'hybrid', 'onsite'] as const;
 export type RemoteMode = (typeof REMOTE_MODES)[number];
 
@@ -142,6 +144,12 @@ export interface ResumeSignal {
   industries: string[];
   seniority: SeniorityLevel | null;
   /**
+   * Highest degree the résumé claims. Note the asymmetry with a job posting's
+   * `education_level`: a posting states what it REQUIRES (and may merely
+   * prefer a higher degree), while a résumé states what the person HAS.
+   */
+  education_level: EducationLevel | null;
+  /**
    * Where the candidate is based, as written on the résumé ("Denver, CO").
    * Onboarding pre-fills the "Where" answer from this and marks it with ✦ —
    * the flow's first rule is to never make the user type what we can read.
@@ -156,6 +164,7 @@ export const EMPTY_RESUME_SIGNAL: ResumeSignal = {
   titles: [],
   industries: [],
   seniority: null,
+  education_level: null,
   location: null,
 };
 
@@ -197,7 +206,9 @@ export interface Job extends IngestedJob {
    * won't carry them — every consumer treats absence as "not stated".
    */
   years_experience_min?: number | null;
-  education_level?: string | null;
+  education_level?: EducationLevel | null;
+  /** Posting accepts "or equivalent experience" in place of the degree. */
+  education_equivalent_ok?: boolean;
   dealbreaker_flags?: Dealbreaker[];
 }
 
@@ -272,6 +283,10 @@ export const FEATURE_NAMES = [
   // a "Senior Engineer" asking for 12 years and one asking for 4 are very
   // different jobs for the same person.
   'experience_match',
+  // Whether the candidate clears the degree the posting REQUIRES. Only
+  // meaningful now that résumé parsing reads education; before that there was
+  // nothing to compare a stated requirement against.
+  'education_match',
   'industry_match',
   'location_match',
   'remote_match',

@@ -1,4 +1,5 @@
 import { EMPTY_RESUME_SIGNAL, SENIORITY_RANK, type ResumeSignal, type SeniorityLevel } from '@/lib/types';
+import { highestDegreeMentioned } from '@/lib/education';
 import { KNOWN_SKILLS, COMMON_INDUSTRIES } from './skills';
 
 /**
@@ -19,6 +20,9 @@ export function heuristicParseResume(text: string): ResumeSignal {
     const titles = extractTitles(safeText);
     const seniority = inferSeniority(safeText, titles);
     const location = extractLocation(safeText);
+    // A résumé states what the person HAS, so the highest degree present is the
+    // answer — no required-vs-preferred reading applies here.
+    const education_level = highestDegreeMentioned(safeText);
 
     return {
       skills: [...skills],
@@ -26,6 +30,7 @@ export function heuristicParseResume(text: string): ResumeSignal {
       titles,
       industries: [...industries],
       seniority,
+      education_level,
       location,
     };
   } catch {

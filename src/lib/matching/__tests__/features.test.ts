@@ -142,6 +142,7 @@ describe('extractFeatures', () => {
         industries: ['fintech'],
         location: null,
         seniority: 'staff',
+    education_level: null,
       },
     };
     const f = extractFeatures(makeJob(), withResume);

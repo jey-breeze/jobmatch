@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { structured, isLlmEnabled } from '@/lib/llm';
 import { SENIORITY_LEVELS, EMPTY_RESUME_SIGNAL, type ResumeSignal } from '@/lib/types';
+import { EDUCATION_LEVELS } from '@/lib/education';
 import { heuristicParseResume } from './heuristic';
 
 /**
@@ -14,6 +15,7 @@ export const resumeSignalSchema = z.object({
   titles: z.array(z.string()).default([]),
   industries: z.array(z.string()).default([]),
   seniority: z.enum(SENIORITY_LEVELS).nullable().default(null),
+  education_level: z.enum(EDUCATION_LEVELS).nullable().default(null),
   location: z.string().nullable().default(null),
   summary: z.string().optional(),
 });
@@ -21,7 +23,10 @@ export const resumeSignalSchema = z.object({
 const SYSTEM_PROMPT = `You extract structured career signal from raw resume text for a job-matching app.
 Only report skills, titles, and industries that are actually present or clearly implied in the text.
 "seniority" must be your best single overall assessment of the candidate's current level, chosen from
-the given enum — pick the closest match, never invent a level outside it. If the resume gives no
+the given enum — pick the closest match, never invent a level outside it.
+"education_level" is the highest degree the résumé shows the candidate has COMPLETED. Return null if
+no degree is stated, and never infer one from job titles or seniority. An in-progress or expected
+degree does not count as completed. If the resume gives no
 signal for a field, return an empty array (or null for years_experience/seniority/location). "location"
 is where the candidate is based as written on the resume ("Denver, CO") — not an employer's address, and
 null if the resume does not say. Do not fabricate
@@ -68,6 +73,7 @@ export function normalizeSignal(parsed: z.infer<typeof resumeSignalSchema>): Res
     titles: parsed.titles,
     industries: parsed.industries,
     seniority: parsed.seniority,
+    education_level: parsed.education_level,
     location: parsed.location,
     ...(parsed.summary ? { summary: parsed.summary } : {}),
   };
