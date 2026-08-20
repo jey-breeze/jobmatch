@@ -11,9 +11,15 @@ import type { z } from 'zod';
  * rather than throwing so a failed call degrades instead of breaking a request.
  */
 
-export const LLM_MODEL = 'claude-opus-5';
 /** Cheap model for high-volume, low-stakes work (e.g. reformatting descriptions). */
 export const HAIKU_MODEL = 'claude-haiku-4-5';
+/**
+ * Model for guarded structured calls (scoring cold-start, resume parsing). On
+ * Haiku for cost — these are frequent, low-stakes calls, and both callers fall
+ * back to a deterministic path if the model can't deliver. Haiku 4.5 rejects
+ * the `effort` param, so structured() omits it for Haiku models.
+ */
+export const LLM_MODEL = HAIKU_MODEL;
 
 export function isLlmEnabled(): boolean {
   return Boolean(process.env.ANTHROPIC_API_KEY?.trim());
@@ -59,7 +65,8 @@ export async function structured<T extends z.ZodType>({
       max_tokens: maxTokens,
       system,
       output_config: {
-        effort,
+        // Haiku 4.5 rejects `effort`; only send it for models that support it.
+        ...(LLM_MODEL.includes('haiku') ? {} : { effort }),
         format: zodOutputFormat(schema),
       },
       messages: [{ role: 'user', content: prompt }],
