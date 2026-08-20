@@ -71,19 +71,16 @@ export default async function TrackerPage({
   return (
     <div>
       <div className="mb-1 flex items-center justify-between gap-3">
-        <div className="flex items-baseline gap-3">
+        <div className="flex items-center gap-3">
           <h1 className="text-xl font-semibold">Tracker</h1>
           <span className="text-sm text-muted">
             {cards.length} {cards.length === 1 ? 'application' : 'applications'}
-            {dueCount > 0 ? (
-              <>
-                {' · '}
-                <span className="text-red-600">
-                  {dueCount} action{dueCount === 1 ? '' : 's'} due
-                </span>
-              </>
-            ) : null}
           </span>
+          {dueCount > 0 ? (
+            <span className="rounded-full bg-danger/10 px-2.5 py-0.5 text-xs font-semibold text-danger">
+              {dueCount} action{dueCount === 1 ? '' : 's'} due
+            </span>
+          ) : null}
         </div>
         {cards.length > 0 ? <ViewToggle view={view} /> : null}
       </div>
@@ -114,15 +111,17 @@ function ViewToggle({ view }: { view: TrackerView }) {
     <Link
       href={href}
       className={cx(
-        'rounded-lg px-2.5 py-1 text-xs font-medium transition',
-        view === key ? 'bg-accent text-accent-fg' : 'text-muted hover:text-foreground',
+        'rounded-lg px-3 py-1 text-xs font-semibold transition',
+        view === key
+          ? 'bg-surface text-foreground shadow-[0_1px_2px_rgba(42,35,32,0.12)]'
+          : 'text-muted hover:text-foreground',
       )}
     >
       {label}
     </Link>
   );
   return (
-    <div className="flex gap-1 rounded-lg border border-border p-0.5">
+    <div className="flex gap-1 rounded-xl border border-border bg-background p-0.5">
       {tab('board', 'Board', '/tracker')}
       {tab('table', 'Table', '/tracker?view=table')}
     </div>

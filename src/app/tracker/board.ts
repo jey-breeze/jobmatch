@@ -27,6 +27,20 @@ export const STAGE_LABELS: Record<ApplicationStage, string> = {
   closed: 'Closed',
 };
 
+/**
+ * Per-stage accent, drawn entirely from the Loom tokens so it stays theme-aware.
+ * The progression reads as heat up the pipeline: neutral (saved) → clay in
+ * motion (applied) → gold (interview) → green win-in-sight (offer) → faded
+ * (closed). `dot` tints the column header marker; `soft` tints the header pill.
+ */
+export const STAGE_ACCENT: Record<ApplicationStage, { dot: string; text: string; soft: string }> = {
+  saved: { dot: 'bg-muted', text: 'text-muted', soft: 'bg-muted/10' },
+  applied: { dot: 'bg-accent', text: 'text-accent', soft: 'bg-accent/10' },
+  interview: { dot: 'bg-warning', text: 'text-warning', soft: 'bg-warning/10' },
+  offer: { dot: 'bg-success', text: 'text-success', soft: 'bg-success/10' },
+  closed: { dot: 'bg-border', text: 'text-muted', soft: 'bg-background' },
+};
+
 /** One column per stage, in pipeline order, each holding its cards. */
 export function groupByStage(cards: ApplicationCard[]): StageColumn[] {
   return APPLICATION_STAGES.map((stage) => ({
