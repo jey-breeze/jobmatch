@@ -316,3 +316,93 @@ export async function uploadResume(formData: FormData): Promise<UploadResumeResu
     };
   }
 }
+
+/** Upper bound on pasted résumé text — generous for a CV, cheap to reject. */
+const MAX_PASTED_CHARS = 60_000;
+
+/**
+ * Parses a résumé the user pasted as text rather than uploading.
+ *
+ * Screen 01's second input. It replaced a LinkedIn URL import, which cannot be
+ * built honestly: profile access needs LinkedIn's Partner Program (job
+ * matching is not an approved use case) and scraping breaches their terms. The
+ * paste box serves the same intent — a way in for someone without a file to
+ * hand — and works today.
+ *
+ * The text is stored as a .txt in the same per-user folder as uploads, so it
+ * behaves like any other résumé afterwards (Settings lists it, re-upload
+ * replaces it) without needing file_path to become nullable.
+ *
+ * No OCR path here: pasted text is already text. If it is too short to be a
+ * résumé we say so rather than parsing noise into a confident-looking profile.
+ */
+export async function saveResumeText(raw: string): Promise<UploadResumeResult> {
+  let userId: string;
+  try {
+    userId = (await requireUser()).id;
+  } catch {
+    return { ok: false, error: 'Your session expired. Please sign in again.' };
+  }
+
+  const text = typeof raw === 'string' ? raw.trim() : '';
+  if (!text) {
+    return { ok: false, error: 'Paste your résumé text first.' };
+  }
+  if (text.length > MAX_PASTED_CHARS) {
+    return { ok: false, error: 'That is longer than we can read. Paste just the résumé itself.' };
+  }
+  if (looksLikeScan(text)) {
+    return {
+      ok: false,
+      error: `That is only ${text.length} characters — too short to read as a résumé. Paste the whole thing, or upload the file instead.`,
+    };
+  }
+
+  const supabase = await createClient();
+  const path = `${userId}/${Date.now()}-pasted-resume.txt`;
+
+  const { error: uploadError } = await supabase.storage
+    .from('resumes')
+    .upload(path, new Blob([text], { type: 'text/plain' }), {
+      contentType: 'text/plain',
+      upsert: false,
+    });
+  if (uploadError) {
+    return { ok: false, error: `Could not save that text: ${uploadError.message}` };
+  }
+
+  await supabase
+    .from('resumes')
+    .update({ is_active: false })
+    .eq('user_id', userId)
+    .eq('is_active', true);
+
+  const { signal } = await parseResumeText(text);
+
+  const { data: resumeRow, error: insertError } = await supabase
+    .from('resumes')
+    .insert({
+      user_id: userId,
+      file_path: path,
+      file_name: 'Pasted résumé',
+      mime_type: 'text/plain',
+      raw_text: text,
+      parsed: signal as unknown as Json,
+      parse_status: 'parsed',
+      is_active: true,
+    })
+    .select('id, file_name, parse_status')
+    .single();
+
+  if (insertError || !resumeRow) {
+    return {
+      ok: false,
+      error: `We read it, but could not save the record: ${insertError?.message ?? 'unknown error'}`,
+    };
+  }
+
+  revalidatePath('/onboarding');
+  revalidatePath('/settings');
+
+  return { ok: true, resume: resumeRow, signal, parsedBy: 'text' };
+}

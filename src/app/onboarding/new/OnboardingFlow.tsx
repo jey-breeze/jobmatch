@@ -2,7 +2,7 @@
 
 import { useCallback, useState, useTransition } from 'react';
 import type { ResumeSignal } from '@/lib/types';
-import { uploadResume } from '../actions';
+import { saveResumeText, uploadResume } from '../actions';
 import { StartScreen } from './steps/StartScreen';
 import { ParsingScreen } from './steps/ParsingScreen';
 import { ParseFailedScreen } from './steps/ParseFailedScreen';
@@ -19,7 +19,7 @@ type Screen = 'start' | 'parsing' | 'parse-failed' | 'confirm';
 
 export interface FlowState {
   resumeFile: File | null;
-  linkedinUrl: string;
+  pastedText: string;
   signal: ResumeSignal | null;
   /** Which values came from the résumé — drives the ✦ marker on screen 03. */
   resumeSourced: string[];
@@ -27,7 +27,7 @@ export interface FlowState {
 
 const EMPTY: FlowState = {
   resumeFile: null,
-  linkedinUrl: '',
+  pastedText: '',
   signal: null,
   resumeSourced: [],
 };
@@ -53,25 +53,21 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
     ];
   }
 
-  function handleContinue({ file, linkedinUrl }: { file: File | null; linkedinUrl: string }) {
-    setState((s) => ({ ...s, resumeFile: file, linkedinUrl }));
+  function handleContinue({ file, pastedText }: { file: File | null; pastedText: string }) {
+    setState((s) => ({ ...s, resumeFile: file, pastedText }));
     setFailure(null);
-
-    if (!file) {
-      // LinkedIn import is not wired yet — that lands with screen 03's
-      // confirmation data. Say so rather than pretending to parse.
-      setFailure('LinkedIn import is not connected yet.');
-      setScreen('parse-failed');
-      return;
-    }
-
-    setFileName(file.name);
+    setFileName(file ? file.name : 'your pasted résumé');
     setScreen('parsing');
 
     startTransition(async () => {
-      const form = new FormData();
-      form.set('resume', file);
-      const result = await uploadResume(form);
+      let result;
+      if (file) {
+        const form = new FormData();
+        form.set('resume', file);
+        result = await uploadResume(form);
+      } else {
+        result = await saveResumeText(pastedText);
+      }
 
       if (!result.ok) {
         setFailure(result.error);
@@ -130,7 +126,7 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
           setFailure(null);
           setScreen('start');
         }}
-        onUseLinkedIn={() => {
+        onPasteInstead={() => {
           setState(EMPTY);
           setFailure(null);
           setScreen('start');
