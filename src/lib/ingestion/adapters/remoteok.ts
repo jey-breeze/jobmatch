@@ -67,7 +67,7 @@ export const remoteokAdapter: JobSourceAdapter = {
       const inferredRemote = inferRemoteModeFrom({ location, title, description });
       // RemoteOK uses 0 to mean "not set", not "free" — parseSalaryFigures
       // already treats <= 0 as unknown so this falls through to nulls.
-      const { min: salary_min, max: salary_max, currency: salary_currency } = parseSalaryFigures(
+      const { min: salary_min, max: salary_max, currency: salary_currency, period: salary_period } = parseSalaryFigures(
         item.salary_min ?? null,
         item.salary_max ?? null,
         'year',
@@ -85,6 +85,7 @@ export const remoteokAdapter: JobSourceAdapter = {
         salary_min,
         salary_max,
         salary_currency,
+      salary_period,
         description,
         url,
         posted_at: postedAt,

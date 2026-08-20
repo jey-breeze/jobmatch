@@ -142,6 +142,7 @@ export type Database = {
           salary_min: number | null;
           salary_max: number | null;
           salary_currency: string | null;
+          salary_period: Database['public']['Enums']['salary_period'];
           description: string | null;
           url: string;
           posted_at: string | null;
@@ -170,6 +171,7 @@ export type Database = {
           salary_min?: number | null;
           salary_max?: number | null;
           salary_currency?: string | null;
+          salary_period?: Database['public']['Enums']['salary_period'];
           description?: string | null;
           url: string;
           posted_at?: string | null;
@@ -429,7 +431,8 @@ export type Database = {
           scored_by: Database['public']['Enums']['score_source'] | null;
           scored_at: string | null;
           status: string | null;
-        };
+                  salary_period: Database['public']['Enums']['salary_period'] | null;
+};
         Relationships: [];
       };
     };
@@ -487,6 +490,7 @@ export type Database = {
       // CHECK constraints, typed as unions so the app can't write a value the
       // constraint would reject.
       education_level: 'associates' | 'bachelors' | 'masters' | 'phd';
+      salary_period: 'year' | 'month' | 'week' | 'day' | 'hour';
       sponsorship: 'offered' | 'not_offered' | 'unstated';
       employment_type: 'full_time' | 'contract' | 'internship' | 'unstated';
       search_intent: 'looking' | 'applying' | 'interviewing' | 'urgent';

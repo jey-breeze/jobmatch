@@ -104,7 +104,7 @@ function FeedRow({
   onCancelPrefetch: () => void;
 }) {
   const band = scoreBand(group.score);
-  const salary = formatSalary(group.salary_min, group.salary_max, group.salary_currency);
+  const salary = formatSalary(group.salary_min, group.salary_max, group.salary_currency, group.salary_period);
 
   return (
     <button

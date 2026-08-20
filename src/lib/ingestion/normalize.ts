@@ -198,14 +198,24 @@ export function inferRemoteModeFrom(parts: {
 // ---------------------------------------------------------------- salary
 
 export interface ParsedSalary {
+  /** Annualized, so every comparison in the app works on one scale. */
   min: number | null;
   max: number | null;
   currency: string | null;
+  /**
+   * The period the POSTING stated. `min`/`max` are always annualized, but a job
+   * advertised at "$18/hr" should be shown as $18/hr — displaying the $37,440
+   * we derived puts a number in front of the candidate that no employer wrote,
+   * and 2080 hours assumes full-time year-round, which a contract or part-time
+   * role is not. Keeping the period lets the UI show what was actually said
+   * while filters and scoring keep using the annualized figures.
+   */
+  period: SalaryUnit;
 }
 
 export type SalaryUnit = 'year' | 'month' | 'week' | 'day' | 'hour';
 
-const EMPTY_SALARY: ParsedSalary = { min: null, max: null, currency: null };
+const EMPTY_SALARY: ParsedSalary = { min: null, max: null, currency: null, period: 'year' };
 
 function annualize(value: number, unit: SalaryUnit): number {
   switch (unit) {
@@ -259,13 +269,14 @@ export function parseSalary(text: string | null | undefined, currencyHint?: stri
     numbers.push(match[2] ? value * 1000 : value);
   }
 
-  if (numbers.length === 0) return { min: null, max: null, currency };
+  if (numbers.length === 0) return { min: null, max: null, currency, period: unit };
 
   let min = numbers[0];
   let max = numbers.length > 1 ? numbers[numbers.length - 1] : numbers[0];
   if (min > max) [min, max] = [max, min];
 
   return {
+    period: unit,
     min: Math.round(annualize(min, unit)),
     max: Math.round(annualize(max, unit)),
     currency,
@@ -291,11 +302,11 @@ export function parseSalaryFigures(
   const annualMin = toAnnual(min);
   const annualMax = toAnnual(max);
 
-  if (annualMin == null && annualMax == null) return { min: null, max: null, currency };
+  if (annualMin == null && annualMax == null) return { min: null, max: null, currency, period: unit };
   if (annualMin != null && annualMax != null && annualMin > annualMax) {
-    return { min: annualMax, max: annualMin, currency };
+    return { min: annualMax, max: annualMin, currency, period: unit };
   }
-  return { min: annualMin, max: annualMax, currency };
+  return { min: annualMin, max: annualMax, currency, period: unit };
 }
 
 // ------------------------------------------------------- salary from prose
@@ -382,7 +393,7 @@ export function extractSalaryFromDescription(text: string | null | undefined): P
     }
 
     const currency = currencyCode?.toUpperCase() || detectCurrency(snippet) || 'USD';
-    return { min: annualMin, max: annualMax, currency };
+    return { min: annualMin, max: annualMax, currency, period: unit };
   }
 
   return null;

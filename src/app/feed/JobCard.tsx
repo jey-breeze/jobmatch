@@ -215,7 +215,7 @@ export function JobCard({ job }: { job: FeedGroup }) {
           </span>
         ) : null}
         <span className="inline-flex items-center rounded-full bg-background px-2.5 py-1 font-medium">
-          {formatSalary(job.salary_min, job.salary_max, job.salary_currency)}
+          {formatSalary(job.salary_min, job.salary_max, job.salary_currency, job.salary_period)}
         </span>
         <span className="inline-flex items-center rounded-full bg-background px-2.5 py-1 text-muted">
           {job.source_name ?? job.source_type} · {postedLabel}

@@ -1,22 +1,40 @@
 /** Presentation helpers shared by the feed UI. Pure, no I/O. */
 
+/** Hours per year the annualization assumes: 40/week, 52 weeks. */
+const HOURS_PER_YEAR = 2080;
+
+/**
+ * Pay, shown the way the posting stated it.
+ *
+ * `min`/`max` are always annualized so the app can compare on one scale, but a
+ * job advertised at "$18/hr" is shown as $18/hr. Displaying the $37,440 we
+ * derived would put a figure in front of the candidate that no employer wrote,
+ * and x2080 assumes full-time year-round work that a contract or part-time role
+ * may not involve. The multiplier is exact, so dividing back out recovers the
+ * posted rate.
+ */
 export function formatSalary(
   min: number | null,
   max: number | null,
   currency: string | null,
+  period: string | null = 'year',
 ): string {
   if (min == null && max == null) return 'Not listed';
 
+  const hourly = period === 'hour';
   const fmt = new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: currency ?? 'USD',
-    maximumFractionDigits: 0,
+    maximumFractionDigits: hourly ? 2 : 0,
   });
 
+  const scale = (n: number) => (hourly ? n / HOURS_PER_YEAR : n);
+  const suffix = hourly ? '/hr' : '';
+
   if (min != null && max != null && min !== max) {
-    return `${fmt.format(min)} – ${fmt.format(max)}`;
+    return `${fmt.format(scale(min))} – ${fmt.format(scale(max))}${suffix}`;
   }
-  return fmt.format(min ?? max ?? 0);
+  return `${fmt.format(scale(min ?? max ?? 0))}${suffix}`;
 }
 
 /**

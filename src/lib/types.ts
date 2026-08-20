@@ -21,6 +21,9 @@ export type JobSourceType = (typeof JOB_SOURCE_TYPES)[number];
 
 import type { EducationLevel } from './education';
 
+export const SALARY_PERIODS = ['year', 'month', 'week', 'day', 'hour'] as const;
+export type SalaryPeriod = (typeof SALARY_PERIODS)[number];
+
 export const REMOTE_MODES = ['remote', 'hybrid', 'onsite'] as const;
 export type RemoteMode = (typeof REMOTE_MODES)[number];
 
@@ -188,6 +191,11 @@ export interface IngestedJob {
   salary_min: number | null;
   salary_max: number | null;
   salary_currency: string | null;
+  /**
+   * Period the posting stated pay in. salary_min/max are always annualized;
+   * this says whether that was the posting's own figure or our x2080.
+   */
+  salary_period?: SalaryPeriod;
   description: string | null;
   url: string;
   posted_at: string | null; // ISO 8601
@@ -351,6 +359,7 @@ export interface FeedItem {
   salary_min: number | null;
   salary_max: number | null;
   salary_currency: string | null;
+  salary_period: SalaryPeriod;
   description: string | null;
   url: string;
   source_type: JobSourceType;

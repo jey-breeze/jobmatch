@@ -99,6 +99,8 @@ interface Update {
   min: number;
   max: number | null;
   currency: string | null;
+  /** What the posting said, so the UI can show "/hr" rather than our x2080. */
+  period: string;
 }
 
 /** Runs `task` over `items` with a bounded number in flight at once. */
@@ -127,6 +129,7 @@ async function applyUpdates(
         salary_min: u.min,
         salary_max: u.max,
         salary_currency: u.currency,
+        salary_period: u.period as 'year' | 'month' | 'week' | 'day' | 'hour',
       })
       .eq('id', u.id)
       // Re-assert the precondition at write time: if ingestion filled this row
@@ -180,12 +183,14 @@ async function main(): Promise<void> {
         max: parsed.max,
         // Don't clobber an existing currency with a guess.
         currency: job.salary_currency ?? parsed.currency,
+        period: parsed.period,
       });
 
       if (samples.length < 10) {
         samples.push(
           `${parsed.min.toLocaleString()}–${(parsed.max ?? parsed.min).toLocaleString()} ` +
-            `${parsed.currency ?? ''} · ${job.title} @ ${job.company}`,
+            `${parsed.currency ?? ''}${parsed.period === 'hour' ? ' (from hourly)' : ''} · ` +
+            `${job.title} @ ${job.company}`,
         );
       }
     }

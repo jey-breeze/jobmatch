@@ -52,6 +52,7 @@ export function mapFeedRow(row: FeedListRow): FeedItem | null {
     salary_min: row.salary_min,
     salary_max: row.salary_max,
     salary_currency: row.salary_currency,
+    salary_period: row.salary_period ?? 'year',
     // `description` and `signals` are not in the list query — the detail pane
     // fetches them on open. These placeholders keep the FeedItem shape intact.
     description: null,

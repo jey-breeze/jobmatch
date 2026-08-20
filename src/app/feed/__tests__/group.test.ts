@@ -12,6 +12,7 @@ function item(overrides: Partial<FeedItem>): FeedItem {
     salary_min: 80_000,
     salary_max: 100_000,
     salary_currency: 'USD',
+    salary_period: 'year',
     description: null,
     url: 'https://example.com',
     source_type: 'remotive',
