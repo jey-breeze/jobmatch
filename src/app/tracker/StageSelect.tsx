@@ -41,7 +41,7 @@ export function StageSelect({ id, stage }: { id: string; stage: ApplicationStage
           </option>
         ))}
       </select>
-      {error ? <p className="mt-1 text-xs text-red-600">{error}</p> : null}
+      {error ? <p className="mt-1 text-xs text-danger">{error}</p> : null}
     </div>
   );
 }
