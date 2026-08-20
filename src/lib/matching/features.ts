@@ -7,6 +7,7 @@
  */
 
 import {
+  DEALBREAKERS,
   SENIORITY_RANK,
   type Dealbreaker,
   type FeatureVector,
@@ -105,6 +106,36 @@ export function detectDealbreakers(
   const hits: Dealbreaker[] = [];
 
   for (const db of profile.dealbreakers) {
+    if (db === 'onsite_required' && job.remote_mode === 'onsite') {
+      hits.push(db);
+      continue;
+    }
+    if (DEALBREAKER_PATTERNS[db].test(haystack)) hits.push(db);
+  }
+  return hits;
+}
+
+/**
+ * Every deal-breaker a posting trips, independent of any user's profile.
+ *
+ * `detectDealbreakers` above answers "which of THIS user's deal-breakers does
+ * this job hit", which is the right question when scoring one job for one
+ * person. This answers the profile-free version, so the flags can be stored on
+ * the job itself (`jobs.dealbreaker_flags`) and counted in SQL — onboarding
+ * needs "how many of your matches would this rule out?" across the whole table,
+ * which per-row JS cannot serve.
+ *
+ * Shares DEALBREAKER_PATTERNS with `detectDealbreakers` deliberately: the
+ * stored flags must agree with what the scorer computes, so there is exactly
+ * one definition of what "on-call" looks like in a posting.
+ */
+export function dealbreakerFlags(
+  job: Pick<ScorableJob, 'title' | 'description' | 'location' | 'remote_mode'>,
+): Dealbreaker[] {
+  const haystack = `${job.title} ${job.description ?? ''} ${job.location ?? ''}`;
+  const hits: Dealbreaker[] = [];
+
+  for (const db of DEALBREAKERS) {
     if (db === 'onsite_required' && job.remote_mode === 'onsite') {
       hits.push(db);
       continue;

@@ -32,6 +32,12 @@ export type Database = {
           company_sizes: Database['public']['Enums']['company_size'][];
           dealbreakers: Database['public']['Enums']['dealbreaker'][];
           onboarding_completed_at: string | null;
+          salary_floor: number | null;
+          salary_floor_enabled: boolean;
+          intent: Database['public']['Enums']['search_intent'] | null;
+          unlisted_pay: Database['public']['Enums']['unlisted_pay'];
+          resume_sourced: string[];
+          onboarding_step: number;
           is_admin: boolean;
           created_at: string;
           updated_at: string;
@@ -50,6 +56,12 @@ export type Database = {
           company_sizes?: Database['public']['Enums']['company_size'][];
           dealbreakers?: Database['public']['Enums']['dealbreaker'][];
           onboarding_completed_at?: string | null;
+          salary_floor?: number | null;
+          salary_floor_enabled?: boolean;
+          intent?: Database['public']['Enums']['search_intent'] | null;
+          unlisted_pay?: Database['public']['Enums']['unlisted_pay'];
+          resume_sourced?: string[];
+          onboarding_step?: number;
           // is_admin is intentionally omitted from Insert: a DB trigger blocks
           // non-service roles from setting it (see migration 20260816000700).
         };
@@ -136,6 +148,7 @@ export type Database = {
           first_seen_at: string;
           last_seen_at: string | null;
           is_open: boolean;
+          dealbreaker_flags: Database['public']['Enums']['dealbreaker'][];
         };
         Insert: {
           id?: string;
@@ -156,6 +169,7 @@ export type Database = {
           first_seen_at?: string;
           last_seen_at?: string | null;
           is_open?: boolean;
+          dealbreaker_flags?: Database['public']['Enums']['dealbreaker'][];
         };
         Update: Partial<Database['public']['Tables']['jobs']['Insert']>;
         Relationships: [];
@@ -433,6 +447,11 @@ export type Database = {
       company_resolution_status: 'pending' | 'resolved' | 'unreachable';
       company_review_status: 'allowed' | 'pending' | 'blocked';
       company_size: 'seed' | 'early' | 'growth' | 'midmarket' | 'large' | 'enterprise';
+      // Onboarding: stored as text with CHECK constraints (see migration
+      // 20260820000300), not Postgres enums — typed as unions here so the app
+      // still can't write a value the constraint would reject.
+      search_intent: 'looking' | 'applying' | 'interviewing' | 'urgent';
+      unlisted_pay: 'flag' | 'lower' | 'hide';
       dealbreaker:
         | 'travel'
         | 'on_call'

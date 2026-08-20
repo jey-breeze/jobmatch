@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/lib/db';
 import type { IngestedJob } from '@/lib/types';
+import { dealbreakerFlags } from '@/lib/matching/features';
 import { fingerprint } from './normalize';
 import { getAdapter } from './registry';
 
@@ -224,6 +225,10 @@ async function upsertJobs(
     description: job.description,
     url: job.url,
     posted_at: job.posted_at,
+    // Computed here rather than in SQL so the stored flags and the scorer share
+    // one definition of each pattern (see dealbreakerFlags). Onboarding counts
+    // deal-breakers table-wide, which needs them on the row.
+    dealbreaker_flags: dealbreakerFlags(job),
   }));
 
   const { data, error } = await supabase.rpc('ingest_jobs', {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  dealbreakerFlags,
   detectDealbreakers,
   extractFeatures,
   inferJobSeniority,
@@ -144,6 +145,56 @@ describe('extractFeatures', () => {
     };
     const f = extractFeatures(makeJob(), withResume);
     expect(f.skills_match).toBeGreaterThan(0.3);
+  });
+});
+
+describe('dealbreakerFlags', () => {
+  // These flags are stored on the job (jobs.dealbreaker_flags) so onboarding
+  // can count them in SQL, so they must be profile-independent — unlike
+  // detectDealbreakers, which only reports what a given user cares about.
+  it('reports every deal-breaker present, regardless of any profile', () => {
+    const job = makeJob({
+      description: 'On-call rotation required. Must hold a security clearance.',
+    });
+    expect(dealbreakerFlags(job).sort()).toEqual(['on_call', 'security_clearance']);
+  });
+
+  it('returns nothing for a clean posting', () => {
+    expect(dealbreakerFlags(makeJob())).toEqual([]);
+  });
+
+  it('flags onsite from the structured field, not just the text', () => {
+    expect(dealbreakerFlags(makeJob({ remote_mode: 'onsite', description: 'Great team.' }))).toEqual(
+      ['onsite_required'],
+    );
+  });
+
+  it('agrees with detectDealbreakers for a user who declared them all', () => {
+    // The stored flags feed onboarding counts while detectDealbreakers feeds
+    // scoring; if the two ever disagree, a job would be counted out but still
+    // scored in (or vice versa). Same patterns, so they must not drift.
+    const job = makeJob({
+      description: 'Frequent travel. Contract position. We cannot sponsor visas.',
+      remote_mode: 'onsite',
+    });
+    const declaredAll = makeProfile({
+      dealbreakers: [
+        'travel',
+        'on_call',
+        'onsite_required',
+        'no_sponsorship',
+        'contract_only',
+        'security_clearance',
+        'unpaid_equity_only',
+      ],
+    });
+    expect(dealbreakerFlags(job).sort()).toEqual(detectDealbreakers(job, declaredAll).sort());
+  });
+
+  it('reads title and location too, not only the description', () => {
+    expect(dealbreakerFlags(makeJob({ title: 'Engineer (Contract Only)' }))).toContain(
+      'contract_only',
+    );
   });
 });
 
