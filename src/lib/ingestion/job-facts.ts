@@ -73,18 +73,30 @@ const AP = "['’]?s?";
  * count with degree-shaped context after them: "MS in Statistics", "BS/MS",
  * "MS or PhD", "M.S. degree".
  */
-const DEGREE_CONTEXT = String.raw`(?=\s*(?:degree|in\s+[A-Za-z]|\/|\s+or\s+))`;
+const DEGREE_CONTEXT = String.raw`(?=\s*(?:degree|in\s+[A-Za-z]|\/|\s+or\s+|,?\s*\())`;
 
 const DEGREE_PATTERNS: { level: EducationLevel; re: RegExp }[] = [
   { level: 'phd', re: new RegExp(String.raw`\b(ph\.?\s?d|doctorate|doctoral)\b`, 'i') },
-  { level: 'masters', re: new RegExp(String.raw`\b(master${AP}\b|mba\b|m\.b\.a\.)`, 'i') },
+  // "Master" alone is not a degree: real postings list "Master of Priorities"
+  // and "Master of your craft" as personality traits. The spelled-out form
+  // needs degree context just as the abbreviations do.
+  {
+    level: 'masters',
+    re: new RegExp(
+      String.raw`\b(mba\b|m\.b\.a\.|master${AP}\b${DEGREE_CONTEXT}|master${AP}\s+of\s+(?:science|arts|business|engineering|education|fine\s+arts|public|laws|social\s+work|architecture|philosophy))`,
+      'i',
+    ),
+  },
   {
     level: 'masters',
     re: new RegExp(String.raw`\b(m\.?s\.?c?|m\.?a\.?)(?![A-Za-z])` + DEGREE_CONTEXT, 'i'),
   },
   {
     level: 'bachelors',
-    re: new RegExp(String.raw`\b(bachelor${AP}\b|undergraduate degree)`, 'i'),
+    re: new RegExp(
+      String.raw`\b(undergraduate degree|bachelor${AP}\b${DEGREE_CONTEXT}|bachelor${AP}\s+of\s+(?:science|arts|business|engineering|fine\s+arts))`,
+      'i',
+    ),
   },
   {
     level: 'bachelors',
@@ -95,6 +107,39 @@ const DEGREE_PATTERNS: { level: EducationLevel; re: RegExp }[] = [
 
 /** Words that turn a stated degree into a nice-to-have. */
 const PREFERRED_RE = /\b(preferred|a plus|nice to have|desirable|ideally|bonus|advantageous)\b/i;
+
+/**
+ * Section headers, which sit BEFORE the degree they govern.
+ *
+ * A posting that lists "NICE TO HAVE: - PhD degree" states the PhD in a clause
+ * containing no preference word at all — the qualifier is the heading above it.
+ * Reading only the clause marks that PhD required and hides the job from every
+ * candidate without a doctorate the employer never actually wanted.
+ */
+const PREFERRED_HEADING_RE =
+  /\b(nice[-\s]to[-\s]haves?|preferred\s+(?:qualifications?|skills?|experience)|bonus\s+points|pluses|desired\s+qualifications?|good\s+to\s+have)\b/gi;
+const REQUIRED_HEADING_RE =
+  /\b(minimum\s+(?:qualifications?|requirements?)|required\s+(?:qualifications?|skills?)|requirements?:|qualifications?:|what\s+you(?:'|’)?ll\s+need|must\s+have)\b/gi;
+
+/**
+ * Whether the nearest section heading above `index` marks a preference.
+ *
+ * Compares the last preferred-style heading against the last required-style
+ * one; whichever is closer governs the mention.
+ */
+function underPreferredHeading(text: string, index: number): boolean {
+  const before = text.slice(0, index);
+  const last = (re: RegExp): number => {
+    const global = new RegExp(re.source, 'gi');
+    let pos = -1;
+    let m: RegExpExecArray | null;
+    while ((m = global.exec(before)) !== null) pos = m.index;
+    return pos;
+  };
+  const preferred = last(PREFERRED_HEADING_RE);
+  if (preferred === -1) return false;
+  return preferred > last(REQUIRED_HEADING_RE);
+}
 /** "or equivalent experience" — the degree stops being a gate. */
 const EQUIVALENT_RE =
   /\b(or\s+equivalent|equivalent\s+(?:practical\s+)?experience|in\s+lieu\s+of\s+a?\s*degree|or\s+comparable\s+experience)\b/i;
@@ -164,7 +209,7 @@ export function extractEducation(text: string): {
     const nextIndex = mentions[i + 1]?.index ?? text.length;
     const clause = clauseFor(text, index, nextIndex);
 
-    if (PREFERRED_RE.test(clause)) {
+    if (PREFERRED_RE.test(clause) || underPreferredHeading(text, index)) {
       flush();
       continue; // stated, but not required
     }

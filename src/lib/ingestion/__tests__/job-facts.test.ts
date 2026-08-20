@@ -90,6 +90,28 @@ describe('extractEducation', () => {
     expect(extractEducation(text).level).toBe(expected);
   });
 
+  it.each([
+    // Real posting text: a personality trait in a bulleted list.
+    'Effective Communicator Inherent Empathy Master of Priorities Motivator',
+    'We want someone who is a master of their craft.',
+  ])('does not read "master of <thing>" as a degree: %s', (text) => {
+    expect(extractEducation(text).level).toBeNull();
+  });
+
+  it('respects a NICE TO HAVE heading above the degree', () => {
+    // Real posting: the Master's is required, the PhD is a bonus. Reading only
+    // the PhD's own clause finds no preference word and marks it required,
+    // hiding the job from everyone without a doctorate.
+    const text = `WE'RE LOOKING FOR SOMEONE WHO HAS: - Master's degree or equivalent experience in modeling & simulation
+NICE TO HAVE: - PhD degree in related engineering field - 7+ years of experience`;
+    expect(extractEducation(text).level).toBe('masters');
+  });
+
+  it('still reads a degree under a required heading', () => {
+    const text = `Minimum Qualifications: - Bachelor's degree in Computer Science`;
+    expect(extractEducation(text).level).toBe('bachelors');
+  });
+
   it('returns null when no degree is mentioned', () => {
     expect(extractEducation('We care about what you can do, not where you studied.').level).toBeNull();
   });
