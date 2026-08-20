@@ -268,6 +268,28 @@ export type Database = {
         Update: Partial<Database['public']['Tables']['contacts']['Insert']>;
         Relationships: [];
       };
+      contact_interactions: {
+        Row: {
+          id: string;
+          user_id: string;
+          contact_id: string;
+          kind: string | null;
+          occurred_on: string;
+          note: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          contact_id: string;
+          kind?: string | null;
+          occurred_on?: string;
+          note?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database['public']['Tables']['contact_interactions']['Insert']>;
+        Relationships: [];
+      };
       scoring_weights: {
         Row: {
           user_id: string;

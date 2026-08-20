@@ -2,10 +2,11 @@
 
 import { useState, useTransition } from 'react';
 import { Button, Card } from '@/components/ui';
-import type { Contact } from '@/lib/types';
+import type { Contact, ContactInteraction } from '@/lib/types';
 import { deleteContact } from './actions';
 import { ContactForm } from './ContactForm';
 import { formatFollowUp } from './contacts';
+import { InteractionLog } from './InteractionLog';
 
 function initialsOf(name: string): string {
   return name
@@ -19,7 +20,15 @@ function linkHref(value: string): string {
   return /^https?:\/\//.test(value) ? value : `https://${value}`;
 }
 
-export function ContactCard({ contact, today }: { contact: Contact; today: string }) {
+export function ContactCard({
+  contact,
+  interactions,
+  today,
+}: {
+  contact: Contact;
+  interactions: ContactInteraction[];
+  today: string;
+}) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +111,10 @@ export function ContactCard({ contact, today }: { contact: Contact; today: strin
       {contact.notes ? (
         <p className="whitespace-pre-wrap text-xs text-muted">{contact.notes}</p>
       ) : null}
+
+      <div className="border-t border-border pt-2">
+        <InteractionLog contactId={contact.id} interactions={interactions} today={today} />
+      </div>
 
       {error ? <p className="text-xs text-red-600">{error}</p> : null}
 
