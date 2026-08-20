@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { formatAge } from '../format';
+import { formatAge, formatSalary } from '../format';
 
 const DAY = 86_400_000;
 
@@ -34,5 +34,25 @@ describe('formatAge', () => {
 
   it('treats a future timestamp as Today rather than a negative age', () => {
     expect(formatAge(new Date(Date.now() + 5 * DAY).toISOString())).toBe('Today');
+  });
+});
+
+describe('formatSalary with a stated period', () => {
+  it('shows an hourly job at its posted rate, not the annualized figure', () => {
+    // Stored annualized ($18/hr x 2080). Showing "$37,440" would put a number
+    // in front of the candidate that no employer wrote.
+    expect(formatSalary(37440, 58240, 'USD', 'hour')).toBe('$18.00 – $28.00/hr');
+  });
+
+  it('shows an annual job unchanged', () => {
+    expect(formatSalary(120000, 135000, 'USD', 'year')).toBe('$120,000 – $135,000');
+  });
+
+  it('defaults to annual when no period is given', () => {
+    expect(formatSalary(120000, 135000, 'USD')).toBe('$120,000 – $135,000');
+  });
+
+  it('still reports nothing when there is no pay', () => {
+    expect(formatSalary(null, null, 'USD', 'hour')).toBe('Not listed');
   });
 });

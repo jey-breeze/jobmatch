@@ -137,7 +137,7 @@ export const usajobsAdapter: JobSourceAdapter = {
       const inferredRemote = inferRemoteModeFrom({ location, title, description });
 
       const remuneration = item.PositionRemuneration?.[0];
-      const { min: salary_min, max: salary_max, currency: salary_currency } = remuneration
+      const { min: salary_min, max: salary_max, currency: salary_currency, period: salary_period } = remuneration
         ? parseSalaryFigures(
             numberOrNull(remuneration.MinimumRange),
             numberOrNull(remuneration.MaximumRange),
@@ -157,6 +157,7 @@ export const usajobsAdapter: JobSourceAdapter = {
         salary_min,
         salary_max,
         salary_currency,
+      salary_period,
         description,
         url,
         posted_at: postedAt,

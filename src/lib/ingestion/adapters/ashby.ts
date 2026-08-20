@@ -141,7 +141,7 @@ export const ashbyAdapter: JobSourceAdapter = {
       // Prefer Ashby's structured compensation field; many companies leave it
       // blank even though the schema supports it, so fall back to whatever
       // the description text states.
-      const { min: salary_min, max: salary_max, currency: salary_currency } = salaryComponent
+      const { min: salary_min, max: salary_max, currency: salary_currency, period: salary_period } = salaryComponent
         ? parseSalaryFigures(
             salaryComponent.minValue ?? null,
             salaryComponent.maxValue ?? null,
@@ -161,6 +161,7 @@ export const ashbyAdapter: JobSourceAdapter = {
         salary_min,
         salary_max,
         salary_currency,
+      salary_period,
         description,
         url,
         posted_at: postedAt,

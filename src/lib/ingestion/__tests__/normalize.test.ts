@@ -101,26 +101,26 @@ describe('inferRemoteMode', () => {
 
 describe('parseSalary', () => {
   it('parses an hourly rate and annualizes it (x2080)', () => {
-    expect(parseSalary('$45/hr')).toEqual({ min: 93600, max: 93600, currency: 'USD' });
-    expect(parseSalary('$40 per hour')).toEqual({ min: 83200, max: 83200, currency: 'USD' });
+    expect(parseSalary('$45/hr')).toEqual({ min: 93600, max: 93600, currency: 'USD', period: 'hour' });
+    expect(parseSalary('$40 per hour')).toEqual({ min: 83200, max: 83200, currency: 'USD', period: 'hour' });
   });
 
   it('parses a "k" suffix figure', () => {
-    expect(parseSalary('$120k')).toEqual({ min: 120000, max: 120000, currency: 'USD' });
+    expect(parseSalary('$120k')).toEqual({ min: 120000, max: 120000, currency: 'USD', period: 'year' });
   });
 
   it('parses a salary range', () => {
-    expect(parseSalary('$100k - $130k')).toEqual({ min: 100000, max: 130000, currency: 'USD' });
+    expect(parseSalary('$100k - $130k')).toEqual({ min: 100000, max: 130000, currency: 'USD', period: 'year' });
   });
 
   it('parses a non-USD range', () => {
-    expect(parseSalary('£60k - £75k')).toEqual({ min: 60000, max: 75000, currency: 'GBP' });
+    expect(parseSalary('£60k - £75k')).toEqual({ min: 60000, max: 75000, currency: 'GBP', period: 'year' });
   });
 
   it('returns nulls for unparseable input rather than guessing', () => {
-    expect(parseSalary('Competitive salary')).toEqual({ min: null, max: null, currency: null });
-    expect(parseSalary(null)).toEqual({ min: null, max: null, currency: null });
-    expect(parseSalary('')).toEqual({ min: null, max: null, currency: null });
+    expect(parseSalary('Competitive salary')).toEqual({ min: null, max: null, currency: null, period: 'year' });
+    expect(parseSalary(null)).toEqual({ min: null, max: null, currency: null, period: 'year' });
+    expect(parseSalary('')).toEqual({ min: null, max: null, currency: null, period: 'year' });
   });
 });
 
@@ -130,6 +130,7 @@ describe('parseSalaryFigures', () => {
       min: 83200,
       max: 124800,
       currency: 'USD',
+      period: 'hour',
     });
   });
 
@@ -137,20 +138,18 @@ describe('parseSalaryFigures', () => {
     expect(parseSalaryFigures(90000, 120000, 'year', 'USD')).toEqual({
       min: 90000,
       max: 120000,
-      currency: 'USD',
-    });
+      currency: 'USD', period: 'year' });
   });
 
   it('treats zero/negative as unknown, not guessing', () => {
-    expect(parseSalaryFigures(0, 0, 'year', 'USD')).toEqual({ min: null, max: null, currency: 'USD' });
+    expect(parseSalaryFigures(0, 0, 'year', 'USD')).toEqual({ min: null, max: null, currency: 'USD', period: 'year' });
   });
 
   it('returns nulls when both figures are missing', () => {
     expect(parseSalaryFigures(null, null, 'year', 'USD')).toEqual({
       min: null,
       max: null,
-      currency: 'USD',
-    });
+      currency: 'USD', period: 'year' });
   });
 });
 
@@ -165,7 +164,7 @@ describe('extractSalaryFromDescription', () => {
     ['Compensation includes a full time base salary of $170,000 - $200,000 (based on level & experience).', 170000, 200000],
     ['COMPENSATION Base Salary $200,000 - $500,000++ Cash Bonus Sizable performance bonus', 200000, 500000],
   ])('extracts %s -> %i-%i', (text, min, max) => {
-    expect(extractSalaryFromDescription(text)).toEqual({ min, max, currency: 'USD' });
+    expect(extractSalaryFromDescription(text)).toEqual({ min, max, currency: 'USD', period: 'year' });
   });
 
   // Separator variants. The em dash is the single highest-volume format in the
@@ -177,7 +176,7 @@ describe('extractSalaryFromDescription', () => {
     ['unicode minus', 'Pay Range $120,000 − $135,000 USD', 120000, 135000],
     ['"and"', 'The base pay range for this position is expected to be between $90,900 and $120,000 per year.', 90900, 120000],
   ])('accepts a range separated by %s', (_label, text, min, max) => {
-    expect(extractSalaryFromDescription(text)).toEqual({ min, max, currency: 'USD' });
+    expect(extractSalaryFromDescription(text)).toEqual({ min, max, currency: 'USD', period: 'year' });
   });
 
   it('handles a currency code repeated before both figures', () => {
@@ -186,7 +185,7 @@ describe('extractSalaryFromDescription', () => {
     const result = extractSalaryFromDescription(
       'The base pay range for this position in British Columbia is expected to be between CAD $96,400 and CAD $142,660 per year.',
     );
-    expect(result).toEqual({ min: 96400, max: 142660, currency: 'CAD' });
+    expect(result).toEqual({ min: 96400, max: 142660, currency: 'CAD', period: 'year' });
   });
 
   it('does not treat prose following "and" as the top of a range', () => {
@@ -200,11 +199,43 @@ describe('extractSalaryFromDescription', () => {
     ).toBeNull();
   });
 
+  it('finds a range separated from its anchor by a long list of states', () => {
+    // Real pay-transparency footers enumerate every covered jurisdiction
+    // between the anchor and the figures. A 200-char window cut those off and
+    // ~2k postings went unparsed as a result.
+    const text =
+      'The salary range for this role in Colorado, Connecticut, Hawaii, Illinois, Maryland, ' +
+      'Minnesota, Nevada, New Jersey, New York, Vermont, Virginia, Washington, and the District ' +
+      'of Columbia, and the city of Cleveland is: $148,800 — $306,500 USD';
+    expect(extractSalaryFromDescription(text)).toEqual({
+      min: 148800,
+      max: 306500,
+      currency: 'USD', period: 'year' });
+  });
+
+  it('infers an hourly rate stated under a salary heading with no unit', () => {
+    // "Base salary range: $25.77 — $37.02" carries no "per hour", but nobody
+    // earns $25.77 a year. Discarding it lost a real range.
+    expect(extractSalaryFromDescription('Base salary range: $25.77 — $37.02 USD')).toEqual({
+      min: Math.round(25.77 * 2080),
+      max: Math.round(37.02 * 2080),
+      currency: 'USD', period: 'hour' });
+  });
+
+  it('does not treat a genuine annual range as hourly', () => {
+    // The inference is bounded: only figures small enough to be impossible as
+    // annual pay are read as hourly.
+    expect(extractSalaryFromDescription('Base salary range: $95,000 — $130,000')).toEqual({
+      min: 95000,
+      max: 130000,
+      currency: 'USD', period: 'year' });
+  });
+
   it('picks up a non-USD currency code stated before the amount', () => {
     const result = extractSalaryFromDescription(
       "AbCellera's hiring range for this role is CAD $102,000 - $128,000 annually.",
     );
-    expect(result).toEqual({ min: 102000, max: 128000, currency: 'CAD' });
+    expect(result).toEqual({ min: 102000, max: 128000, currency: 'CAD', period: 'year' });
   });
 
   it('annualizes an hourly rate rather than reporting it as-is', () => {
@@ -213,7 +244,7 @@ describe('extractSalaryFromDescription', () => {
     const result = extractSalaryFromDescription(
       'Job Title: Unarmed Security Guard - Driving Pay Rate: $19.00 - $20.06 per hour Location: Los Angeles',
     );
-    expect(result).toEqual({ min: Math.round(19 * 2080), max: Math.round(20.06 * 2080), currency: 'USD' });
+    expect(result).toEqual({ min: Math.round(19 * 2080), max: Math.round(20.06 * 2080), currency: 'USD', period: 'hour' });
   });
 
   it('does not mistake a job level for the low end of the range', () => {
@@ -221,7 +252,7 @@ describe('extractSalaryFromDescription', () => {
     const result = extractSalaryFromDescription(
       'Level 5 role, base salary range $75,000 - $115,000 per year (full-time schedule).',
     );
-    expect(result).toEqual({ min: 75000, max: 115000, currency: 'USD' });
+    expect(result).toEqual({ min: 75000, max: 115000, currency: 'USD', period: 'year' });
   });
 
   it('rejects an unrelated dollar amount near an anchor word (too large to be a salary)', () => {

@@ -198,14 +198,24 @@ export function inferRemoteModeFrom(parts: {
 // ---------------------------------------------------------------- salary
 
 export interface ParsedSalary {
+  /** Annualized, so every comparison in the app works on one scale. */
   min: number | null;
   max: number | null;
   currency: string | null;
+  /**
+   * The period the POSTING stated. `min`/`max` are always annualized, but a job
+   * advertised at "$18/hr" should be shown as $18/hr — displaying the $37,440
+   * we derived puts a number in front of the candidate that no employer wrote,
+   * and 2080 hours assumes full-time year-round, which a contract or part-time
+   * role is not. Keeping the period lets the UI show what was actually said
+   * while filters and scoring keep using the annualized figures.
+   */
+  period: SalaryUnit;
 }
 
 export type SalaryUnit = 'year' | 'month' | 'week' | 'day' | 'hour';
 
-const EMPTY_SALARY: ParsedSalary = { min: null, max: null, currency: null };
+const EMPTY_SALARY: ParsedSalary = { min: null, max: null, currency: null, period: 'year' };
 
 function annualize(value: number, unit: SalaryUnit): number {
   switch (unit) {
@@ -259,13 +269,14 @@ export function parseSalary(text: string | null | undefined, currencyHint?: stri
     numbers.push(match[2] ? value * 1000 : value);
   }
 
-  if (numbers.length === 0) return { min: null, max: null, currency };
+  if (numbers.length === 0) return { min: null, max: null, currency, period: unit };
 
   let min = numbers[0];
   let max = numbers.length > 1 ? numbers[numbers.length - 1] : numbers[0];
   if (min > max) [min, max] = [max, min];
 
   return {
+    period: unit,
     min: Math.round(annualize(min, unit)),
     max: Math.round(annualize(max, unit)),
     currency,
@@ -291,11 +302,11 @@ export function parseSalaryFigures(
   const annualMin = toAnnual(min);
   const annualMax = toAnnual(max);
 
-  if (annualMin == null && annualMax == null) return { min: null, max: null, currency };
+  if (annualMin == null && annualMax == null) return { min: null, max: null, currency, period: unit };
   if (annualMin != null && annualMax != null && annualMin > annualMax) {
-    return { min: annualMax, max: annualMin, currency };
+    return { min: annualMax, max: annualMin, currency, period: unit };
   }
-  return { min: annualMin, max: annualMax, currency };
+  return { min: annualMin, max: annualMax, currency, period: unit };
 }
 
 // ------------------------------------------------------- salary from prose
@@ -342,7 +353,13 @@ const SALARY_SEPARATOR = String.raw`(?:[-–—‐‑−]|to|To|and|AND|And)`;
 const SALARY_RANGE_RE = new RegExp(
   String.raw`(\b[A-Z]{3}\b)?\s*\$\s*([\d,]+(?:\.\d{1,2})?)\s*([kK])?\s*${SALARY_SEPARATOR}\s*(?:[A-Z]{3}\s*)?\$?\s*([\d,]+(?:\.\d{1,2})?)\s*([kK])?`,
 );
-const SALARY_WINDOW_CHARS = 200;
+// The anchor word and the figures can be far apart: pay-transparency footers
+// routinely enumerate a dozen states between "the salary range for this role
+// in" and the actual numbers ("…Vermont, Virginia, Washington, and the District
+// of Columbia, and the city of Cleveland is: $148,800 — $306,500"). 200 chars
+// cut those off. Widening is safe because the range pattern still demands a
+// currency sign and the plausibility bounds still apply.
+const SALARY_WINDOW_CHARS = 420;
 const MIN_PLAUSIBLE_ANNUAL_SALARY = 15_000;
 const MAX_PLAUSIBLE_ANNUAL_SALARY = 800_000;
 
@@ -362,9 +379,13 @@ export function extractSalaryFromDescription(text: string | null | undefined): P
     const b = Number.parseFloat(maxRaw.replace(/,/g, '')) * (maxK ? 1000 : 1);
     if (Number.isNaN(a) || Number.isNaN(b)) continue;
 
-    const unit: SalaryUnit = /\b(per\s*hour|\/\s*hr\b|\/\s*hour\b|hourly)\b/i.test(snippet)
-      ? 'hour'
-      : 'year';
+    // Some postings give an hourly rate under a "salary range" heading with no
+    // unit marker at all ("Base salary range: $25.77 — $37.02"). Nobody earns
+    // $25.77 a year, so figures this small under a pay anchor are hourly —
+    // inferring it recovers a real range instead of discarding the row.
+    const explicitlyHourly = /\b(per\s*hour|\/\s*hr\b|\/\s*hour\b|hourly)\b/i.test(snippet);
+    const looksHourly = Math.max(a, b) <= 200 && Math.min(a, b) >= 7;
+    const unit: SalaryUnit = explicitlyHourly || looksHourly ? 'hour' : 'year';
     const annualMin = Math.round(annualize(Math.min(a, b), unit));
     const annualMax = Math.round(annualize(Math.max(a, b), unit));
     if (annualMin < MIN_PLAUSIBLE_ANNUAL_SALARY || annualMax > MAX_PLAUSIBLE_ANNUAL_SALARY) {
@@ -372,7 +393,7 @@ export function extractSalaryFromDescription(text: string | null | undefined): P
     }
 
     const currency = currencyCode?.toUpperCase() || detectCurrency(snippet) || 'USD';
-    return { min: annualMin, max: annualMax, currency };
+    return { min: annualMin, max: annualMax, currency, period: unit };
   }
 
   return null;

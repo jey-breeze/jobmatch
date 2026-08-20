@@ -122,7 +122,7 @@ export const adzunaAdapter: JobSourceAdapter = {
       const description = truncateDescription(stripBoilerplate(normalizeText(item.description ?? '')));
       const inferredRemote = inferRemoteModeFrom({ location, title, description });
 
-      const { min: salary_min, max: salary_max, currency: salary_currency } = parseSalaryFigures(
+      const { min: salary_min, max: salary_max, currency: salary_currency, period: salary_period } = parseSalaryFigures(
         item.salary_min ?? null,
         item.salary_max ?? null,
         'year',
@@ -140,6 +140,7 @@ export const adzunaAdapter: JobSourceAdapter = {
         salary_min,
         salary_max,
         salary_currency,
+      salary_period,
         description,
         url,
         posted_at: postedAt,

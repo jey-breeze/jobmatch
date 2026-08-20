@@ -76,7 +76,7 @@ export const remotiveAdapter: JobSourceAdapter = {
       const location = item.candidate_required_location?.trim() || null;
       const description = truncateDescription(stripBoilerplate(normalizeText(item.description ?? '')));
       const inferredRemote = inferRemoteModeFrom({ location, title, description });
-      const { min: salary_min, max: salary_max, currency: salary_currency } = parseSalary(item.salary ?? null);
+      const { min: salary_min, max: salary_max, currency: salary_currency, period: salary_period } = parseSalary(item.salary ?? null);
 
       jobs.push({
         source_type: 'remotive',
@@ -91,6 +91,7 @@ export const remotiveAdapter: JobSourceAdapter = {
         salary_min,
         salary_max,
         salary_currency,
+      salary_period,
         description,
         url,
         posted_at: postedAt,

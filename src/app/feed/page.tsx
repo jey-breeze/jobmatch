@@ -43,7 +43,7 @@ export default async function FeedPage({
   const { data: feedRows, error: feedError } = await supabase
     .from('job_feed')
     .select(
-      'job_id, title, company, location, remote_mode, salary_min, salary_max, salary_currency, url, source_type, source_name, posted_at, first_seen_at, score, reasoning, scored_by, scored_at, status',
+      'job_id, title, company, location, remote_mode, salary_min, salary_max, salary_currency, salary_period, url, source_type, source_name, posted_at, first_seen_at, score, reasoning, scored_by, scored_at, status',
     )
     .eq('user_id', user.id)
     // Best match first; among similar scores, the fresher listing wins. Age is

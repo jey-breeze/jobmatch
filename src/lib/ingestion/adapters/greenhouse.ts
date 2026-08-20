@@ -108,6 +108,7 @@ export const greenhouseAdapter: JobSourceAdapter = {
         salary_min: salary?.min ?? null,
         salary_max: salary?.max ?? null,
         salary_currency: salary?.currency ?? null,
+        salary_period: salary?.period ?? 'year',
         description,
         url,
         posted_at: postedAt,

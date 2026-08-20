@@ -223,6 +223,7 @@ async function upsertJobs(
     salary_min: job.salary_min,
     salary_max: job.salary_max,
     salary_currency: job.salary_currency,
+    salary_period: job.salary_period ?? 'year',
     description: job.description,
     url: job.url,
     posted_at: job.posted_at,
