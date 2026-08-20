@@ -10,6 +10,7 @@ const FEATURE_LABELS: Record<FeatureName, string> = {
   title_match: 'Title',
   seniority_match: 'Seniority',
   experience_match: 'Experience',
+  education_match: 'Education',
   industry_match: 'Industry',
   location_match: 'Location',
   remote_match: 'Remote fit',

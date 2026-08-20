@@ -153,16 +153,33 @@ export async function refreshFeed(): Promise<RefreshFeedResult> {
   }
 }
 
+/**
+ * What the posting itself states, extracted deterministically at ingestion.
+ * Every field is null/'unstated' when the posting is silent — the UI renders
+ * nothing rather than asserting an absence.
+ */
+export interface StatedFacts {
+  educationLevel: string | null;
+  educationEquivalentOk: boolean;
+  yearsExperienceMin: number | null;
+  employmentType: string;
+  sponsorship: string;
+  travelRequired: boolean;
+  dealbreakerFlags: string[];
+}
+
 export interface JobDetail {
   /** This user's match signals — the "why this matched" bars, chips, deal-breakers. */
   signals: MatchResult['signals'] | null;
+  /** What the posting states about itself. */
+  facts: StatedFacts | null;
   /** Description reorganized into clean sections (cached / LLM), or null. */
   sections: DescriptionSection[] | null;
   /** Raw description — the fallback the UI shows when `sections` is null. */
   raw: string | null;
 }
 
-const EMPTY_DETAIL: JobDetail = { signals: null, sections: null, raw: null };
+const EMPTY_DETAIL: JobDetail = { signals: null, facts: null, sections: null, raw: null };
 
 /**
  * Fetches the heavy detail for a single open job: the user's match signals plus
@@ -195,26 +212,47 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
     .maybeSingle();
   const signals = (match?.signals as unknown as MatchResult['signals']) ?? null;
 
-  // Cached formatted sections? A hit needs no raw text and no LLM call.
+  // The stated facts and the description come from the same row, so they're
+  // read together — the facts are cheap columns, not another round trip.
+  const { data: job } = await supabase
+    .from('jobs')
+    .select(
+      'description, education_level, education_equivalent_ok, years_experience_min, employment_type, sponsorship, travel_required, dealbreaker_flags',
+    )
+    .eq('id', jobId)
+    .maybeSingle();
+
+  const facts: StatedFacts | null = job
+    ? {
+        educationLevel: job.education_level,
+        educationEquivalentOk: job.education_equivalent_ok,
+        yearsExperienceMin: job.years_experience_min,
+        employmentType: job.employment_type,
+        sponsorship: job.sponsorship,
+        travelRequired: job.travel_required,
+        dealbreakerFlags: job.dealbreaker_flags ?? [],
+      }
+    : null;
+
+  // Cached formatted sections? A hit needs no LLM call.
   const { data: cached } = await supabase
     .from('job_summaries')
     .select('sections')
     .eq('job_id', jobId)
     .maybeSingle();
   if (cached?.sections) {
-    return { signals, sections: cached.sections as unknown as DescriptionSection[], raw: null };
+    return {
+      signals,
+      facts,
+      sections: cached.sections as unknown as DescriptionSection[],
+      raw: job?.description ?? null,
+    };
   }
 
-  // No cached sections — load the raw description (fallback + LLM input).
-  const { data: job } = await supabase
-    .from('jobs')
-    .select('description')
-    .eq('id', jobId)
-    .maybeSingle();
   const raw = job?.description ?? null;
 
   if (!isLlmEnabled() || !raw || !hasServiceRole()) {
-    return { signals, sections: null, raw };
+    return { signals, facts, sections: null, raw };
   }
 
   // Spend is capped per user per day. Every uncached job open costs a Haiku
@@ -225,10 +263,10 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
   // Granted 0 (cap reached, or the RPC failed) falls back to the raw text.
   const service = createServiceClient();
   const granted = await claimLlmCalls(service, user.id, 1, DESCRIPTION_DAILY_CALL_CAP);
-  if (granted < 1) return { signals, sections: null, raw };
+  if (granted < 1) return { signals, facts, sections: null, raw };
 
   const sections = await reformatDescription(raw);
-  if (!sections) return { signals, sections: null, raw };
+  if (!sections) return { signals, facts, sections: null, raw };
 
   const { error } = await service
     .from('job_summaries')
@@ -238,5 +276,5 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
     console.error(`[feed] caching formatted description failed: ${error.message}`);
   }
 
-  return { signals, sections, raw };
+  return { signals, facts, sections, raw };
 }
