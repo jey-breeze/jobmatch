@@ -43,7 +43,7 @@ export function FeedSplit({ groups }: { groups: FeedGroup[] }) {
             >
               <span aria-hidden="true">←</span> Back to list
             </button>
-            <JobCard job={selected} />
+            <JobCard key={selected.job_id} job={selected} />
           </div>
         ) : null}
       </div>

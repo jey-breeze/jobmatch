@@ -12,6 +12,8 @@ import type { z } from 'zod';
  */
 
 export const LLM_MODEL = 'claude-opus-5';
+/** Cheap model for high-volume, low-stakes work (e.g. reformatting descriptions). */
+export const HAIKU_MODEL = 'claude-haiku-4-5';
 
 export function isLlmEnabled(): boolean {
   return Boolean(process.env.ANTHROPIC_API_KEY?.trim());
@@ -71,6 +73,55 @@ export async function structured<T extends z.ZodType>({
     return response.parsed_output ?? null;
   } catch (error) {
     // Never let an LLM failure break the request — the caller falls back.
+    console.error(`[llm:${label}] call failed`, error);
+    return null;
+  }
+}
+
+export interface HaikuTextOptions {
+  system: string;
+  prompt: string;
+  model?: string;
+  maxTokens?: number;
+  /** Label used in error logs so a failure is traceable to a feature. */
+  label: string;
+}
+
+/**
+ * Plain text completion (default: Haiku) — no thinking/effort params, since
+ * Haiku 4.5 rejects them. Returns the raw text, or null when the key is missing
+ * or the call fails, so callers fall back. The caller parses/validates output.
+ */
+export async function completeText({
+  system,
+  prompt,
+  model = HAIKU_MODEL,
+  maxTokens = 2500,
+  label,
+}: HaikuTextOptions): Promise<string | null> {
+  if (!isLlmEnabled()) return null;
+
+  try {
+    const response = await getClient().messages.create({
+      model,
+      max_tokens: maxTokens,
+      system,
+      messages: [{ role: 'user', content: prompt }],
+    });
+
+    if (response.stop_reason === 'refusal') {
+      console.error(`[llm:${label}] request refused`, response.stop_details);
+      return null;
+    }
+
+    const text = response.content
+      .filter((block): block is Anthropic.TextBlock => block.type === 'text')
+      .map((block) => block.text)
+      .join('')
+      .trim();
+
+    return text.length > 0 ? text : null;
+  } catch (error) {
     console.error(`[llm:${label}] call failed`, error);
     return null;
   }
