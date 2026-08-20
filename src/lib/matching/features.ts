@@ -7,6 +7,7 @@
  */
 
 import {
+  DEALBREAKERS,
   SENIORITY_RANK,
   type Dealbreaker,
   type FeatureVector,
@@ -92,7 +93,17 @@ const DEALBREAKER_PATTERNS: Record<Dealbreaker, RegExp> = {
   no_sponsorship: /\b(unable\s+to\s+sponsor|cannot\s+sponsor|no\s+(?:visa\s+)?sponsorship|sponsorship\s+is\s+not\s+available|without\s+sponsorship)\b/i,
   contract_only: /\b(contract(?:or)?\s+(?:position|role|only)|1099|fixed[-\s]term|temporary\s+(?:position|contract))\b/i,
   security_clearance: /\b(security\s+clearance|ts\/sci|top\s+secret|secret\s+clearance|public\s+trust)\b/i,
-  unpaid_equity_only: /\b(equity[-\s]only|unpaid|no\s+salary|deferred\s+compensation)\b/i,
+  // "unpaid" was previously an unqualified alternative, which fired on any
+  // posting containing the word anywhere — "no unpaid homework, ever" (a
+  // hiring-process perk), "follow up with unpaid claims" (a medical-billing
+  // duty), "Sabbatical … (unpaid)" (a benefit). Since this flag HIDES a job
+  // when the user selects the deal-breaker, a false positive silently drops a
+  // good role, which is the costlier error. Every alternative now carries its
+  // own qualifier, so the word only counts when it modifies the role itself.
+  // The qualifier can lead ("unpaid position") or trail ("year long
+  // commitment, unpaid"), so both orders are matched.
+  unpaid_equity_only:
+    /\b(equity[-\s]only|unpaid\s+(?:position|role|internship|opportunity|commitment)|(?:position|role|internship|commitment)\s*,?\s*(?:is\s+)?unpaid|no\s+salary|deferred\s+compensation)\b/i,
 };
 
 /** Deal-breakers the job text triggers AND the user actually cares about. */
@@ -105,6 +116,36 @@ export function detectDealbreakers(
   const hits: Dealbreaker[] = [];
 
   for (const db of profile.dealbreakers) {
+    if (db === 'onsite_required' && job.remote_mode === 'onsite') {
+      hits.push(db);
+      continue;
+    }
+    if (DEALBREAKER_PATTERNS[db].test(haystack)) hits.push(db);
+  }
+  return hits;
+}
+
+/**
+ * Every deal-breaker a posting trips, independent of any user's profile.
+ *
+ * `detectDealbreakers` above answers "which of THIS user's deal-breakers does
+ * this job hit", which is the right question when scoring one job for one
+ * person. This answers the profile-free version, so the flags can be stored on
+ * the job itself (`jobs.dealbreaker_flags`) and counted in SQL — onboarding
+ * needs "how many of your matches would this rule out?" across the whole table,
+ * which per-row JS cannot serve.
+ *
+ * Shares DEALBREAKER_PATTERNS with `detectDealbreakers` deliberately: the
+ * stored flags must agree with what the scorer computes, so there is exactly
+ * one definition of what "on-call" looks like in a posting.
+ */
+export function dealbreakerFlags(
+  job: Pick<ScorableJob, 'title' | 'description' | 'location' | 'remote_mode'>,
+): Dealbreaker[] {
+  const haystack = `${job.title} ${job.description ?? ''} ${job.location ?? ''}`;
+  const hits: Dealbreaker[] = [];
+
+  for (const db of DEALBREAKERS) {
     if (db === 'onsite_required' && job.remote_mode === 'onsite') {
       hits.push(db);
       continue;

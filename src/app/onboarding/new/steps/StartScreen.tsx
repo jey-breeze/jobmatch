@@ -1,0 +1,147 @@
+'use client';
+
+import { useState } from 'react';
+import { LiveBar, LivePanel } from '../LivePanel';
+import { Dropzone } from '../components/Dropzone';
+import {
+  BrandHeader,
+  ContentColumn,
+  FooterRow,
+  OnboardingCard,
+  PrimaryButton,
+  ScreenBody,
+  ScreenTitle,
+  TextLink,
+} from '../components/chrome';
+
+/**
+ * Screen 01 — Start. "Let's not make you type your own résumé."
+ *
+ * The flow's first hard rule: résumé or LinkedIn first, then confirmation.
+ * Nothing here asks the user to type what we can extract, so the only inputs
+ * are a file and a URL, and Continue stays disabled until one exists.
+ *
+ * The panel has no count yet — there is nothing to count until we've parsed
+ * something — so it shows the em-dash placeholder and the index size instead.
+ * That figure is a real count of open roles, queried server-side; the
+ * prototype's "98,400" was a stand-in.
+ */
+export function StartScreen({
+  indexSize,
+  onContinue,
+  onTypeItMyself,
+}: {
+  indexSize: number;
+  onContinue: (input: { file: File | null; linkedinUrl: string }) => void;
+  onTypeItMyself: () => void;
+}) {
+  const [file, setFile] = useState<File | null>(null);
+  const [linkedinUrl, setLinkedinUrl] = useState('');
+
+  const trimmedUrl = linkedinUrl.trim();
+  const hasInput = file !== null || trimmedUrl.length > 0;
+
+  function submit() {
+    if (!hasInput) return;
+    onContinue({ file, linkedinUrl: trimmedUrl });
+  }
+
+  return (
+    <OnboardingCard>
+      <ContentColumn>
+        <BrandHeader note="Step 1 of 6 · about 90 seconds" shortNote="Step 1 of 6" />
+
+        <div className="wv-enter">
+          <ScreenTitle size={40}>Let&rsquo;s not make you type your own r&eacute;sum&eacute;.</ScreenTitle>
+          <ScreenBody>
+            Drop the file and we&rsquo;ll pull out your titles, seniority, industries and location.
+            You confirm what we got — that&rsquo;s the whole first step.
+          </ScreenBody>
+        </div>
+
+        <div className="mt-6">
+          <Dropzone file={file} onSelect={setFile} />
+        </div>
+
+        <div className="my-5 flex items-center gap-3">
+          <span className="h-px flex-1" style={{ background: 'var(--wv-line)' }} />
+          <span className="text-[12px] text-[rgba(42,35,32,.45)]">or</span>
+          <span className="h-px flex-1" style={{ background: 'var(--wv-line)' }} />
+        </div>
+
+        <div
+          className="flex items-center gap-[10px] rounded-xl bg-[var(--wv-surface)] px-4 py-[13px] transition-colors duration-150 focus-within:border-[var(--wv-accent-strong)]"
+          style={{ border: '1px solid var(--wv-line-strong)' }}
+        >
+          <input
+            type="url"
+            inputMode="url"
+            value={linkedinUrl}
+            onChange={(e) => setLinkedinUrl(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') submit();
+            }}
+            placeholder="Paste your LinkedIn URL"
+            aria-label="LinkedIn profile URL"
+            className="min-w-0 flex-1 bg-transparent text-[15px] text-[var(--wv-ink)] outline-none placeholder:text-[rgba(42,35,32,.45)]"
+          />
+          <button
+            type="button"
+            onClick={submit}
+            disabled={trimmedUrl.length === 0}
+            className="shrink-0 text-[13.5px] font-bold text-[var(--wv-accent-strong)] transition-opacity disabled:opacity-40"
+          >
+            Import
+          </button>
+        </div>
+
+        {/* Mobile keeps the escape hatch inline; the sticky bar owns Continue. */}
+        <div className="mt-6 md:hidden">
+          <TextLink onClick={onTypeItMyself}>I&rsquo;d rather type it myself</TextLink>
+        </div>
+
+        <FooterRow>
+          <TextLink onClick={onTypeItMyself}>I&rsquo;d rather type it myself</TextLink>
+          <PrimaryButton className="ml-auto" disabled={!hasInput} onClick={submit}>
+            Continue
+          </PrimaryButton>
+        </FooterRow>
+      </ContentColumn>
+
+      <LivePanel
+        count={null}
+        progress={0}
+        health={
+          <>
+            Weave is watching{' '}
+            <b className="font-bold text-[var(--wv-ink)]">
+              {indexSize > 0 ? indexSize.toLocaleString() : '—'}
+            </b>{' '}
+            open roles. Your r&eacute;sum&eacute; is what turns that into a shortlist.
+          </>
+        }
+        stats={[
+          { label: 'Remote', value: null },
+          { label: 'Posting pay', value: null },
+          { label: 'Strong fits', value: null },
+        ]}
+      />
+
+      <LiveBar
+        count={null}
+        summary={
+          <>
+            {indexSize > 0 ? indexSize.toLocaleString() : '—'} open roles
+            <br />
+            Add a r&eacute;sum&eacute; to narrow them
+          </>
+        }
+        actions={
+          <PrimaryButton className="flex-1" disabled={!hasInput} onClick={submit}>
+            Continue
+          </PrimaryButton>
+        }
+      />
+    </OnboardingCard>
+  );
+}
