@@ -77,7 +77,7 @@ export function InteractionLog({
                     onClick={() => del(i.id)}
                     disabled={isPending}
                     aria-label="Delete interaction"
-                    className="text-muted hover:text-red-600 disabled:opacity-50"
+                    className="text-muted hover:text-danger disabled:opacity-50"
                   >
                     ×
                   </button>
@@ -116,13 +116,13 @@ export function InteractionLog({
                 onChange={(e) => setNote(e.target.value)}
                 className={`${inputClass} w-full`}
               />
-              {error ? <p className="text-xs text-red-600">{error}</p> : null}
+              {error ? <p className="text-xs text-danger">{error}</p> : null}
               <div className="flex gap-1.5">
                 <button
                   type="button"
                   onClick={add}
                   disabled={isPending}
-                  className="rounded-lg bg-accent px-2 py-1 text-xs font-medium text-accent-fg hover:opacity-90 disabled:opacity-50"
+                  className="rounded-lg px-2.5 py-1 text-xs font-semibold text-accent-fg transition [background-image:linear-gradient(180deg,var(--accent),var(--accent-strong))] hover:brightness-105 disabled:opacity-50"
                 >
                   {isPending ? 'Saving…' : 'Save'}
                 </button>
