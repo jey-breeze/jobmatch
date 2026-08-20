@@ -14,18 +14,19 @@ export function SettingsNav() {
   const pathname = usePathname();
 
   return (
-    <nav className="flex flex-wrap gap-1 border-b border-border">
+    <nav className="inline-flex flex-wrap gap-1 rounded-xl border border-border bg-background p-1">
       {TABS.map((tab) => {
         const active = pathname.startsWith(tab.href);
         return (
           <Link
             key={tab.href}
             href={tab.href}
+            aria-current={active ? 'page' : undefined}
             className={cx(
-              '-mb-px border-b-2 px-3 py-2 text-sm font-medium transition',
+              'rounded-lg px-3.5 py-1.5 text-sm font-semibold transition',
               active
-                ? 'border-accent text-foreground'
-                : 'border-transparent text-muted hover:text-foreground',
+                ? 'bg-surface text-foreground shadow-[0_1px_2px_rgba(42,35,32,0.12)]'
+                : 'text-muted hover:text-foreground',
             )}
           >
             {tab.label}
