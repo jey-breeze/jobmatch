@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/lib/db';
 import type { IngestedJob } from '@/lib/types';
 import { dealbreakerFlags } from '@/lib/matching/features';
+import { extractJobFacts } from './job-facts';
 import { fingerprint } from './normalize';
 import { getAdapter } from './registry';
 
@@ -229,6 +230,20 @@ async function upsertJobs(
     // one definition of each pattern (see dealbreakerFlags). Onboarding counts
     // deal-breakers table-wide, which needs them on the row.
     dealbreaker_flags: dealbreakerFlags(job),
+    // Deterministic facts, computed from the posting's own text at ingestion so
+    // search can filter on them without reading descriptions at query time.
+    ...(() => {
+      const f = extractJobFacts(job);
+      return {
+        education_level: f.educationLevel,
+        education_equivalent_ok: f.educationEquivalentOk,
+        years_experience_min: f.yearsExperienceMin,
+        seniority_level: f.seniorityLevel,
+        sponsorship: f.sponsorship,
+        travel_required: f.travelRequired,
+        employment_type: f.employmentType,
+      };
+    })(),
   }));
 
   const { data, error } = await supabase.rpc('ingest_jobs', {
