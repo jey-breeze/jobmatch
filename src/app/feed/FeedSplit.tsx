@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { cx, scoreBand } from '@/components/ui';
 import { formatSalary } from './format';
 import type { FeedGroup } from './group';
 import { JobCard } from './JobCard';
+import { getFormattedDescription } from './actions';
 
 /**
  * Feed master-detail. The list starts centered; selecting a row slides it left
@@ -13,8 +14,44 @@ import { JobCard } from './JobCard';
  * instantly off already-loaded data — no navigation, no fetch. On mobile the
  * detail replaces the list (a "Back to list" control returns).
  */
+/**
+ * How long a row must be hovered before we start reformatting its description.
+ *
+ * Reformatting takes 4-9 seconds, so starting it when the user shows intent —
+ * rather than when they click — is the difference between a wait and no wait.
+ * The dwell time keeps a scroll past a row from spending anything: a cursor
+ * crossing the list touches many rows for a few milliseconds each.
+ */
+const PREFETCH_DWELL_MS = 400;
+
+/**
+ * Cap per mounted feed. The daily budget is enforced server-side regardless;
+ * this stops one long browsing session from quietly eating it before the user
+ * has opened anything.
+ */
+const MAX_PREFETCH = 12;
+
 export function FeedSplit({ groups }: { groups: FeedGroup[] }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const prefetched = useRef(new Set<string>());
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const prefetch = useCallback((jobId: string) => {
+    if (prefetched.current.has(jobId) || prefetched.current.size >= MAX_PREFETCH) return;
+    if (timer.current) clearTimeout(timer.current);
+
+    timer.current = setTimeout(() => {
+      if (prefetched.current.has(jobId) || prefetched.current.size >= MAX_PREFETCH) return;
+      prefetched.current.add(jobId);
+      // Fire and forget: this warms the shared job_summaries cache. A failure
+      // is invisible — opening the job falls back to the raw description.
+      void getFormattedDescription(jobId).catch(() => {});
+    }, PREFETCH_DWELL_MS);
+  }, []);
+
+  const cancelPrefetch = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
   const selected = selectedId ? (groups.find((g) => g.job_id === selectedId) ?? null) : null;
   const open = selected !== null;
 
@@ -29,6 +66,8 @@ export function FeedSplit({ groups }: { groups: FeedGroup[] }) {
             group={group}
             selected={group.job_id === selectedId}
             onSelect={() => setSelectedId(group.job_id)}
+            onPrefetch={() => prefetch(group.job_id)}
+            onCancelPrefetch={cancelPrefetch}
           />
         ))}
       </div>
@@ -55,10 +94,14 @@ function FeedRow({
   group,
   selected,
   onSelect,
+  onPrefetch,
+  onCancelPrefetch,
 }: {
   group: FeedGroup;
   selected: boolean;
   onSelect: () => void;
+  onPrefetch: () => void;
+  onCancelPrefetch: () => void;
 }) {
   const band = scoreBand(group.score);
   const salary = formatSalary(group.salary_min, group.salary_max, group.salary_currency);
@@ -67,6 +110,11 @@ function FeedRow({
     <button
       type="button"
       onClick={onSelect}
+      onMouseEnter={onPrefetch}
+      onMouseLeave={onCancelPrefetch}
+      // Keyboard users get the same head start when they tab to a row.
+      onFocus={onPrefetch}
+      onBlur={onCancelPrefetch}
       aria-pressed={selected}
       className={cx(
         'flex w-full items-center gap-3 rounded-2xl border bg-surface p-3 text-left transition',

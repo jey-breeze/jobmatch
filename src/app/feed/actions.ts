@@ -182,8 +182,13 @@ export interface JobDetail {
 const EMPTY_DETAIL: JobDetail = { signals: null, facts: null, sections: null, raw: null };
 
 /**
- * Fetches the heavy detail for a single open job: the user's match signals plus
- * the reformatted (or raw) description. The feed list query deliberately omits
+ * Fetches the detail for a single open job — WITHOUT touching the LLM.
+ *
+ * Everything here is a database read and returns in ~300ms: the user's match
+ * signals, the deterministic facts, and the raw description. The reformatted
+ * sections are fetched separately by `getFormattedDescription`, because
+ * generating them takes 4-9 seconds (measured) and none of this should wait on
+ * that. The pane renders immediately and upgrades in place. The feed list query deliberately omits
  * both `signals` and `description` — at ~8.6 MB across a full feed they made
  * every tab/filter change take seconds — so the detail pane loads them lazily
  * here, once, per opened job.
@@ -234,39 +239,74 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
       }
     : null;
 
-  // Cached formatted sections? A hit needs no LLM call.
+  // Sections the LLM already produced are a cheap read, so a cache hit still
+  // renders formatted on first paint. A miss simply returns null and the
+  // client asks for them separately.
   const { data: cached } = await supabase
     .from('job_summaries')
     .select('sections')
     .eq('job_id', jobId)
     .maybeSingle();
-  if (cached?.sections) {
-    return {
-      signals,
-      facts,
-      sections: cached.sections as unknown as DescriptionSection[],
-      raw: job?.description ?? null,
-    };
-  }
 
+  return {
+    signals,
+    facts,
+    sections: (cached?.sections as unknown as DescriptionSection[]) ?? null,
+    raw: job?.description ?? null,
+  };
+}
+
+/**
+ * The reformatted description, generating it if this job has never been opened.
+ *
+ * Split out of `getJobDetail` because it is slow — 4 to 9 seconds, measured,
+ * dominated by the model writing the reorganized text back out. Nothing else in
+ * the pane should block on it: the facts are deterministic and the raw text is
+ * already in hand, so both render while this is still in flight.
+ *
+ * Returns null when the LLM is off, the budget is spent, or the reform fails —
+ * the caller keeps showing the raw description, which is a fine outcome rather
+ * than an error.
+ */
+export async function getFormattedDescription(
+  jobId: string,
+): Promise<DescriptionSection[] | null> {
+  if (!jobId) return null;
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+
+  const { data: cached } = await supabase
+    .from('job_summaries')
+    .select('sections')
+    .eq('job_id', jobId)
+    .maybeSingle();
+  if (cached?.sections) return cached.sections as unknown as DescriptionSection[];
+
+  if (!isLlmEnabled() || !hasServiceRole()) return null;
+
+  const { data: job } = await supabase
+    .from('jobs')
+    .select('description')
+    .eq('id', jobId)
+    .maybeSingle();
   const raw = job?.description ?? null;
+  if (!raw) return null;
 
-  if (!isLlmEnabled() || !raw || !hasServiceRole()) {
-    return { signals, facts, sections: null, raw };
-  }
-
-  // Spend is capped per user per day. Every uncached job open costs a Haiku
-  // call, and any signed-in user can enumerate the whole `jobs` table, so this
-  // is the only thing bounding an account's Anthropic bill on this path. The
-  // claim goes through the service-role client because `claim_llm_calls` has
-  // EXECUTE revoked from `authenticated` — a user cannot raise their own cap.
-  // Granted 0 (cap reached, or the RPC failed) falls back to the raw text.
+  // Spend is capped per user per day. Every uncached open costs a Haiku call,
+  // and any signed-in user can enumerate the whole `jobs` table, so this is the
+  // only thing bounding an account's bill on this path. The claim goes through
+  // the service-role client because `claim_llm_calls` has EXECUTE revoked from
+  // `authenticated` — a user cannot raise their own cap.
   const service = createServiceClient();
   const granted = await claimLlmCalls(service, user.id, 1, DESCRIPTION_DAILY_CALL_CAP);
-  if (granted < 1) return { signals, facts, sections: null, raw };
+  if (granted < 1) return null;
 
   const sections = await reformatDescription(raw);
-  if (!sections) return { signals, facts, sections: null, raw };
+  if (!sections) return null;
 
   const { error } = await service
     .from('job_summaries')
@@ -276,5 +316,5 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
     console.error(`[feed] caching formatted description failed: ${error.message}`);
   }
 
-  return { signals, facts, sections, raw };
+  return sections;
 }
