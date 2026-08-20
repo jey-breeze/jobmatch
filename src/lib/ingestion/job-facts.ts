@@ -19,10 +19,10 @@
  */
 
 import { inferJobSeniority } from '@/lib/matching/features';
+import { EDUCATION_RANK, degreeMentions, type EducationLevel } from '@/lib/education';
 import type { SeniorityLevel } from '@/lib/types';
 
-export const EDUCATION_LEVELS = ['associates', 'bachelors', 'masters', 'phd'] as const;
-export type EducationLevel = (typeof EDUCATION_LEVELS)[number];
+export { EDUCATION_LEVELS, type EducationLevel } from '@/lib/education';
 
 export type Sponsorship = 'offered' | 'not_offered' | 'unstated';
 export type EmploymentType = 'full_time' | 'contract' | 'internship' | 'unstated';
@@ -48,62 +48,6 @@ export const EMPTY_JOB_FACTS: JobFacts = {
   travelRequired: false,
   employmentType: 'unstated',
 };
-
-// ------------------------------------------------------------------ education
-
-const EDUCATION_RANK: Record<EducationLevel, number> = {
-  associates: 1,
-  bachelors: 2,
-  masters: 3,
-  phd: 4,
-};
-
-// Apostrophes in real postings are as often curly as straight, and "Bachelor
-// degree" appears without one at all.
-const AP = "['’]?s?";
-
-/**
- * Degrees, split by how ambiguous the token is.
- *
- * Spelled-out forms and "MBA" are unmistakable. Bare abbreviations are not:
- * "MS" is Microsoft far more often than it is a Master of Science ("MS Office",
- * "MS Excel", "MS Teams"), and "MA" is Massachusetts. Reading those as a
- * graduate degree would gate a job on a Master's because the posting mentioned
- * Word — hiding it from the people who actually qualify. So abbreviations only
- * count with degree-shaped context after them: "MS in Statistics", "BS/MS",
- * "MS or PhD", "M.S. degree".
- */
-const DEGREE_CONTEXT = String.raw`(?=\s*(?:degree|in\s+[A-Za-z]|\/|\s+or\s+|,?\s*\())`;
-
-const DEGREE_PATTERNS: { level: EducationLevel; re: RegExp }[] = [
-  { level: 'phd', re: new RegExp(String.raw`\b(ph\.?\s?d|doctorate|doctoral)\b`, 'i') },
-  // "Master" alone is not a degree: real postings list "Master of Priorities"
-  // and "Master of your craft" as personality traits. The spelled-out form
-  // needs degree context just as the abbreviations do.
-  {
-    level: 'masters',
-    re: new RegExp(
-      String.raw`\b(mba\b|m\.b\.a\.|master${AP}\b${DEGREE_CONTEXT}|master${AP}\s+of\s+(?:science|arts|business|engineering|education|fine\s+arts|public|laws|social\s+work|architecture|philosophy))`,
-      'i',
-    ),
-  },
-  {
-    level: 'masters',
-    re: new RegExp(String.raw`\b(m\.?s\.?c?|m\.?a\.?)(?![A-Za-z])` + DEGREE_CONTEXT, 'i'),
-  },
-  {
-    level: 'bachelors',
-    re: new RegExp(
-      String.raw`\b(undergraduate degree|bachelor${AP}\b${DEGREE_CONTEXT}|bachelor${AP}\s+of\s+(?:science|arts|business|engineering|fine\s+arts))`,
-      'i',
-    ),
-  },
-  {
-    level: 'bachelors',
-    re: new RegExp(String.raw`\b(b\.?s\.?c?|b\.?a\.?)(?![A-Za-z])` + DEGREE_CONTEXT, 'i'),
-  },
-  { level: 'associates', re: new RegExp(String.raw`\b(associate${AP}\s+degree)\b`, 'i') },
-];
 
 /** Words that turn a stated degree into a nice-to-have. */
 const PREFERRED_RE = /\b(preferred|a plus|nice to have|desirable|ideally|bonus|advantageous)\b/i;
@@ -143,29 +87,6 @@ function underPreferredHeading(text: string, index: number): boolean {
 /** "or equivalent experience" — the degree stops being a gate. */
 const EQUIVALENT_RE =
   /\b(or\s+equivalent|equivalent\s+(?:practical\s+)?experience|in\s+lieu\s+of\s+a?\s*degree|or\s+comparable\s+experience)\b/i;
-
-/**
- * Every degree mentioned, with where it appears.
- *
- * Collected across all levels first so each mention's clause can be cut at the
- * NEXT mention. Without that, "Bachelor's degree in related field, Master's
- * degree preferred" reads as one clause containing "preferred", the Bachelor's
- * is discarded along with the Master's, and a job requiring only a Bachelor's
- * looks like it requires no degree at all.
- */
-function degreeMentions(text: string): { level: EducationLevel; index: number }[] {
-  const found: { level: EducationLevel; index: number }[] = [];
-
-  for (const { level, re } of DEGREE_PATTERNS) {
-    const global = new RegExp(re.source, 'gi');
-    let match: RegExpExecArray | null;
-    while ((match = global.exec(text)) !== null) {
-      found.push({ level, index: match.index });
-    }
-  }
-
-  return found.sort((a, b) => a.index - b.index);
-}
 
 /**
  * The clause a mention owns — from the mention to whichever comes first: the

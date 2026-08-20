@@ -6,6 +6,7 @@
  * like a bad salary.
  */
 
+import { EDUCATION_RANK, type EducationLevel } from '@/lib/education';
 import {
   DEALBREAKERS,
   SENIORITY_RANK,
@@ -32,6 +33,8 @@ type ScorableJob = Pick<
   // Deterministic facts extracted at ingestion. Optional so a freshly-adapted
   // job (IngestedJob, pre-insert) can still be scored before they exist.
   years_experience_min?: number | null;
+  education_level?: EducationLevel | null;
+  education_equivalent_ok?: boolean;
   dealbreaker_flags?: readonly Dealbreaker[];
 };
 
@@ -171,6 +174,38 @@ export function experienceFit(
   if (gap <= 1) return 0.8;
   if (gap <= 2) return 0.65;
   return clamp01(Math.max(0.1, (candidate / required) * 0.6));
+}
+
+/**
+ * Whether the candidate clears the degree a posting requires.
+ *
+ * Asymmetric on purpose, and deliberately forgiving:
+ *
+ *  - A posting stating no requirement is a mild positive (0.6), not a neutral
+ *    unknown — "no degree needed" really is one less barrier.
+ *  - An unknown candidate education returns the neutral 0.5. Most résumés we
+ *    parse heuristically won't yield a degree, and absence of evidence must not
+ *    read as absence of the degree.
+ *  - Falling short of a stated degree is softened when the posting says "or
+ *    equivalent experience", because there the degree is not really a gate.
+ *
+ * Exceeding the requirement is NOT penalised. Unlike experience, where being
+ * far over the bar hints the role is junior, holding a higher degree than asked
+ * says nothing bad about the fit.
+ */
+export function educationFit(
+  required: EducationLevel | null | undefined,
+  equivalentOk: boolean | undefined,
+  candidate: EducationLevel | null | undefined,
+): number {
+  if (!required) return 0.6;
+  if (!candidate) return 0.5;
+
+  const gap = EDUCATION_RANK[required] - EDUCATION_RANK[candidate];
+  if (gap <= 0) return 1;
+  // The posting itself says experience can stand in, so a shortfall is soft.
+  if (equivalentOk) return 0.7;
+  return gap === 1 ? 0.45 : 0.2;
 }
 
 /**
@@ -321,10 +356,18 @@ export function extractFeatures(
   // --- experience_match
   const experience_match = experienceFit(job.years_experience_min, resume?.years_experience);
 
+  // --- education_match
+  const education_match = educationFit(
+    job.education_level,
+    job.education_equivalent_ok,
+    resume?.education_level,
+  );
+
   return {
     title_match,
     seniority_match,
     experience_match,
+    education_match,
     industry_match,
     location_match,
     remote_match,
