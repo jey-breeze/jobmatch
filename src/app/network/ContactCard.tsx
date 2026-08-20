@@ -57,13 +57,13 @@ export function ContactCard({
   const followUpOverdue = contact.follow_up_date !== null && contact.follow_up_date <= today;
 
   return (
-    <Card className="flex flex-col gap-2">
+    <Card className="flex flex-col gap-2 transition hover:-translate-y-px hover:border-[#e39a6e]">
       <div className="flex items-start gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/15 text-xs font-medium text-accent">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent/15 text-sm font-bold text-accent">
           {initialsOf(contact.name)}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{contact.name}</p>
+          <p className="truncate text-sm font-semibold">{contact.name}</p>
           <p className="truncate text-xs text-muted">{subtitle || '—'}</p>
         </div>
       </div>
@@ -81,7 +81,13 @@ export function ContactCard({
             </span>
           ) : null}
           {contact.follow_up_date ? (
-            <span className={followUpOverdue ? 'text-red-600' : 'text-muted'}>
+            <span
+              className={
+                followUpOverdue
+                  ? 'rounded-full bg-danger/10 px-2 py-0.5 font-semibold text-danger'
+                  : 'rounded-full bg-border/40 px-2 py-0.5 text-muted'
+              }
+            >
               Follow up {formatFollowUp(contact.follow_up_date, today)}
             </span>
           ) : null}
@@ -116,7 +122,7 @@ export function ContactCard({
         <InteractionLog contactId={contact.id} interactions={interactions} today={today} />
       </div>
 
-      {error ? <p className="text-xs text-red-600">{error}</p> : null}
+      {error ? <p className="text-xs text-danger">{error}</p> : null}
 
       <div className="mt-1 flex gap-2 border-t border-border pt-2">
         <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>

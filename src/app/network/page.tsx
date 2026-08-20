@@ -26,6 +26,9 @@ export default async function NetworkPage() {
 
   const contacts: Contact[] = rows ?? [];
   const today = await getLocalToday();
+  const followUpsDue = contacts.filter(
+    (c) => c.follow_up_date !== null && c.follow_up_date <= today,
+  ).length;
 
   // Fetch all interactions once and group by contact, rather than a query per
   // card. Newest first so each card's log reads top-down.
@@ -45,11 +48,16 @@ export default async function NetworkPage() {
 
   return (
     <div>
-      <div className="mb-1 flex items-baseline gap-3">
+      <div className="mb-1 flex items-center gap-3">
         <h1 className="text-xl font-semibold">Network</h1>
         <span className="text-sm text-muted">
           {contacts.length} {contacts.length === 1 ? 'contact' : 'contacts'}
         </span>
+        {followUpsDue > 0 ? (
+          <span className="rounded-full bg-danger/10 px-2.5 py-0.5 text-xs font-semibold text-danger">
+            {followUpsDue} follow-up{followUpsDue === 1 ? '' : 's'} due
+          </span>
+        ) : null}
       </div>
       <p className="mb-4 text-xs text-muted">
         People in your job search — recruiters, referrals, folks you met networking.
