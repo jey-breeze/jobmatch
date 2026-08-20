@@ -7,6 +7,9 @@ import { StartScreen } from './steps/StartScreen';
 import { ParsingScreen } from './steps/ParsingScreen';
 import { ParseFailedScreen } from './steps/ParseFailedScreen';
 import { ConfirmScreen, type ConfirmValue } from './steps/ConfirmScreen';
+import { IntentScreen, type IntentValue } from './steps/IntentScreen';
+import { saveAnswers } from './actions';
+import type { MatchCounts } from '@/lib/onboarding/counts';
 
 /**
  * The wizard shell. Owns which screen is showing and the answers collected so
@@ -16,7 +19,7 @@ import { ConfirmScreen, type ConfirmValue } from './steps/ConfirmScreen';
  * `State` block so they slot in without reshaping it.
  */
 
-type Screen = 'start' | 'parsing' | 'parse-failed' | 'confirm' | 'intent';
+type Screen = 'start' | 'parsing' | 'parse-failed' | 'confirm' | 'intent' | 'taste';
 
 export interface FlowState {
   resumeFile: File | null;
@@ -25,6 +28,7 @@ export interface FlowState {
   /** Which values came from the résumé — drives the ✦ marker on screen 03. */
   resumeSourced: string[];
   confirm: ConfirmValue;
+  intent: IntentValue;
 }
 
 const EMPTY: FlowState = {
@@ -33,6 +37,8 @@ const EMPTY: FlowState = {
   signal: null,
   resumeSourced: [],
   confirm: { titles: [], seniority: [], locations: [] },
+  // The handoff's default: most people arriving here are actively applying.
+  intent: 'applying',
 };
 
 export function OnboardingFlow({ indexSize }: { indexSize: number }) {
@@ -40,6 +46,7 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
   const [state, setState] = useState<FlowState>(EMPTY);
   const [fileName, setFileName] = useState('your résumé');
   const [failure, setFailure] = useState<string | null>(null);
+  const [counts, setCounts] = useState<MatchCounts | null>(null);
   const [, startTransition] = useTransition();
 
   /**
@@ -156,23 +163,50 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
         resumeSourced={state.resumeSourced}
         value={state.confirm}
         onChange={(confirm) => setState((s) => ({ ...s, confirm }))}
+        onCounts={setCounts}
         onBack={() => setScreen('start')}
-        onNext={() => setScreen('intent')}
+        onNext={() => {
+          // Persist as the user leaves, so the flow is resumable. A failed
+          // save is logged server-side but never traps them on this screen.
+          void saveAnswers({
+            titles: state.confirm.titles,
+            seniority: state.confirm.seniority,
+            locations: state.confirm.locations,
+            resumeSourced: state.resumeSourced,
+            step: 4,
+          });
+          setScreen('intent');
+        }}
       />
     );
   }
 
-  // Placeholder until screen 04 lands, so the flow is reviewable end-to-end
+  if (screen === 'intent') {
+    return (
+      <IntentScreen
+        value={state.intent}
+        counts={counts}
+        onChange={(intent) => setState((s) => ({ ...s, intent }))}
+        onBack={() => setScreen('confirm')}
+        onNext={() => {
+          void saveAnswers({ intent: state.intent, step: 5 });
+          setScreen('taste');
+        }}
+      />
+    );
+  }
+
+  // Placeholder until screen 05 lands, so the flow is reviewable end-to-end
   // without pretending the rest exists.
   return (
     <div className="wv-onb mx-auto max-w-[1000px] rounded-2xl p-10 text-center">
-      <p className="text-[15px] text-[var(--wv-muted)]">Screen 04 (Intent) is not built yet.</p>
+      <p className="text-[15px] text-[var(--wv-muted)]">Screen 05 (Taste) is not built yet.</p>
       <button
         type="button"
-        onClick={() => setScreen('confirm')}
+        onClick={() => setScreen('intent')}
         className="mt-4 text-[14px] font-medium text-[var(--wv-accent-strong)] underline"
       >
-        Back to Confirm
+        Back to Intent
       </button>
     </div>
   );

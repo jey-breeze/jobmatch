@@ -5,6 +5,9 @@ import { getMatchCounts, type CountFilter, type MatchCounts } from '@/lib/onboar
 import { detectDealbreakers, extractFeatures } from '@/lib/matching/features';
 import { DEFAULT_WEIGHTS, scoreWithWeights } from '@/lib/matching/heuristic';
 import { EMPTY_RESUME_SIGNAL, type Job, type Profile, type ResumeSignal } from '@/lib/types';
+import type { Database } from '@/lib/db';
+
+type ProfileUpdate = Database['public']['Tables']['profiles']['Update'];
 
 /**
  * Server actions for the live onboarding panel.
@@ -135,4 +138,59 @@ function partialProfile(filter: CountFilter): Profile {
     dealbreakers: filter.dealbreakers as Profile['dealbreakers'],
     onboarding_completed_at: null,
   };
+}
+
+/**
+ * Persists the answers gathered so far.
+ *
+ * The handoff requires the flow be resumable: "every answer persists
+ * immediately". So this is called as the user leaves each screen rather than
+ * batched at the end — someone who closes the tab on screen 04 comes back to
+ * screen 04, not to screen 01 with an empty form.
+ *
+ * Writes go through the user's own session, so RLS scopes them to their row;
+ * there is no user id parameter to get wrong.
+ *
+ * Partial by design: each screen sends only what it owns, and `onboarding_step`
+ * records where to resume. Unknown values are rejected by the CHECK constraints
+ * on `profiles` rather than trusted from the client.
+ */
+export interface AnswerPatch {
+  titles?: string[];
+  seniority?: string[];
+  locations?: string[];
+  industries?: string[];
+  remoteModes?: string[];
+  intent?: string;
+  resumeSourced?: string[];
+  step?: number;
+}
+
+export async function saveAnswers(patch: AnswerPatch): Promise<{ error: string | null }> {
+  const user = await getUser();
+  if (!user) return { error: 'Your session expired. Please sign in again.' };
+
+  const update: ProfileUpdate = {};
+  if (patch.titles) update.target_titles = patch.titles;
+  if (patch.seniority) update.seniority = patch.seniority as ProfileUpdate['seniority'];
+  if (patch.locations) update.locations = patch.locations;
+  if (patch.industries) update.industries = patch.industries;
+  if (patch.remoteModes) update.remote_modes = patch.remoteModes as ProfileUpdate['remote_modes'];
+  if (patch.intent) update.intent = patch.intent as ProfileUpdate['intent'];
+  if (patch.resumeSourced) update.resume_sourced = patch.resumeSourced;
+  if (patch.step !== undefined) update.onboarding_step = patch.step;
+
+  if (Object.keys(update).length === 0) return { error: null };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from('profiles').update(update).eq('id', user.id);
+
+  if (error) {
+    // Surfaced, never swallowed — but the caller lets the user continue: a
+    // failed save should not trap someone mid-flow.
+    console.error(`[onboarding] saving answers failed: ${error.message}`);
+    return { error: error.message };
+  }
+
+  return { error: null };
 }
