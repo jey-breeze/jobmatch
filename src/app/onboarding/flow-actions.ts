@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { createClient, getUser } from '@/lib/supabase/server';
 import { getMatchCounts, type CountFilter, type MatchCounts } from '@/lib/onboarding/counts';
 import { detectDealbreakers, extractFeatures } from '@/lib/matching/features';
@@ -205,5 +206,35 @@ export async function saveAnswers(patch: AnswerPatch): Promise<{ error: string |
     return { error: error.message };
   }
 
+  return { error: null };
+}
+
+/**
+ * Marks onboarding complete.
+ *
+ * Separate from `completeOnboarding` in the parent actions file, which
+ * redirects to /feed as its last act. Screen 07 IS the payoff — it shows the
+ * user their first real match — so the flag is set on arrival and the user
+ * chooses where to go from there, rather than being bounced off the screen
+ * they just earned.
+ *
+ * Idempotent: re-running only rewrites the timestamp.
+ */
+export async function finishOnboarding(): Promise<{ error: string | null }> {
+  const user = await getUser();
+  if (!user) return { error: 'Your session expired. Please sign in again.' };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from('profiles')
+    .update({ onboarding_completed_at: new Date().toISOString(), onboarding_step: 7 })
+    .eq('id', user.id);
+
+  if (error) {
+    console.error(`[onboarding] completing failed: ${error.message}`);
+    return { error: error.message };
+  }
+
+  revalidatePath('/feed');
   return { error: null };
 }

@@ -5,7 +5,7 @@ import { cx } from '@/components/ui';
 import { COMMON_INDUSTRIES } from '@/lib/resume/skills';
 import type { MatchCounts } from '@/lib/onboarding/counts';
 import type { ResumeSignal } from '@/lib/types';
-import { getPanelData } from '../actions';
+import { getPanelData } from '../flow-actions';
 import { LiveBar, LivePanel } from '../LivePanel';
 import { Chip, GroupLabel } from '../components/Chip';
 import { StepDiamonds } from '../components/StepDiamonds';

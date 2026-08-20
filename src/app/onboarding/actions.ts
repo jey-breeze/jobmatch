@@ -1,6 +1,5 @@
 'use server';
 
-import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { createClient, getUser } from '@/lib/supabase/server';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
@@ -10,126 +9,14 @@ import { extractText } from '@/lib/resume/extract';
 import { parseResumeText } from '@/lib/resume/parse';
 import { looksLikeScan, parseResumeFromScan } from '@/lib/resume/ocr';
 import { claimLlmCalls, OCR_DAILY_CALL_CAP } from '@/lib/matching/llmBudget';
-import {
-  titlesStepSchema,
-  industriesStepSchema,
-  locationsStepSchema,
-  salaryStepSchema,
-  companySizeStepSchema,
-  dealbreakersStepSchema,
-  profileFieldsSchema,
-  type TitlesStepValue,
-  type IndustriesStepValue,
-  type LocationsStepValue,
-  type SalaryStepValue,
-  type CompanySizeStepValue,
-  type DealbreakersStepValue,
-} from './schema';
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
+/** Throws when there is no session, so callers can report an expired login. */
 async function requireUser() {
   const user = await getUser();
-  if (!user) {
-    throw new Error('NOT_SIGNED_IN');
-  }
+  if (!user) throw new Error('Not signed in');
   return user;
-}
-
-async function upsertProfileFields(fields: Record<string, unknown>): Promise<ActionResult> {
-  let userId: string;
-  let userEmail: string | null;
-
-  try {
-    const user = await requireUser();
-    userId = user.id;
-    userEmail = user.email ?? null;
-  } catch {
-    return { ok: false, error: 'Your session expired. Please sign in again.' };
-  }
-
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from('profiles')
-    .upsert({ id: userId, email: userEmail, ...fields }, { onConflict: 'id' });
-
-  if (error) {
-    return { ok: false, error: error.message };
-  }
-
-  revalidatePath('/onboarding');
-  revalidatePath('/settings');
-  return { ok: true };
-}
-
-function firstIssueMessage(error: { issues: { message: string }[] }): string {
-  return error.issues[0]?.message ?? 'Invalid input.';
-}
-
-export async function saveTitlesStep(values: TitlesStepValue): Promise<ActionResult> {
-  const parsed = titlesStepSchema.safeParse(values);
-  if (!parsed.success) return { ok: false, error: firstIssueMessage(parsed.error) };
-  return upsertProfileFields(parsed.data);
-}
-
-export async function saveIndustriesStep(values: IndustriesStepValue): Promise<ActionResult> {
-  const parsed = industriesStepSchema.safeParse(values);
-  if (!parsed.success) return { ok: false, error: firstIssueMessage(parsed.error) };
-  return upsertProfileFields(parsed.data);
-}
-
-export async function saveLocationsStep(values: LocationsStepValue): Promise<ActionResult> {
-  const parsed = locationsStepSchema.safeParse(values);
-  if (!parsed.success) return { ok: false, error: firstIssueMessage(parsed.error) };
-  return upsertProfileFields(parsed.data);
-}
-
-export async function saveSalaryStep(values: SalaryStepValue): Promise<ActionResult> {
-  const parsed = salaryStepSchema.safeParse(values);
-  if (!parsed.success) return { ok: false, error: firstIssueMessage(parsed.error) };
-  return upsertProfileFields(parsed.data);
-}
-
-export async function saveCompanySizeStep(values: CompanySizeStepValue): Promise<ActionResult> {
-  const parsed = companySizeStepSchema.safeParse(values);
-  if (!parsed.success) return { ok: false, error: firstIssueMessage(parsed.error) };
-  return upsertProfileFields(parsed.data);
-}
-
-export async function saveDealbreakersStep(values: DealbreakersStepValue): Promise<ActionResult> {
-  const parsed = dealbreakersStepSchema.safeParse(values);
-  if (!parsed.success) return { ok: false, error: firstIssueMessage(parsed.error) };
-  return upsertProfileFields(parsed.data);
-}
-
-/** Validates and saves every structured field at once — used by the standalone `ProfileForm`. */
-export async function updateProfile(values: unknown): Promise<ActionResult> {
-  const parsed = profileFieldsSchema.safeParse(values);
-  if (!parsed.success) return { ok: false, error: firstIssueMessage(parsed.error) };
-  return upsertProfileFields(parsed.data);
-}
-
-/** Marks onboarding complete and sends the user into the feed. Only called from the wizard. */
-export async function completeOnboarding(): Promise<ActionResult | void> {
-  let userId: string;
-  try {
-    userId = (await requireUser()).id;
-  } catch {
-    return { ok: false, error: 'Your session expired. Please sign in again.' };
-  }
-
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from('profiles')
-    .update({ onboarding_completed_at: new Date().toISOString() })
-    .eq('id', userId);
-
-  if (error) {
-    return { ok: false, error: error.message };
-  }
-
-  revalidatePath('/onboarding');
-  redirect('/feed');
 }
 
 // ---------------------------------------------------------------- resume upload

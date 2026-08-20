@@ -18,7 +18,7 @@ import {
   type RefineState,
   type UnlistedPay,
 } from '@/lib/onboarding/refine';
-import { getPanelData } from '../actions';
+import { getPanelData } from '../flow-actions';
 import { LiveBar, LivePanel } from '../LivePanel';
 import { GroupLabel } from '../components/Chip';
 import { StepDiamonds } from '../components/StepDiamonds';

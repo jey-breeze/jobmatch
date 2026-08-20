@@ -2,8 +2,7 @@
 
 import { useCallback, useState, useTransition } from 'react';
 import type { ResumeSignal } from '@/lib/types';
-import { saveResumeText, uploadResume } from '../actions';
-import { GhostButton, PrimaryButton } from './components/chrome';
+import { saveResumeText, uploadResume } from './actions';
 import { StartScreen } from './steps/StartScreen';
 import { ParsingScreen } from './steps/ParsingScreen';
 import { ParseFailedScreen } from './steps/ParseFailedScreen';
@@ -11,9 +10,10 @@ import { ConfirmScreen, type ConfirmValue } from './steps/ConfirmScreen';
 import { IntentScreen, type IntentValue } from './steps/IntentScreen';
 import { TasteScreen, type TasteValue } from './steps/TasteScreen';
 import { RefineScreen } from './steps/RefineScreen';
+import { ReadyScreen } from './steps/ReadyScreen';
+import { INTENTS } from './steps/IntentScreen';
 import { DEFAULT_REFINE, type RefineState } from '@/lib/onboarding/refine';
-import { saveAnswers } from './actions';
-import { completeOnboarding } from '../actions';
+import { saveAnswers } from './flow-actions';
 import type { MatchCounts } from '@/lib/onboarding/counts';
 
 /**
@@ -267,32 +267,16 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
     );
   }
 
-  // Screen 07 is still to come. Since /onboarding now routes here, this
-  // placeholder must be able to FINISH — otherwise the auth gate would bounce
-  // an un-onboarded user back to a flow with no exit, forever.
   return (
-    <div className="wv-onb mx-auto max-w-[1000px] rounded-2xl p-10 text-center">
-      <p className="text-[15px] text-[var(--wv-muted)]">
-        Screen 07 (Ready) is still being built.
-      </p>
-      <p className="mx-auto mt-2 max-w-[46ch] text-[13.5px] text-[var(--wv-muted)]">
-        Your answers so far are saved. You can finish now and refine salary, company stage and
-        deal-breakers later from Settings.
-      </p>
-      <div className="mt-5 flex items-center justify-center gap-3">
-        <GhostButton onClick={() => setScreen('refine')}>Back</GhostButton>
-        <PrimaryButton
-          onClick={() => {
-            startTransition(async () => {
-              await saveAnswers({ step: 7 });
-              // Sets onboarding_completed_at and redirects to /feed.
-              await completeOnboarding();
-            });
-          }}
-        >
-          Finish and see my matches
-        </PrimaryButton>
-      </div>
-    </div>
+    <ReadyScreen
+      signal={state.signal}
+      refine={state.refine}
+      titles={state.confirm.titles}
+      locations={state.confirm.locations}
+      workModes={state.taste.workModes}
+      industries={state.taste.industries}
+      seniority={state.confirm.seniority}
+      intentLabel={INTENTS.find((i) => i.value === state.intent)?.label ?? 'Actively applying'}
+    />
   );
 }
