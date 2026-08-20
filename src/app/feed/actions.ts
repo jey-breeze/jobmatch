@@ -133,8 +133,13 @@ export async function refreshFeed(): Promise<RefreshFeedResult> {
   }
 
   try {
+    // Scoring stays on the deterministic heuristic + learned model, even when a
+    // key is present. The LLM cold-start is a marginal nudge that fades as the
+    // learned model takes over, so it's not worth the cost/dependency — the key
+    // powers description reformatting and resume parsing instead. Flip to
+    // `isLlmEnabled()` to A/B the LLM cold-start (e.g. for first-session polish).
     const scored = await scoreNewJobsForUser(createServiceClient(), user.id, {
-      useLlm: isLlmEnabled(),
+      useLlm: false,
       limit: 100,
     });
     revalidatePath('/feed');
