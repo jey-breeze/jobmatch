@@ -7,6 +7,7 @@ import type { FeedGroup } from './group';
 import { getJobDetail, recordDecision, type JobDetail } from './actions';
 import { formatAge, formatSalary } from './format';
 import { JobDescription } from './JobDescription';
+import { JobFacts } from './JobFacts';
 import { REASON_TAGS } from './reason-tags';
 
 const STATUS_LABEL: Record<FeedStatus, string> = {
@@ -247,6 +248,8 @@ export function JobCard({ job }: { job: FeedGroup }) {
           </div>
         </div>
       ) : null}
+
+      <JobFacts facts={detail?.facts ?? null} />
 
       <JobDescription
         sections={detail?.sections ?? null}
