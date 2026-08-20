@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { Alert, Button, Card, MatchBadge, cx } from '@/components/ui';
+import { Alert, Button, Card, MatchRing, cx, scoreBand } from '@/components/ui';
 import type { DecisionAction, FeedStatus } from '@/lib/types';
 import type { FeedGroup } from './group';
 import { recordDecision } from './actions';
@@ -63,6 +63,7 @@ export function JobCard({ job }: { job: FeedGroup }) {
   const explanations = job.signals?.explanations ?? [];
   const dealbreakers = job.signals?.dealbreakers_hit ?? [];
   const maxContribution = Math.max(1, ...explanations.map((e) => Math.abs(e.contribution)));
+  const band = scoreBand(job.score);
 
   function toggleTag(key: string) {
     setSelectedTags((prev) =>
@@ -107,48 +108,60 @@ export function JobCard({ job }: { job: FeedGroup }) {
   return (
     <Card className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="truncate text-base font-semibold">{job.title}</h3>
-            {job.status !== 'pending' ? (
-              <span
-                className={cx(
-                  'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium',
-                  STATUS_TONE[job.status],
-                )}
+        <div className="flex min-w-0 gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-lg font-bold text-accent">
+            {job.company.charAt(0).toUpperCase()}
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="truncate text-base font-semibold">{job.title}</h3>
+              {job.status !== 'pending' ? (
+                <span
+                  className={cx(
+                    'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium',
+                    STATUS_TONE[job.status],
+                  )}
+                >
+                  {STATUS_LABEL[job.status]}
+                </span>
+              ) : null}
+            </div>
+            <p className="mt-0.5 truncate text-sm text-muted">
+              {job.company}
+              {job.location ? ` · ${job.location}` : ''}
+              {job.remote_mode ? ` · ${REMOTE_LABEL[job.remote_mode] ?? job.remote_mode}` : ''}
+            </p>
+            {job.variantCount > 1 ? (
+              <p
+                className="mt-0.5 truncate text-xs text-muted"
+                title={job.variantLocations.join(', ')}
               >
-                {STATUS_LABEL[job.status]}
-              </span>
+                + {job.variantCount - 1} more{' '}
+                {job.variantCount === 2 ? 'location' : 'locations'}
+                {job.variantLocations.length > 0
+                  ? `: ${job.variantLocations.slice(0, 3).join(', ')}${
+                      job.variantLocations.length > 3 ? '…' : ''
+                    }`
+                  : ''}
+              </p>
             ) : null}
           </div>
-          <p className="mt-0.5 truncate text-sm text-muted">
-            {job.company}
-            {job.location ? ` · ${job.location}` : ''}
-            {job.remote_mode ? ` · ${REMOTE_LABEL[job.remote_mode] ?? job.remote_mode}` : ''}
-          </p>
-          {job.variantCount > 1 ? (
-            <p
-              className="mt-0.5 truncate text-xs text-muted"
-              title={job.variantLocations.join(', ')}
-            >
-              + {job.variantCount - 1} more{' '}
-              {job.variantCount === 2 ? 'location' : 'locations'}
-              {job.variantLocations.length > 0
-                ? `: ${job.variantLocations.slice(0, 3).join(', ')}${
-                    job.variantLocations.length > 3 ? '…' : ''
-                  }`
-                : ''}
-            </p>
-          ) : null}
         </div>
-        <MatchBadge score={job.score} />
+        <div className="flex shrink-0 flex-col items-center gap-1">
+          <MatchRing score={job.score} />
+          <span
+            className={cx('rounded-full px-2 py-0.5 text-[11px] font-semibold', band.className)}
+          >
+            {band.label}
+          </span>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-        <span className="font-medium">
+      <div className="flex flex-wrap gap-1.5 text-xs">
+        <span className="inline-flex items-center rounded-full bg-background px-2.5 py-1 font-medium">
           {formatSalary(job.salary_min, job.salary_max, job.salary_currency)}
         </span>
-        <span className="text-muted">
+        <span className="inline-flex items-center rounded-full bg-background px-2.5 py-1 text-muted">
           {job.source_name ?? job.source_type} · {postedLabel}
         </span>
       </div>
@@ -182,11 +195,11 @@ export function JobCard({ job }: { job: FeedGroup }) {
                     <span>{e.note}</span>
                     <span className="tabular-nums">{e.contribution.toFixed(1)} pts</span>
                   </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-border/60">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-border/60">
                     <div
                       className={cx(
                         'h-full rounded-full',
-                        e.contribution >= 0 ? 'bg-accent' : 'bg-red-400',
+                        e.contribution >= 0 ? 'bg-accent' : 'bg-danger',
                       )}
                       style={{
                         width: `${Math.min(100, (Math.abs(e.contribution) / maxContribution) * 100)}%`,
@@ -245,7 +258,8 @@ export function JobCard({ job }: { job: FeedGroup }) {
           rel="noopener noreferrer"
           onClick={onApplyClick}
           className={cx(
-            'inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent px-2.5 py-1.5 text-xs font-medium text-accent-fg transition hover:opacity-90',
+            'inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-accent-fg transition hover:brightness-105',
+            '[background-image:linear-gradient(180deg,var(--accent),var(--accent-strong))] shadow-[0_1px_2px_rgba(42,35,32,0.15)]',
             isPending && 'pointer-events-none opacity-50',
           )}
         >
