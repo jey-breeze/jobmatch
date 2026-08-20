@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { cx } from '@/components/ui';
 import type { NavKey } from '@/components/NavBar';
+import { WeaveMark } from '@/components/WeaveMark';
 
 /**
  * Left sidebar for the signed-in app (feed / tracker / settings). Rendered once
@@ -39,9 +40,10 @@ export function Sidebar({ active, isAdmin = false }: { active?: NavKey; isAdmin?
     >
       <Link
         href="/feed"
-        className="mr-2 shrink-0 text-sm font-semibold tracking-tight md:mb-3 md:mr-0 md:px-3"
+        className="mr-2 flex shrink-0 items-center gap-2 md:mb-3 md:mr-0 md:px-3"
       >
-        JobMatch
+        <WeaveMark size={26} />
+        <span className="text-lg font-bold lowercase tracking-tight">weave</span>
       </Link>
 
       <nav className="flex items-center gap-1 overflow-x-auto md:flex-col md:items-stretch md:overflow-visible">

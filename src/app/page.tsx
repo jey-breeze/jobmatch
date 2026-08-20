@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Button, Card } from '@/components/ui';
+import { WeaveMark } from '@/components/WeaveMark';
 import { createClient } from '@/lib/supabase/server';
 
 export default async function HomePage() {
@@ -22,7 +23,10 @@ export default async function HomePage() {
   return (
     <div className="flex flex-1 items-center justify-center p-6">
       <div className="w-full max-w-lg text-center">
-        <h1 className="text-3xl font-semibold tracking-tight">JobMatch</h1>
+        <div className="flex items-center justify-center gap-2.5">
+          <WeaveMark size={34} />
+          <h1 className="text-3xl font-bold lowercase tracking-tight">weave</h1>
+        </div>
         <p className="mt-3 text-base text-muted">
           Every listing from every board you care about, pulled into one feed and scored against
           what you actually want. Approve, save, deny, or apply — the model learns from every

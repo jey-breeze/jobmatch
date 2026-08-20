@@ -1,13 +1,21 @@
 @import "tailwindcss";
 
+/* Weave — Loom palette (warm, tactile). Light theme. */
 :root {
-  --background: #fafaf9;
-  --surface: #ffffff;
-  --border: #e7e5e4;
-  --foreground: #1c1917;
-  --muted: #78716c;
-  --accent: #4f46e5;
+  --background: #faf6f0; /* cream page */
+  --surface: #ffffff; /* white cards */
+  --border: #ebe1d6; /* soft warm hairline */
+  --foreground: #2a2320; /* ink */
+  --muted: #8a7f74; /* warm gray */
+  --accent: #c65d3b; /* clay */
   --accent-fg: #ffffff;
+  --success: #3f7d5e; /* green — Strong / positive */
+  --success-fg: #ffffff;
+  --warning: #c0862b; /* gold — Partial */
+  --warning-fg: #2a2320;
+  /* Woven-mark strands (clay + tan). */
+  --mark-a: #c65d3b;
+  --mark-b: #e39a6e;
 }
 
 @theme inline {
@@ -18,19 +26,30 @@
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
-  --font-sans: var(--font-geist-sans);
+  --color-success: var(--success);
+  --color-success-fg: var(--success-fg);
+  --color-warning: var(--warning);
+  --color-warning-fg: var(--warning-fg);
+  --font-sans: var(--font-baloo-2);
   --font-mono: var(--font-geist-mono);
 }
 
+/* Loom — dark theme (warm brown-blacks, brighter clay). */
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0c0a09;
-    --surface: #1c1917;
-    --border: #292524;
-    --foreground: #f5f5f4;
-    --muted: #a8a29e;
-    --accent: #818cf8;
-    --accent-fg: #1e1b4b;
+    --background: #1a1613;
+    --surface: #241e1a;
+    --border: #3a302a;
+    --foreground: #f5ede6;
+    --muted: #b0a398;
+    --accent: #e7714b;
+    --accent-fg: #ffffff;
+    --success: #6fb48d;
+    --success-fg: #1a1613;
+    --warning: #e0a94d;
+    --warning-fg: #1a1613;
+    --mark-a: #e7714b;
+    --mark-b: #f2b48c;
   }
 }
 
