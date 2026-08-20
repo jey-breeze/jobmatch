@@ -5,9 +5,11 @@ import { createClient } from '@/lib/supabase/server';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
 import { applyDecisionLearning } from '@/lib/matching/learning';
 import { scoreNewJobsForUser } from '@/lib/matching/score';
-import { isLlmEnabled } from '@/lib/llm';
+import { HAIKU_MODEL, isLlmEnabled } from '@/lib/llm';
+import { reformatDescription } from '@/lib/description-format';
 import { stageForDecision } from '@/lib/tracker/seed';
-import type { DecisionAction } from '@/lib/types';
+import type { Json } from '@/lib/db';
+import type { DecisionAction, DescriptionSection } from '@/lib/types';
 
 export interface RecordDecisionResult {
   error: string | null;
@@ -131,8 +133,13 @@ export async function refreshFeed(): Promise<RefreshFeedResult> {
   }
 
   try {
+    // Scoring stays on the deterministic heuristic + learned model, even when a
+    // key is present. The LLM cold-start is a marginal nudge that fades as the
+    // learned model takes over, so it's not worth the cost/dependency — the key
+    // powers description reformatting and resume parsing instead. Flip to
+    // `isLlmEnabled()` to A/B the LLM cold-start (e.g. for first-session polish).
     const scored = await scoreNewJobsForUser(createServiceClient(), user.id, {
-      useLlm: isLlmEnabled(),
+      useLlm: false,
       limit: 100,
     });
     revalidatePath('/feed');
@@ -143,4 +150,54 @@ export async function refreshFeed(): Promise<RefreshFeedResult> {
       scored: null,
     };
   }
+}
+
+/**
+ * Returns a job's description reorganized into clean sections. Cached in
+ * job_summaries (computed once per job, shared across users). Returns null when
+ * uncached and the LLM is disabled/fails — the caller falls back to raw text.
+ * The reform runs server-side (guarded); the cache write uses the service role,
+ * so `jobs` stays ingestion-only and users can't inject summary content.
+ */
+export async function getFormattedDescription(
+  jobId: string,
+): Promise<DescriptionSection[] | null> {
+  if (!jobId) return null;
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+
+  const { data: cached } = await supabase
+    .from('job_summaries')
+    .select('sections')
+    .eq('job_id', jobId)
+    .maybeSingle();
+  if (cached?.sections) return cached.sections as unknown as DescriptionSection[];
+
+  if (!isLlmEnabled()) return null;
+
+  const { data: job } = await supabase
+    .from('jobs')
+    .select('description')
+    .eq('id', jobId)
+    .maybeSingle();
+  if (!job?.description) return null;
+
+  const sections = await reformatDescription(job.description);
+  if (!sections) return null;
+
+  if (hasServiceRole()) {
+    const { error } = await createServiceClient()
+      .from('job_summaries')
+      .insert({ job_id: jobId, sections: sections as unknown as Json, model: HAIKU_MODEL });
+    // A unique-violation means a concurrent open cached it first — not an error.
+    if (error && error.code !== '23505') {
+      console.error(`[feed] caching formatted description failed: ${error.message}`);
+    }
+  }
+
+  return sections;
 }

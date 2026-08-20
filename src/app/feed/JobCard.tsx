@@ -6,6 +6,7 @@ import type { DecisionAction, FeedStatus } from '@/lib/types';
 import type { FeedGroup } from './group';
 import { recordDecision } from './actions';
 import { formatAge, formatSalary } from './format';
+import { JobDescription } from './JobDescription';
 import { REASON_TAGS } from './reason-tags';
 
 const STATUS_LABEL: Record<FeedStatus, string> = {
@@ -216,14 +217,7 @@ export function JobCard({ job }: { job: FeedGroup }) {
         </div>
       ) : null}
 
-      {job.description ? (
-        <div className="border-t border-border pt-3">
-          <h4 className="mb-1.5 text-sm font-bold">The role</h4>
-          <p className="line-clamp-6 whitespace-pre-line text-sm leading-relaxed text-foreground/80">
-            {job.description}
-          </p>
-        </div>
-      ) : null}
+      <JobDescription jobId={job.job_id} raw={job.description} />
 
       {showApplyPrompt ? (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-accent/40 bg-accent/10 p-3 text-sm">
