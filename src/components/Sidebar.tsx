@@ -2,19 +2,15 @@ import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { cx } from '@/components/ui';
 import type { NavKey } from '@/components/NavBar';
+import { MobileNav } from '@/components/MobileNav';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { WeaveMark } from '@/components/WeaveMark';
 
 /**
- * Left sidebar for the signed-in app (feed / tracker / settings). Rendered once
- * by AppShell. Server Component — sign-out is a plain form POST, no client JS.
- *
- * Responsive without a drawer: a left column on md+, and a horizontal top strip
- * on narrow screens (the flex direction flips). The reskin can add a collapsible
- * drawer later; this keeps the structural pass simple.
- *
- * `isAdmin` gates the Admin link cosmetically only — the real boundary is the
- * server guard on /admin plus RLS.
+ * Left sidebar for the signed-in app. Desktop: a fixed left column. Mobile: a
+ * top bar with a slide-out drawer (MobileNav). Both render the same
+ * SidebarInner content. Server Component — reads the theme cookie for the
+ * toggle; sign-out is a plain form POST.
  */
 const LINKS: { key: NavKey; href: string; label: string }[] = [
   { key: 'feed', href: '/feed', label: 'Feed' },
@@ -23,33 +19,84 @@ const LINKS: { key: NavKey; href: string; label: string }[] = [
   { key: 'settings', href: '/settings', label: 'Settings' },
 ];
 
-export async function Sidebar({ active, isAdmin = false }: { active?: NavKey; isAdmin?: boolean }) {
+const ACTIVE_PILL =
+  'text-accent-fg [background-image:linear-gradient(180deg,var(--accent),var(--accent-strong))] shadow-[0_1px_2px_rgba(42,35,32,0.15)]';
+
+function initialsOf(nameOrEmail: string): string {
+  const base = nameOrEmail.includes('@') ? nameOrEmail.split('@')[0] : nameOrEmail;
+  return base
+    .split(/[\s._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((s) => s[0]?.toUpperCase() ?? '')
+    .join('');
+}
+
+export async function Sidebar({
+  active,
+  isAdmin = false,
+  userName,
+  userEmail,
+}: {
+  active?: NavKey;
+  isAdmin?: boolean;
+  userName?: string | null;
+  userEmail?: string | null;
+}) {
   const theme = (await cookies()).get('theme')?.value === 'dark' ? 'dark' : 'light';
-  const linkClass = (key: NavKey) =>
-    cx(
-      'shrink-0 rounded-lg px-3 py-2 text-sm font-medium transition',
-      active === key
-        ? 'bg-accent text-accent-fg'
-        : 'text-muted hover:bg-border/50 hover:text-foreground',
-    );
+
+  const inner = (
+    <SidebarInner
+      active={active}
+      isAdmin={isAdmin}
+      theme={theme}
+      userName={userName}
+      userEmail={userEmail}
+    />
+  );
 
   return (
-    <aside
-      className={cx(
-        'flex shrink-0 items-center gap-2 border-b border-border bg-surface px-4 py-3',
-        'md:sticky md:top-0 md:h-screen md:w-52 md:flex-col md:items-stretch md:gap-1',
-        'md:border-b-0 md:border-r md:px-3 md:py-4',
-      )}
-    >
-      <Link
-        href="/feed"
-        className="mr-2 flex shrink-0 items-center gap-2 md:mb-3 md:mr-0 md:px-3"
-      >
+    <>
+      <aside className="sticky top-0 hidden h-screen w-56 shrink-0 border-r border-border bg-surface md:block">
+        {inner}
+      </aside>
+      <MobileNav>{inner}</MobileNav>
+    </>
+  );
+}
+
+function SidebarInner({
+  active,
+  isAdmin,
+  theme,
+  userName,
+  userEmail,
+}: {
+  active?: NavKey;
+  isAdmin: boolean;
+  theme: 'light' | 'dark';
+  userName?: string | null;
+  userEmail?: string | null;
+}) {
+  const linkClass = (key: NavKey) =>
+    cx(
+      'flex items-center rounded-xl px-3 py-2 text-sm transition',
+      active === key
+        ? cx('font-semibold', ACTIVE_PILL)
+        : 'font-medium text-foreground/75 hover:bg-border/50 hover:text-foreground',
+    );
+
+  const displayName = userName?.trim() || userEmail?.split('@')[0] || 'Your account';
+  const initials = initialsOf(userName?.trim() || userEmail || 'W');
+
+  return (
+    <div className="flex h-full flex-col gap-1 px-3 py-4">
+      <Link href="/feed" className="mb-3 flex items-center gap-2 px-2">
         <WeaveMark size={26} />
         <span className="text-lg font-bold lowercase tracking-tight">weave</span>
       </Link>
 
-      <nav className="flex items-center gap-1 overflow-x-auto md:flex-col md:items-stretch md:overflow-visible">
+      <nav className="flex flex-col gap-1">
         {LINKS.map((l) => (
           <Link key={l.key} href={l.href} className={linkClass(l.key)}>
             {l.label}
@@ -62,17 +109,28 @@ export async function Sidebar({ active, isAdmin = false }: { active?: NavKey; is
         ) : null}
       </nav>
 
-      <div className="ml-auto flex shrink-0 items-center gap-1 md:ml-0 md:mt-auto">
-        <ThemeToggle initialTheme={theme} />
-        <form action="/auth/signout" method="post">
-          <button
-            type="submit"
-            className="rounded-lg px-3 py-2 text-sm font-medium text-muted transition hover:bg-border/50 hover:text-foreground"
-          >
-            Sign out
-          </button>
-        </form>
+      <div className="mt-auto flex flex-col gap-2 pt-3">
+        <div className="flex items-center justify-between px-1">
+          <ThemeToggle initialTheme={theme} />
+          <form action="/auth/signout" method="post">
+            <button
+              type="submit"
+              className="rounded-lg px-2 py-1.5 text-xs font-medium text-muted transition hover:bg-border/50 hover:text-foreground"
+            >
+              Sign out
+            </button>
+          </form>
+        </div>
+        <div className="flex items-center gap-2.5 rounded-xl px-1 py-1">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/15 text-xs font-bold text-accent">
+            {initials || 'W'}
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold">{displayName}</p>
+            {userEmail ? <p className="truncate text-xs text-muted">{userEmail}</p> : null}
+          </div>
+        </div>
       </div>
-    </aside>
+    </div>
   );
 }
