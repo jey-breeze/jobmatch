@@ -168,6 +168,38 @@ describe('extractSalaryFromDescription', () => {
     expect(extractSalaryFromDescription(text)).toEqual({ min, max, currency: 'USD' });
   });
 
+  // Separator variants. The em dash is the single highest-volume format in the
+  // corpus — Greenhouse pay-transparency footers render the range that way, and
+  // not accepting it silently dropped ~7k otherwise-parseable listings.
+  it.each([
+    ['em dash', 'Acquia is an equal opportunity (EEO) employer. Pay Range $120,000 — $135,000 USD', 120000, 135000],
+    ['en dash', 'Pay Range $120,000 – $135,000 USD', 120000, 135000],
+    ['unicode minus', 'Pay Range $120,000 − $135,000 USD', 120000, 135000],
+    ['"and"', 'The base pay range for this position is expected to be between $90,900 and $120,000 per year.', 90900, 120000],
+  ])('accepts a range separated by %s', (_label, text, min, max) => {
+    expect(extractSalaryFromDescription(text)).toEqual({ min, max, currency: 'USD' });
+  });
+
+  it('handles a currency code repeated before both figures', () => {
+    // "between CAD $96,400 and CAD $142,660" — the second figure carries its
+    // own currency code, which must not break the match.
+    const result = extractSalaryFromDescription(
+      'The base pay range for this position in British Columbia is expected to be between CAD $96,400 and CAD $142,660 per year.',
+    );
+    expect(result).toEqual({ min: 96400, max: 142660, currency: 'CAD' });
+  });
+
+  it('does not treat prose following "and" as the top of a range', () => {
+    // Real posting: a single salary followed by unrelated benefits amounts.
+    // Allowing "and" as a separator must not turn the $2,000 development
+    // stipend into the range's other end — better to report nothing.
+    expect(
+      extractSalaryFromDescription(
+        'This is a full-time position with a competitive annual salary of $100,000 and a generous benefits package that includes professional development, $2,000 in annual stipend.',
+      ),
+    ).toBeNull();
+  });
+
   it('picks up a non-USD currency code stated before the amount', () => {
     const result = extractSalaryFromDescription(
       "AbCellera's hiring range for this role is CAD $102,000 - $128,000 annually.",

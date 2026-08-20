@@ -328,8 +328,20 @@ const SALARY_ANCHOR_RE =
 // currency code, "range $" -> "NGE" — because [A-Z]{3} with /i matches any
 // 3 letters, not just genuine uppercase ones. The rest of the pattern can
 // stay case-insensitive; only this group must not.
-const SALARY_RANGE_RE =
-  /(\b[A-Z]{3}\b)?\s*\$\s*([\d,]+(?:\.\d{1,2})?)\s*([kK])?\s*(?:-|–|to|To)\s*\$?\s*([\d,]+(?:\.\d{1,2})?)\s*([kK])?/;
+// Separators seen between the two figures in real postings. The dash class
+// must cover more than ASCII "-": Greenhouse/Ashby pay-transparency boilerplate
+// overwhelmingly renders the range with an EM dash ("Pay Range $120,000 —
+// $135,000 USD"), and en dash, non-breaking hyphen, and the Unicode minus all
+// appear too. Missing the em dash alone dropped ~7k otherwise-parseable
+// listings. "and" covers the other common phrasing, "expected to be between
+// $90,900 and $120,000 per year" — it's safe here because the separator must
+// sit immediately between the two figures, so prose like "salary of $100,000
+// and a generous benefits package" doesn't match (no number follows "and"),
+// and the plausibility bounds reject anything that slips through.
+const SALARY_SEPARATOR = String.raw`(?:[-–—‐‑−]|to|To|and|AND|And)`;
+const SALARY_RANGE_RE = new RegExp(
+  String.raw`(\b[A-Z]{3}\b)?\s*\$\s*([\d,]+(?:\.\d{1,2})?)\s*([kK])?\s*${SALARY_SEPARATOR}\s*(?:[A-Z]{3}\s*)?\$?\s*([\d,]+(?:\.\d{1,2})?)\s*([kK])?`,
+);
 const SALARY_WINDOW_CHARS = 200;
 const MIN_PLAUSIBLE_ANNUAL_SALARY = 15_000;
 const MAX_PLAUSIBLE_ANNUAL_SALARY = 800_000;
