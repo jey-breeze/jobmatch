@@ -36,7 +36,7 @@ export async function AppShell({
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('onboarding_completed_at, is_admin')
+    .select('onboarding_completed_at, is_admin, full_name')
     .eq('id', user.id)
     .maybeSingle();
 
@@ -45,7 +45,12 @@ export async function AppShell({
   return (
     <div className="flex min-h-full flex-1 flex-col md:flex-row">
       <TimeZoneSync />
-      <Sidebar active={active} isAdmin={Boolean(profile.is_admin)} />
+      <Sidebar
+        active={active}
+        isAdmin={Boolean(profile.is_admin)}
+        userName={profile.full_name}
+        userEmail={user.email ?? null}
+      />
       <main className={cx('mx-auto w-full flex-1 px-4 py-6 sm:px-6', maxWidth)}>{children}</main>
     </div>
   );
