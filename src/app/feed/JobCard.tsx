@@ -2,9 +2,14 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { Alert, Button, Card, MatchRing, cx, scoreBand } from '@/components/ui';
-import type { DecisionAction, FeedStatus } from '@/lib/types';
+import type { DecisionAction, DescriptionSection, FeedStatus } from '@/lib/types';
 import type { FeedGroup } from './group';
-import { getJobDetail, recordDecision, type JobDetail } from './actions';
+import {
+  getFormattedDescription,
+  getJobDetail,
+  recordDecision,
+  type JobDetail,
+} from './actions';
 import { formatAge, formatSalary } from './format';
 import { JobDescription } from './JobDescription';
 import { JobFacts } from './JobFacts';
@@ -45,15 +50,40 @@ export function JobCard({ job }: { job: FeedGroup }) {
   // FeedSplit, so this remounts (and refetches) whenever the selection changes.
   const [detail, setDetail] = useState<JobDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(true);
+  // The reformatted description arrives separately — it takes seconds, and
+  // nothing else in the pane should wait on it.
+  const [sections, setSections] = useState<DescriptionSection[] | null>(null);
+  const [sectionsPending, setSectionsPending] = useState(false);
 
   useEffect(() => {
+    // No reset needed here: FeedSplit keys this component on job_id, so
+    // selecting a different job remounts it with fresh state.
     let active = true;
+
     getJobDetail(job.job_id).then((res) => {
-      if (active) {
-        setDetail(res);
-        setDetailLoading(false);
+      if (!active) return;
+      setDetail(res);
+      setDetailLoading(false);
+
+      if (res.sections) {
+        // Already cached — no second round trip.
+        setSections(res.sections);
+        return;
       }
+      if (!res.raw) return;
+
+      // Not cached: ask for it in the background while the user reads the raw
+      // text. If it never arrives, the raw text is a perfectly good outcome.
+      setSectionsPending(true);
+      getFormattedDescription(job.job_id)
+        .then((s) => {
+          if (active) setSections(s);
+        })
+        .finally(() => {
+          if (active) setSectionsPending(false);
+        });
     });
+
     return () => {
       active = false;
     };
@@ -252,9 +282,10 @@ export function JobCard({ job }: { job: FeedGroup }) {
       <JobFacts facts={detail?.facts ?? null} />
 
       <JobDescription
-        sections={detail?.sections ?? null}
+        sections={sections}
         raw={detail?.raw ?? null}
         loading={detailLoading}
+        reformatting={sectionsPending}
       />
 
       {showApplyPrompt ? (

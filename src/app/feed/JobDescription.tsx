@@ -14,10 +14,13 @@ export function JobDescription({
   sections,
   raw,
   loading,
+  reformatting,
 }: {
   sections: DescriptionSection[] | null;
   raw: string | null;
   loading: boolean;
+  /** Sections are being generated; the raw text is showing meanwhile. */
+  reformatting?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -26,7 +29,12 @@ export function JobDescription({
 
   return (
     <div className="border-t border-border pt-3">
-      <h4 className="mb-2 text-sm font-bold">The role</h4>
+      <div className="mb-2 flex items-baseline gap-2">
+        <h4 className="text-sm font-bold">The role</h4>
+        {reformatting ? (
+          <span className="text-xs text-muted">tidying this up…</span>
+        ) : null}
+      </div>
 
       {loading ? (
         <div className="space-y-2" aria-hidden="true">
