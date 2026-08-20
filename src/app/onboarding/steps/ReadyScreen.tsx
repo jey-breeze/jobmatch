@@ -1,0 +1,218 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import type { MatchCounts } from '@/lib/onboarding/counts';
+import { receiptLine, type RefineState } from '@/lib/onboarding/refine';
+import type { ResumeSignal } from '@/lib/types';
+import { finishOnboarding, getPanelData, type PreviewMatch } from '../flow-actions';
+import { WeavingMark } from '../components/WeavingMark';
+
+/**
+ * Screen 07 — Ready. First value, no confetti.
+ *
+ * The payoff: one real job, scored, with somewhere to go. Onboarding is marked
+ * complete on arrival rather than behind a button — the user has finished the
+ * flow, and gating the flag on a click would strand anyone who closes the tab
+ * here and has to walk all six screens again.
+ *
+ * Every CTA points somewhere that exists. The prototype's "Draft my
+ * application", "Sharpen my résumé" and "Import applications" describe features
+ * this app doesn't have yet, so rather than ship three buttons that do nothing,
+ * each one keeps its intent and points at the real surface that serves it.
+ * Flagged in the PR — they should become the drafted-application flow once that
+ * exists.
+ */
+
+const STRAND_INTERVAL_MS = 175; // four strands over ~700ms, per the handoff
+
+export function ReadyScreen({
+  signal,
+  refine,
+  titles,
+  locations,
+  workModes,
+  industries,
+  seniority,
+  intentLabel,
+}: {
+  signal: ResumeSignal | null;
+  refine: RefineState;
+  titles: string[];
+  locations: string[];
+  workModes: string[];
+  industries: string[];
+  seniority: string[];
+  intentLabel: string;
+}) {
+  const [counts, setCounts] = useState<MatchCounts | null>(null);
+  const [preview, setPreview] = useState<PreviewMatch | null>(null);
+  const [strands, setStrands] = useState(0);
+  const finished = useRef(false);
+
+  // Reaching this screen IS completing onboarding.
+  useEffect(() => {
+    if (finished.current) return;
+    finished.current = true;
+    void finishOnboarding();
+  }, []);
+
+  useEffect(() => {
+    getPanelData(
+      {
+        titles,
+        locations,
+        remoteModes: workModes,
+        dealbreakers: refine.dealbreakers,
+        salaryFloor: refine.floorOn ? refine.floor * 1000 : null,
+        hideUnlisted: refine.unlisted === 'hide',
+        target: refine.target * 1000,
+      },
+      signal,
+    ).then((data) => {
+      if (data.counts) setCounts(data.counts);
+      setPreview(data.preview);
+    });
+  }, [titles, locations, workModes, refine, signal]);
+
+  // The mark finishes weaving as the screen settles. No confetti — the handoff
+  // is explicit, and the completion IS the mark becoming whole.
+  useEffect(() => {
+    if (strands >= 4) return;
+    const t = setTimeout(() => setStrands((n) => n + 1), STRAND_INTERVAL_MS);
+    return () => clearTimeout(t);
+  }, [strands]);
+
+  const pills = [
+    seniority.length > 0 ? seniority.map(cap).join(' · ') : null,
+    industries.length > 0 ? industries.slice(0, 2).join(' · ') : null,
+    [locations[0], workModes.includes('remote') ? 'Remote' : null].filter(Boolean).join(' · ') ||
+      null,
+    `$${refine.target}k target`,
+  ].filter((p): p is string => Boolean(p));
+
+  return (
+    <div className="wv-ink-bg wv-card mx-auto flex min-h-dvh w-full max-w-[1000px] flex-col overflow-hidden rounded-none md:min-h-[560px] md:flex-row md:rounded-2xl">
+      <div className="flex min-w-0 flex-1 flex-col px-[22px] py-8 text-[var(--wv-on-dark)] md:px-10 md:py-10">
+        <div className="mb-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--wv-on-dark-soft)]">
+          Your Weave is ready
+        </div>
+
+        <div className="max-w-[24ch] text-[34px] font-normal leading-[1.05] tracking-[-0.02em] md:text-[46px]">
+          {counts
+            ? `${counts.strong.toLocaleString()} of these are strong fits. Start with this one.`
+            : 'Your shortlist is ready.'}
+        </div>
+
+        {preview ? (
+          <div className="mt-6 rounded-[14px] bg-[var(--wv-bg)] px-5 py-[18px] text-[var(--wv-ink)]">
+            <div className="flex flex-wrap items-baseline gap-x-[10px] gap-y-1">
+              <span className="text-[17px] font-bold">{preview.title}</span>
+              <span className="ml-auto rounded-full bg-[var(--wv-accent-soft)] px-[10px] py-[3px] text-[12px] font-bold text-[var(--wv-accent-strong)]">
+                {preview.score}% match
+              </span>
+            </div>
+            <div className="mt-1 text-[13.5px] text-[var(--wv-muted)]">
+              {[
+                preview.company,
+                formatPay(preview.salaryMin, preview.salaryMax),
+                preview.remoteMode === 'remote' ? 'remote' : preview.location,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </div>
+            <div className="mt-[14px] flex flex-wrap items-center gap-[10px]">
+              <Link
+                href="/feed"
+                className="rounded-[10px] bg-[var(--wv-accent-strong)] px-[18px] py-[10px] text-[14px] font-bold text-white transition-colors duration-150 hover:bg-[var(--wv-accent-press)]"
+              >
+                Open my feed
+              </Link>
+              <span className="text-[13px] text-[var(--wv-muted)]">
+                this role is at the top of it
+              </span>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="mt-4 grid grid-cols-1 gap-[10px] sm:grid-cols-3">
+          <SecondaryTile
+            href="/feed"
+            title={counts ? `See all ${counts.total.toLocaleString()}` : 'See all matches'}
+            sub={
+              counts
+                ? `${counts.strong} strong · ${counts.unlisted} with no pay posted`
+                : 'your full list'
+            }
+          />
+          <SecondaryTile
+            href="/settings/resume"
+            title="Check what we read"
+            sub={
+              signal
+                ? `${signal.skills.length} skills, ${signal.titles.length} titles`
+                : 'review the parse'
+            }
+          />
+          <SecondaryTile
+            href="/tracker"
+            title="Track applications"
+            sub="saved and applied roles land here"
+          />
+        </div>
+
+        <div className="mt-auto pt-6 text-[13px] leading-[1.5] text-[rgba(245,237,230,.55)]">
+          {receiptLine(refine)} Adjust any of it from your profile.
+        </div>
+      </div>
+
+      <div
+        className="flex w-full shrink-0 flex-col items-center gap-4 border-t px-6 py-8 md:w-72 md:border-l md:border-t-0 md:py-[26px]"
+        style={{ borderColor: 'rgba(245,237,230,.12)' }}
+      >
+        <WeavingMark size={112} strands={strands} />
+        <div className="flex flex-wrap justify-center gap-1.5">
+          {pills.map((pill) => (
+            <span
+              key={pill}
+              className="rounded-full px-[11px] py-[5px] text-[12.5px]"
+              style={{ background: 'rgba(245,237,230,.1)', color: 'rgba(245,237,230,.8)' }}
+            >
+              {pill}
+            </span>
+          ))}
+          <span
+            className="rounded-full px-[11px] py-[5px] text-[12.5px]"
+            style={{ background: 'rgba(231,113,75,.25)', color: 'var(--wv-on-dark-soft)' }}
+          >
+            {intentLabel}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SecondaryTile({ href, title, sub }: { href: string; title: string; sub: string }) {
+  return (
+    <Link
+      href={href}
+      className="rounded-xl px-[14px] py-[15px] transition-colors duration-150"
+      style={{ background: 'rgba(245,237,230,.08)' }}
+    >
+      <div className="text-[14.5px] font-bold text-[var(--wv-on-dark)]">{title}</div>
+      <div className="mt-[3px] text-[12.5px] text-[rgba(242,180,140,.8)]">{sub}</div>
+    </Link>
+  );
+}
+
+function formatPay(min: number | null, max: number | null): string | null {
+  if (min == null && max == null) return null;
+  const k = (n: number) => `$${Math.round(n / 1000)}k`;
+  if (min != null && max != null) return `${k(min)}–${k(max)}`;
+  return k((min ?? max) as number);
+}
+
+function cap(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MatchCounts } from '@/lib/onboarding/counts';
 import type { ResumeSignal } from '@/lib/types';
-import { getPanelData, type PreviewMatch } from '../actions';
+import { getPanelData, type PreviewMatch } from '../flow-actions';
 import { LiveBar, LivePanel } from '../LivePanel';
 import { AddChip, Chip, GroupLabel } from '../components/Chip';
 import { StepDiamonds } from '../components/StepDiamonds';
