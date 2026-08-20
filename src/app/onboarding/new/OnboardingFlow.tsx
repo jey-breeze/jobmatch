@@ -3,6 +3,7 @@
 import { useCallback, useState, useTransition } from 'react';
 import type { ResumeSignal } from '@/lib/types';
 import { saveResumeText, uploadResume } from '../actions';
+import { GhostButton, PrimaryButton } from './components/chrome';
 import { StartScreen } from './steps/StartScreen';
 import { ParsingScreen } from './steps/ParsingScreen';
 import { ParseFailedScreen } from './steps/ParseFailedScreen';
@@ -10,6 +11,7 @@ import { ConfirmScreen, type ConfirmValue } from './steps/ConfirmScreen';
 import { IntentScreen, type IntentValue } from './steps/IntentScreen';
 import { TasteScreen, type TasteValue } from './steps/TasteScreen';
 import { saveAnswers } from './actions';
+import { completeOnboarding } from '../actions';
 import type { MatchCounts } from '@/lib/onboarding/counts';
 
 /**
@@ -233,20 +235,32 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
     );
   }
 
-  // Placeholder until screens 06-07 land, so the flow is reviewable end-to-end
-  // without pretending the rest exists.
+  // Screens 06-07 are still to come. Since /onboarding now routes here, this
+  // placeholder must be able to FINISH — otherwise the auth gate would bounce
+  // an un-onboarded user back to a flow with no exit, forever.
   return (
     <div className="wv-onb mx-auto max-w-[1000px] rounded-2xl p-10 text-center">
       <p className="text-[15px] text-[var(--wv-muted)]">
-        Screen {screen === 'ready' ? '07 (Ready)' : '06 (Refine)'} is not built yet.
+        Screen {screen === 'ready' ? '07 (Ready)' : '06 (Refine)'} is still being built.
       </p>
-      <button
-        type="button"
-        onClick={() => setScreen('taste')}
-        className="mt-4 text-[14px] font-medium text-[var(--wv-accent-strong)] underline"
-      >
-        Back to Taste
-      </button>
+      <p className="mx-auto mt-2 max-w-[46ch] text-[13.5px] text-[var(--wv-muted)]">
+        Your answers so far are saved. You can finish now and refine salary, company stage and
+        deal-breakers later from Settings.
+      </p>
+      <div className="mt-5 flex items-center justify-center gap-3">
+        <GhostButton onClick={() => setScreen('taste')}>Back</GhostButton>
+        <PrimaryButton
+          onClick={() => {
+            startTransition(async () => {
+              await saveAnswers({ step: 7 });
+              // Sets onboarding_completed_at and redirects to /feed.
+              await completeOnboarding();
+            });
+          }}
+        >
+          Finish and see my matches
+        </PrimaryButton>
+      </div>
     </div>
   );
 }
