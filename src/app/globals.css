@@ -68,6 +68,87 @@ body {
   color: var(--foreground);
 }
 
+/* ---------------------------------------------------------------- onboarding
+   The onboarding handoff specifies its own palette, and several values differ
+   slightly from the app tokens above (muted #6B615A vs #8a7f74, accent-strong
+   #A8492C vs #b04e2f, success #4F7A5A vs #3f7d5e). The handoff calls colors
+   final, so they're scoped here rather than shifting the whole app's palette.
+
+   Deliberately theme-independent: onboarding is a one-time, self-contained
+   flow whose design is built on a cream page with two ink screens, and the
+   handoff specifies no dark variant. It stays light in both themes; the app
+   proper picks up the theme again once onboarding completes.
+
+   Accessibility (from the handoff): #C65D3B is 4.1:1 on the cream background —
+   fine for >=24px display type, borders and graphics, but it FAILS AA for body
+   text. Use --wv-accent-strong for accent text below 24px and for any filled
+   control carrying white text. */
+.wv-onb {
+  --wv-bg: #faf6f0;
+  --wv-surface: #ffffff;
+  --wv-ink: #2a2320;
+  --wv-muted: #6b615a;
+  --wv-line: rgba(42, 35, 32, 0.12);
+  --wv-line-strong: rgba(42, 35, 32, 0.18);
+  --wv-accent: #c65d3b;
+  --wv-accent-strong: #a8492c;
+  --wv-accent-press: #8f3d22;
+  --wv-accent-soft: #fbeee6;
+  --wv-success: #4f7a5a;
+  --wv-on-dark: #f5ede6;
+  --wv-on-dark-soft: #f2b48c;
+  --wv-on-dark-accent: #e7714b;
+
+  background: var(--wv-bg);
+  color: var(--wv-ink);
+}
+
+/* Panel/card float from the handoff's shadow scale. */
+.wv-card {
+  box-shadow: 0 12px 34px rgba(42, 35, 32, 0.09);
+}
+
+/* Screens 02 and 07 sit on ink with the woven texture. */
+.wv-ink-bg {
+  background-color: #2a2320;
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(231, 113, 75, 0.1) 0 10px,
+    rgba(231, 113, 75, 0) 10px 22px
+  );
+}
+
+/* Content enters at 240ms ease-out; controls change state at 150ms. */
+.wv-enter {
+  animation: wv-enter 240ms ease-out both;
+}
+
+@keyframes wv-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The handoff asks for reduced motion to drop transforms but keep opacity. */
+@media (prefers-reduced-motion: reduce) {
+  .wv-enter {
+    animation: wv-fade 240ms ease-out both;
+  }
+  @keyframes wv-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
 /* Feed master-detail: on desktop the detail pane slides open via flex-basis
    (interpolatable, so it animates — grid-template-columns with mixed fr/minmax
    does not). Mobile stacks (handled with utility classes in FeedSplit). */
