@@ -8,7 +8,7 @@ import { FeedFilters, type CountryOption, type SourceOption } from './FeedFilter
 import { FeedTabs } from './FeedTabs';
 import { groupFeedItems } from './group';
 import { FeedSplit } from './FeedSplit';
-import { mapFeedRow } from './map-row';
+import { mapFeedRow, type FeedListRow } from './map-row';
 import { Pagination } from './Pagination';
 import { feedHref, parseFeedQuery, type FeedQuery } from './query';
 import { RefreshFeedButton } from './RefreshFeedButton';
@@ -35,9 +35,16 @@ export default async function FeedPage({
 
   const query = parseFeedQuery(await searchParams);
 
+  // Deliberately exclude the two heavy columns — `description` (~6.6 MB across a
+  // full feed) and `signals` (~1.7 MB) — from the list query. The list rows and
+  // grouping never use them; only the one open job's detail pane does, and it
+  // fetches them lazily on select (getJobDetail). Selecting `*` here shipped
+  // ~8.6 MB per navigation and made every tab/filter change take seconds.
   const { data: feedRows, error: feedError } = await supabase
     .from('job_feed')
-    .select('*')
+    .select(
+      'job_id, title, company, location, remote_mode, salary_min, salary_max, salary_currency, url, source_type, source_name, posted_at, first_seen_at, score, reasoning, scored_by, scored_at, status',
+    )
     .eq('user_id', user.id)
     // Best match first; among similar scores, the fresher listing wins. Age is
     // shown on each card but never overrides score — a strong old-but-still-open
@@ -51,7 +58,7 @@ export default async function FeedPage({
     );
   }
 
-  const allItems = (feedRows ?? [])
+  const allItems = ((feedRows ?? []) as FeedListRow[])
     .map(mapFeedRow)
     .filter((item) => item !== null);
 

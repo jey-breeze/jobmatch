@@ -1,38 +1,28 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { cx } from '@/components/ui';
 import type { DescriptionSection } from '@/lib/types';
-import { getFormattedDescription } from './actions';
 
 /**
- * "The role" section of the detail pane. On open it fetches the LLM-reformatted
- * sections (cached per job, computed lazily the first time any user opens it);
- * a skeleton shows while it loads. Falls back to the raw description (clamped +
- * expandable) when the LLM is off or the reform fails.
- *
- * Reset per job by keying the parent JobCard on job_id, so this remounts with
- * fresh state when the selected job changes.
+ * "The role" section of the detail pane. The parent JobCard fetches the job's
+ * detail once on open (getJobDetail) and passes the result here: LLM-reformatted
+ * `sections` (cached per job) when available, otherwise the `raw` description
+ * (clamped + expandable). A skeleton shows while the parent's fetch is in flight.
  */
-export function JobDescription({ jobId, raw }: { jobId: string; raw: string | null }) {
-  const [sections, setSections] = useState<DescriptionSection[] | null>(null);
-  const [loading, setLoading] = useState(true);
+export function JobDescription({
+  sections,
+  raw,
+  loading,
+}: {
+  sections: DescriptionSection[] | null;
+  raw: string | null;
+  loading: boolean;
+}) {
   const [expanded, setExpanded] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    getFormattedDescription(jobId).then((res) => {
-      if (active) {
-        setSections(res);
-        setLoading(false);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [jobId]);
-
-  if (!raw) return null;
+  // Nothing to show once loaded and there's no content either way.
+  if (!loading && !sections && !raw) return null;
 
   return (
     <div className="border-t border-border pt-3">
@@ -67,7 +57,7 @@ export function JobDescription({ jobId, raw }: { jobId: string; raw: string | nu
             </div>
           ))}
         </div>
-      ) : (
+      ) : raw ? (
         <div>
           <p
             className={cx(
@@ -87,7 +77,7 @@ export function JobDescription({ jobId, raw }: { jobId: string; raw: string | nu
             </button>
           ) : null}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -9,7 +9,7 @@ import { HAIKU_MODEL, isLlmEnabled } from '@/lib/llm';
 import { reformatDescription } from '@/lib/description-format';
 import { stageForDecision } from '@/lib/tracker/seed';
 import type { Json } from '@/lib/db';
-import type { DecisionAction, DescriptionSection } from '@/lib/types';
+import type { DecisionAction, DescriptionSection, MatchResult } from '@/lib/types';
 
 export interface RecordDecisionResult {
   error: string | null;
@@ -152,42 +152,70 @@ export async function refreshFeed(): Promise<RefreshFeedResult> {
   }
 }
 
+export interface JobDetail {
+  /** This user's match signals — the "why this matched" bars, chips, deal-breakers. */
+  signals: MatchResult['signals'] | null;
+  /** Description reorganized into clean sections (cached / LLM), or null. */
+  sections: DescriptionSection[] | null;
+  /** Raw description — the fallback the UI shows when `sections` is null. */
+  raw: string | null;
+}
+
+const EMPTY_DETAIL: JobDetail = { signals: null, sections: null, raw: null };
+
 /**
- * Returns a job's description reorganized into clean sections. Cached in
- * job_summaries (computed once per job, shared across users). Returns null when
- * uncached and the LLM is disabled/fails — the caller falls back to raw text.
- * The reform runs server-side (guarded); the cache write uses the service role,
- * so `jobs` stays ingestion-only and users can't inject summary content.
+ * Fetches the heavy detail for a single open job: the user's match signals plus
+ * the reformatted (or raw) description. The feed list query deliberately omits
+ * both `signals` and `description` — at ~8.6 MB across a full feed they made
+ * every tab/filter change take seconds — so the detail pane loads them lazily
+ * here, once, per opened job.
+ *
+ * Formatted sections are cached in `job_summaries` (computed once per job,
+ * shared across users). The reform runs server-side (guarded); the cache write
+ * uses the service role, so `jobs` stays ingestion-only and users can't inject
+ * summary content. Returns raw text alongside so the UI can fall back when the
+ * LLM is disabled or the reform fails.
  */
-export async function getFormattedDescription(
-  jobId: string,
-): Promise<DescriptionSection[] | null> {
-  if (!jobId) return null;
+export async function getJobDetail(jobId: string): Promise<JobDetail> {
+  if (!jobId) return EMPTY_DETAIL;
 
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return null;
+  if (!user) return EMPTY_DETAIL;
 
+  // This user's match signals for the job (scoped by user_id; RLS enforces it).
+  const { data: match } = await supabase
+    .from('job_matches')
+    .select('signals')
+    .eq('user_id', user.id)
+    .eq('job_id', jobId)
+    .maybeSingle();
+  const signals = (match?.signals as unknown as MatchResult['signals']) ?? null;
+
+  // Cached formatted sections? A hit needs no raw text and no LLM call.
   const { data: cached } = await supabase
     .from('job_summaries')
     .select('sections')
     .eq('job_id', jobId)
     .maybeSingle();
-  if (cached?.sections) return cached.sections as unknown as DescriptionSection[];
+  if (cached?.sections) {
+    return { signals, sections: cached.sections as unknown as DescriptionSection[], raw: null };
+  }
 
-  if (!isLlmEnabled()) return null;
-
+  // No cached sections — load the raw description (fallback + LLM input).
   const { data: job } = await supabase
     .from('jobs')
     .select('description')
     .eq('id', jobId)
     .maybeSingle();
-  if (!job?.description) return null;
+  const raw = job?.description ?? null;
 
-  const sections = await reformatDescription(job.description);
-  if (!sections) return null;
+  if (!isLlmEnabled() || !raw) return { signals, sections: null, raw };
+
+  const sections = await reformatDescription(raw);
+  if (!sections) return { signals, sections: null, raw };
 
   if (hasServiceRole()) {
     const { error } = await createServiceClient()
@@ -199,5 +227,5 @@ export async function getFormattedDescription(
     }
   }
 
-  return sections;
+  return { signals, sections, raw };
 }
