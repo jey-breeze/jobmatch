@@ -48,14 +48,30 @@ export function ReadyScreen({
   const [counts, setCounts] = useState<MatchCounts | null>(null);
   const [preview, setPreview] = useState<PreviewMatch | null>(null);
   const [strands, setStrands] = useState(0);
+  const [scored, setScored] = useState<number | null>(null);
   const finished = useRef(false);
 
-  // Reaching this screen IS completing onboarding.
+  // Reaching this screen IS completing onboarding — and it's where the feed
+  // gets filled. Nothing else scored a new user's matches, so without this the
+  // user landed on an empty feed straight after being told how many matches
+  // they had.
   useEffect(() => {
     if (finished.current) return;
     finished.current = true;
-    void finishOnboarding();
-  }, []);
+    finishOnboarding({
+      titles,
+      seniority,
+      locations,
+      industries,
+      remoteModes: workModes,
+      target: refine.target * 1000,
+      salaryFloor: refine.floor * 1000,
+      salaryFloorEnabled: refine.floorOn,
+      unlistedPay: refine.unlisted,
+      dealbreakers: refine.dealbreakers,
+      step: 7,
+    }).then((r) => setScored(r.scored));
+  }, [titles, seniority, locations, industries, workModes, refine]);
 
   useEffect(() => {
     getPanelData(
@@ -122,14 +138,23 @@ export function ReadyScreen({
                 .join(' · ')}
             </div>
             <div className="mt-[14px] flex flex-wrap items-center gap-[10px]">
-              <Link
-                href="/feed"
-                className="rounded-[10px] bg-[var(--wv-accent-strong)] px-[18px] py-[10px] text-[14px] font-bold text-white transition-colors duration-150 hover:bg-[var(--wv-accent-press)]"
-              >
-                Open my feed
-              </Link>
+              {scored === null ? (
+                // Deliberately not a link yet: sending the user to the feed
+                // before scoring finishes is exactly the empty-feed problem
+                // this screen exists to avoid.
+                <span className="rounded-[10px] bg-[rgba(42,35,32,.1)] px-[18px] py-[10px] text-[14px] font-bold text-[rgba(42,35,32,.4)]">
+                  Building your feed…
+                </span>
+              ) : (
+                <Link
+                  href="/feed"
+                  className="rounded-[10px] bg-[var(--wv-accent-strong)] px-[18px] py-[10px] text-[14px] font-bold text-white transition-colors duration-150 hover:bg-[var(--wv-accent-press)]"
+                >
+                  Open my feed
+                </Link>
+              )}
               <span className="text-[13px] text-[var(--wv-muted)]">
-                this role is at the top of it
+                {scored === null ? 'scoring your matches now' : 'this role is at the top of it'}
               </span>
             </div>
           </div>
