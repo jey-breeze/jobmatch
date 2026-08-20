@@ -59,6 +59,7 @@ export function ConfirmScreen({
   resumeSourced,
   value,
   onChange,
+  onCounts,
   onBack,
   onNext,
 }: {
@@ -67,6 +68,12 @@ export function ConfirmScreen({
   resumeSourced: string[];
   value: ConfirmValue;
   onChange: (next: ConfirmValue) => void;
+  /**
+   * Lifts the latest counts to the flow. Screen 04 shows the same number —
+   * intent changes what the app does with the list, never the list itself —
+   * so it reuses this rather than re-querying for an identical answer.
+   */
+  onCounts?: (counts: MatchCounts) => void;
   onBack: () => void;
   onNext: () => void;
 }) {
@@ -91,6 +98,11 @@ export function ConfirmScreen({
   );
 
   const { counts, preview, stale } = useLiveCounts(value, signal);
+
+  // Report counts upward as they land, so the next screen can carry them.
+  useEffect(() => {
+    if (counts) onCounts?.(counts);
+  }, [counts, onCounts]);
 
   function toggle(key: keyof ConfirmValue, option: string) {
     const current = value[key];
