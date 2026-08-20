@@ -25,6 +25,7 @@ export function LivePanel({
   progress,
   health,
   stats,
+  delta,
   children,
 }: {
   count: number | null;
@@ -33,6 +34,8 @@ export function LivePanel({
   /** Sentence under the count — health line, or the screen's explanation. */
   health: ReactNode;
   stats?: PanelStat[];
+  /** Change since the previous answer. Null when nothing has changed yet. */
+  delta?: number | null;
   children?: ReactNode;
 }) {
   return (
@@ -50,7 +53,19 @@ export function LivePanel({
           <span className="text-[46px] font-normal leading-none text-[var(--wv-accent-strong)] tabular-nums">
             {count.toLocaleString()}
           </span>
-          <span className="text-[13px] text-[var(--wv-muted)]">roles</span>
+          {delta ? (
+            // Signed, so a drop reads as a drop. Green for growth per the
+            // handoff; a reduction is muted rather than red — narrowing the
+            // list is the point of the flow, not an error.
+            <span
+              className="text-[13px] font-medium tabular-nums"
+              style={{ color: delta > 0 ? 'var(--wv-success)' : 'var(--wv-muted)' }}
+            >
+              {delta > 0 ? `+${delta}` : delta}
+            </span>
+          ) : (
+            <span className="text-[13px] text-[var(--wv-muted)]">roles</span>
+          )}
         </div>
       )}
 
