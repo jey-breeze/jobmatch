@@ -15,6 +15,7 @@ const EMPTY_SIGNALS: MatchResult['signals'] = {
   features: {
     title_match: 0,
     seniority_match: 0,
+    experience_match: 0,
     industry_match: 0,
     location_match: 0,
     remote_match: 0,

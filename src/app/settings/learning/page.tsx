@@ -9,6 +9,7 @@ import { ResetLearningButton } from './ResetLearningButton';
 const FEATURE_LABELS: Record<FeatureName, string> = {
   title_match: 'Title',
   seniority_match: 'Seniority',
+  experience_match: 'Experience',
   industry_match: 'Industry',
   location_match: 'Location',
   remote_match: 'Remote fit',

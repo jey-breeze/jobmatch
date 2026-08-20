@@ -22,7 +22,7 @@ function item(overrides: Partial<FeedItem>): FeedItem {
     reasoning: null,
     signals: {
       features: {
-        title_match: 0, seniority_match: 0, industry_match: 0, location_match: 0,
+        title_match: 0, seniority_match: 0, experience_match: 0, industry_match: 0, location_match: 0,
         remote_match: 0, salary_match: 0, company_size_match: 0, skills_match: 0, recency: 0,
       },
       explanations: [],
