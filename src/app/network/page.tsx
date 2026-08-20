@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { Alert } from '@/components/ui';
 import { createClient } from '@/lib/supabase/server';
+import { getLocalToday } from '@/lib/timezone';
 import type { Contact, ContactInteraction } from '@/lib/types';
 import { AddContact } from './AddContact';
 import { ContactCard } from './ContactCard';
@@ -24,7 +25,7 @@ export default async function NetworkPage() {
   }
 
   const contacts: Contact[] = rows ?? [];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = await getLocalToday();
 
   // Fetch all interactions once and group by contact, rather than a query per
   // card. Newest first so each card's log reads top-down.
