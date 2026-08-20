@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { Alert } from '@/components/ui';
 import { createClient } from '@/lib/supabase/server';
-import type { Contact } from '@/lib/types';
+import type { Contact, ContactInteraction } from '@/lib/types';
 import { AddContact } from './AddContact';
 import { ContactCard } from './ContactCard';
 
@@ -25,6 +25,22 @@ export default async function NetworkPage() {
 
   const contacts: Contact[] = rows ?? [];
   const today = new Date().toISOString().slice(0, 10);
+
+  // Fetch all interactions once and group by contact, rather than a query per
+  // card. Newest first so each card's log reads top-down.
+  const interactionsByContact = new Map<string, ContactInteraction[]>();
+  if (contacts.length > 0) {
+    const { data: interactions } = await supabase
+      .from('contact_interactions')
+      .select('id, contact_id, kind, occurred_on, note')
+      .eq('user_id', user.id)
+      .order('occurred_on', { ascending: false });
+    for (const row of interactions ?? []) {
+      const list = interactionsByContact.get(row.contact_id) ?? [];
+      list.push(row);
+      interactionsByContact.set(row.contact_id, list);
+    }
+  }
 
   return (
     <div>
@@ -53,7 +69,12 @@ export default async function NetworkPage() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {contacts.map((contact) => (
-            <ContactCard key={contact.id} contact={contact} today={today} />
+            <ContactCard
+              key={contact.id}
+              contact={contact}
+              interactions={interactionsByContact.get(contact.id) ?? []}
+              today={today}
+            />
           ))}
         </div>
       )}

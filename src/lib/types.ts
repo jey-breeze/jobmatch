@@ -99,6 +99,15 @@ export interface Contact {
   notes: string | null;
 }
 
+/** A logged touchpoint with a contact (Network interactions log). */
+export interface ContactInteraction {
+  id: string;
+  contact_id: string;
+  kind: string | null;
+  occurred_on: string;
+  note: string | null;
+}
+
 // ---------------------------------------------------------------- profile
 
 /** Structured onboarding answers. Never free text — scoring consumes these directly. */
