@@ -13,7 +13,7 @@ export default async function SignupPage({
   return (
     <div className="flex flex-1 items-center justify-center p-6">
       <Card className="w-full max-w-sm">
-        <h1 className="mb-6 text-lg font-semibold">Create your JobMatch account</h1>
+        <h1 className="mb-6 text-lg font-semibold">Create your Weave account</h1>
         <SignupForm next={next} />
       </Card>
     </div>

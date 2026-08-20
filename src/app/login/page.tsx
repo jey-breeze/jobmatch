@@ -14,7 +14,7 @@ export default async function LoginPage({
   return (
     <div className="flex flex-1 items-center justify-center p-6">
       <Card className="w-full max-w-sm">
-        <h1 className="mb-6 text-lg font-semibold">Sign in to JobMatch</h1>
+        <h1 className="mb-6 text-lg font-semibold">Sign in to Weave</h1>
         <LoginForm next={next} initialError={initialError} />
       </Card>
     </div>
