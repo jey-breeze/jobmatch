@@ -18,6 +18,7 @@ export function heuristicParseResume(text: string): ResumeSignal {
     const years_experience = extractYearsExperience(safeText);
     const titles = extractTitles(safeText);
     const seniority = inferSeniority(safeText, titles);
+    const location = extractLocation(safeText);
 
     return {
       skills: [...skills],
@@ -25,6 +26,7 @@ export function heuristicParseResume(text: string): ResumeSignal {
       titles,
       industries: [...industries],
       seniority,
+      location,
     };
   } catch {
     // A heuristic fallback must never throw — worst case, return nothing.
@@ -125,4 +127,36 @@ function inferSeniority(text: string, titles: string[]): SeniorityLevel | null {
 
   if (best) return best;
   return titles.length > 0 ? 'mid' : null;
+}
+
+/** "City, ST" or "City, State" — US-style, which is what the corpus is. */
+const LOCATION_RE = /\b([A-Z][a-z]+(?:[ -][A-Z][a-z]+){0,2}),\s*([A-Z]{2}|[A-Z][a-z]+(?:\s[A-Z][a-z]+)?)\b/;
+
+/**
+ * Best-effort "where are they based" from the résumé header.
+ *
+ * Only the first ~600 characters are considered: a résumé's own location sits
+ * in the contact block at the top, while the body is full of employer cities
+ * that would otherwise win. Deliberately conservative — a wrong location is
+ * worse than none, since onboarding pre-selects it and marks it as read from
+ * the résumé.
+ */
+export function extractLocation(text: string): string | null {
+  const header = text.slice(0, 600);
+  const match = header.match(LOCATION_RE);
+  if (!match) return null;
+
+  const [, city, region] = match;
+
+  // An all-caps two-letter region is a state code, and is accepted as-is. The
+  // check must come first and be case-SENSITIVE: "CO" (Colorado) collides with
+  // the company suffix "Co", so a case-insensitive suffix test would throw away
+  // every Colorado résumé.
+  if (/^[A-Z]{2}$/.test(region)) return `${city}, ${region}`;
+
+  // Otherwise the pair is two title-cased words, which "Acme, Inc" also
+  // satisfies — reject the forms that are company suffixes rather than places.
+  if (/^(Inc|LLC|Ltd|Corp|Company|GmbH|PLC|LLP|SA|BV)$/i.test(region)) return null;
+
+  return `${city}, ${region}`;
 }

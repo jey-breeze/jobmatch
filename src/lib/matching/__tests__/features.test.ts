@@ -140,6 +140,7 @@ describe('extractFeatures', () => {
         years_experience: 10,
         titles: ['Staff Engineer'],
         industries: ['fintech'],
+        location: null,
         seniority: 'staff',
       },
     };

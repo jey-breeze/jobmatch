@@ -18,6 +18,12 @@ import type { z } from 'zod';
 /** Cheap model for high-volume, low-stakes work (e.g. reformatting descriptions). */
 export const HAIKU_MODEL = 'claude-haiku-4-5';
 /**
+ * Escalation model for vision work Haiku can't read — a skewed, photographed
+ * or dense two-column résumé scan. Roughly 2x Haiku's cost per page, so it is
+ * only reached after Haiku returns nothing usable, never by default.
+ */
+export const SONNET_MODEL = 'claude-sonnet-5';
+/**
  * Model for guarded structured calls (scoring cold-start, resume parsing). On
  * Haiku for cost — these are frequent, low-stakes calls, and both callers fall
  * back to a deterministic path if the model can't deliver. Haiku 4.5 rejects
@@ -84,6 +90,73 @@ export async function structured<T extends z.ZodType>({
     return response.parsed_output ?? null;
   } catch (error) {
     // Never let an LLM failure break the request — the caller falls back.
+    console.error(`[llm:${label}] call failed`, error);
+    return null;
+  }
+}
+
+export interface StructuredPdfOptions<T extends z.ZodType> {
+  schema: T;
+  system: string;
+  prompt: string;
+  /** Raw PDF bytes, base64-encoded. */
+  pdfBase64: string;
+  /** Defaults to Haiku; callers escalate to a stronger model on failure. */
+  model?: string;
+  maxTokens?: number;
+  label: string;
+}
+
+/**
+ * Structured call over a PDF the model reads visually.
+ *
+ * This is the OCR path: Claude renders each page and reads it, so it works on
+ * scanned résumés that carry no text layer and would otherwise extract to an
+ * empty string. Going straight to the structured shape (rather than PDF -> raw
+ * text -> a second parse call) halves the cost, since the output is a handful
+ * of fields instead of the whole document.
+ *
+ * Returns null on refusal or error so the caller can escalate or fall back —
+ * never throws.
+ */
+export async function structuredFromPdf<T extends z.ZodType>({
+  schema,
+  system,
+  prompt,
+  pdfBase64,
+  model = HAIKU_MODEL,
+  maxTokens = 2048,
+  label,
+}: StructuredPdfOptions<T>): Promise<z.infer<T> | null> {
+  if (!isLlmEnabled()) return null;
+
+  try {
+    const response = await getClient().messages.parse({
+      model,
+      max_tokens: maxTokens,
+      system,
+      output_config: { format: zodOutputFormat(schema) },
+      messages: [
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'document',
+              source: { type: 'base64', media_type: 'application/pdf', data: pdfBase64 },
+            },
+            { type: 'text', text: prompt },
+          ],
+        },
+      ],
+    });
+
+    if (response.stop_reason === 'refusal') {
+      console.error(`[llm:${label}] request refused`, response.stop_details);
+      return null;
+    }
+
+    return response.parsed_output ?? null;
+  } catch (error) {
     console.error(`[llm:${label}] call failed`, error);
     return null;
   }
