@@ -118,6 +118,46 @@ export function MatchBadge({ score }: { score: number }) {
   );
 }
 
+/** Match strength label + pill classes: Strong ≥75, Partial 50–74, Low below. */
+export function scoreBand(score: number): { label: string; className: string } {
+  if (score >= 75) return { label: 'Strong', className: 'bg-success/15 text-success' };
+  if (score >= 50) return { label: 'Partial', className: 'bg-warning/15 text-warning' };
+  return { label: 'Low', className: 'bg-muted/15 text-muted' };
+}
+
+/**
+ * Circular match indicator — a clay progress arc with the score in the center.
+ * The signature Feed element. Band strength is shown separately (scoreBand).
+ */
+export function MatchRing({ score, size = 54 }: { score: number; size?: number }) {
+  const stroke = 5;
+  const r = (size - stroke) / 2;
+  const circ = 2 * Math.PI * r;
+  const dash = (Math.max(0, Math.min(100, score)) / 100) * circ;
+  const c = size / 2;
+  return (
+    <div className="relative shrink-0" style={{ width: size, height: size }} title="Match score">
+      <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
+        <circle cx={c} cy={c} r={r} fill="none" stroke="var(--border)" strokeWidth={stroke} />
+        <circle
+          cx={c}
+          cy={c}
+          r={r}
+          fill="none"
+          stroke="var(--accent)"
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={`${dash} ${circ}`}
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-sm font-bold leading-none tabular-nums">{score}</span>
+        <span className="mt-0.5 text-[9px] leading-none text-muted">match</span>
+      </div>
+    </div>
+  );
+}
+
 export function Alert({
   tone = 'info',
   children,
