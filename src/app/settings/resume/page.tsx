@@ -4,10 +4,11 @@ import { createClient } from '@/lib/supabase/server';
 import { EMPTY_RESUME_SIGNAL, type ResumeSignal } from '@/lib/types';
 import { ReuploadForm } from './ReuploadForm';
 
+// Loom tokens, so the pill adapts to light/dark without `dark:` overrides.
 const STATUS_TONE: Record<string, string> = {
-  parsed: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
-  pending: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
-  failed: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300',
+  parsed: 'bg-success/15 text-success',
+  pending: 'bg-warning/15 text-warning',
+  failed: 'bg-danger/15 text-danger',
 };
 
 export default async function ResumeSettingsPage() {
@@ -78,7 +79,7 @@ export default async function ResumeSettingsPage() {
                       signal.skills.map((skill) => (
                         <span
                           key={skill}
-                          className="rounded-full bg-border/60 px-2 py-0.5 text-xs"
+                          className="rounded-full bg-accent/10 px-2.5 py-0.5 text-xs font-medium text-accent"
                         >
                           {skill}
                         </span>

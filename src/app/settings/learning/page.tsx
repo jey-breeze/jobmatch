@@ -88,7 +88,7 @@ export default async function LearningSettingsPage() {
               {positive.map(([token, value]) => (
                 <li key={token} className="flex items-center justify-between gap-2">
                   <span className="truncate text-muted">{token}</span>
-                  <span className="tabular-nums text-emerald-700 dark:text-emerald-400">
+                  <span className="tabular-nums font-semibold text-success">
                     +{value.toFixed(2)}
                   </span>
                 </li>
@@ -106,7 +106,7 @@ export default async function LearningSettingsPage() {
               {negative.map(([token, value]) => (
                 <li key={token} className="flex items-center justify-between gap-2">
                   <span className="truncate text-muted">{token}</span>
-                  <span className="tabular-nums text-red-700 dark:text-red-400">
+                  <span className="tabular-nums font-semibold text-danger">
                     {value.toFixed(2)}
                   </span>
                 </li>

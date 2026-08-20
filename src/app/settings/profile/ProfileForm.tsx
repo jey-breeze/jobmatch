@@ -44,24 +44,31 @@ function CheckboxGroup({
   name,
   options,
   defaults,
+  tone = 'accent',
 }: {
   name: string;
   options: readonly string[];
   defaults: readonly string[];
+  /** Deal-breakers are penalties, so they highlight in danger rather than accent. */
+  tone?: 'accent' | 'danger';
 }) {
+  const checkedRing =
+    tone === 'danger'
+      ? 'has-[:checked]:border-danger has-[:checked]:bg-danger/10 has-[:checked]:text-danger'
+      : 'has-[:checked]:border-accent has-[:checked]:bg-accent/10';
   return (
     <div className="flex flex-wrap gap-2">
       {options.map((opt) => (
         <label
           key={opt}
-          className="flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent/10"
+          className={`flex cursor-pointer items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-sm transition ${checkedRing}`}
         >
           <input
             type="checkbox"
             name={name}
             value={opt}
             defaultChecked={defaults.includes(opt)}
-            className="accent-accent"
+            className={tone === 'danger' ? 'accent-[var(--danger)]' : 'accent-accent'}
           />
           {LABELS[opt] ?? opt}
         </label>
@@ -123,7 +130,12 @@ export function ProfileForm({ profile }: { profile: Profile }) {
       </Field>
 
       <Field label="Deal-breakers" help="Jobs flagging these are heavily penalized in scoring">
-        <CheckboxGroup name="dealbreakers" options={DEALBREAKERS} defaults={profile.dealbreakers} />
+        <CheckboxGroup
+          name="dealbreakers"
+          options={DEALBREAKERS}
+          defaults={profile.dealbreakers}
+          tone="danger"
+        />
       </Field>
 
       {state.error ? (
