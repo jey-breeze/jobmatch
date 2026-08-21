@@ -21,17 +21,25 @@ export const resumeSignalSchema = z.object({
 
 const SYSTEM_PROMPT = `You extract structured career signal from raw resume text for a job-matching app.
 Only report skills, titles, and industries that are actually present or clearly implied in the text.
+Do not fabricate information that is not supported by the text.
+
 "seniority" must be your best single overall assessment of the candidate's current level, chosen from
 the given enum — pick the closest match, never invent a level outside it.
+
 "education_level" is the highest degree the résumé shows the candidate has COMPLETED. Return null if
 no degree is stated, and never infer one from job titles or seniority. An in-progress or expected
 degree does not count as completed.
+
+"location" is where the CANDIDATE lives, and it comes only from the contact block at the top of the
+résumé — the lines with their name, email and phone. Employer addresses, office locations, and the
+cities attached to past roles are NOT the candidate's location, even when the résumé lists only one
+city. Many résumés give no location at all; when the contact block does not state one, return null.
+Returning null is always correct there — a guessed city silently filters the user's job search to the
+wrong part of the country.
+
 Return at most 15 skills, 8 titles and 8 industries — the most significant ones, strongest first.
-Nothing downstream reads past those, so extra entries only cost the user waiting time. If the resume gives no
-signal for a field, return an empty array (or null for years_experience/seniority/location). "location"
-is where the candidate is based as written on the resume ("Denver, CO") — not an employer's address, and
-null if the resume does not say. Do not fabricate
-information that is not supported by the text.`;
+Nothing downstream reads past those, so extra entries only cost the user waiting time. If the résumé
+gives no signal for a field, return an empty array (or null for years_experience/seniority/location).`;
 
 /**
  * Turns raw resume text into a structured `ResumeSignal`.

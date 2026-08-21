@@ -284,52 +284,87 @@ export async function scoreNewJobsForUser(
  * learned state. Called after a decision so the nudge is immediately visible.
  * Reuses the stored cold-start score rather than re-calling the LLM.
  */
+/** Rows per page. Scoring reads job descriptions, so pages stay small. */
+const RESCORE_PAGE = 250;
+
+/**
+ * Recompute every stored match for a user against the current profile, résumé
+ * signal and learned weights.
+ *
+ * Paginates by `job_id`. It used to take `limit = 300` and issue one query,
+ * which quietly did the wrong thing in two ways: a user with more than 300
+ * matches kept stale scores on the remainder — so the feed sorted fresh scores
+ * against old ones — and lifting the cap without paging would have hit
+ * PostgREST's silent 1000-row ceiling and looked like it worked.
+ *
+ * `limit` is now opt-in and means "stop after this many"; the default is every
+ * match the user has.
+ */
 export async function rescoreExistingMatches(
   supabase: SupabaseClient<Database>,
   userId: string,
-  limit = 300,
+  limit: number | null = null,
 ): Promise<number> {
   const matchProfile = await loadMatchProfile(supabase, userId);
   if (!matchProfile) return 0;
 
   const state = await loadScoringState(supabase, userId);
 
-  const { data: matches } = await supabase
-    .from('job_matches')
-    .select('job_id, signals, jobs(*)')
-    .eq('user_id', userId)
-    .limit(limit);
+  let after: string | null = null;
+  let total = 0;
 
-  if (!matches || matches.length === 0) return 0;
+  for (;;) {
+    const room = limit === null ? RESCORE_PAGE : Math.min(RESCORE_PAGE, limit - total);
+    if (room <= 0) break;
 
-  const rows = [];
-  for (const m of matches) {
-    const job = m.jobs as unknown as Job | null;
-    if (!job) continue;
+    let query = supabase
+      .from('job_matches')
+      .select('job_id, signals, jobs(*)')
+      .eq('user_id', userId)
+      .order('job_id', { ascending: true })
+      .limit(room);
+    if (after !== null) query = query.gt('job_id', after);
 
-    const prior = m.signals as { llm_score?: number } | null;
-    const coldStart =
-      typeof prior?.llm_score === 'number'
-        ? { score: prior.llm_score, reasoning: '' }
-        : null;
+    const { data: matches, error: readError } = await query;
+    if (readError) throw new Error(`Failed to read matches for rescore: ${readError.message}`);
+    if (!matches || matches.length === 0) break;
 
-    const result = computeMatch(job, matchProfile, state, coldStart);
-    rows.push({
-      user_id: userId,
-      job_id: job.id,
-      score: result.score,
-      reasoning: result.reasoning,
-      signals: result.signals as unknown as Database['public']['Tables']['job_matches']['Insert']['signals'],
-      scored_by: result.scored_by,
-    });
+    const lastId = matches[matches.length - 1].job_id;
+
+    const rows = [];
+    for (const m of matches) {
+      const job = m.jobs as unknown as Job | null;
+      if (!job) continue;
+
+      const prior = m.signals as { llm_score?: number } | null;
+      const coldStart =
+        typeof prior?.llm_score === 'number'
+          ? { score: prior.llm_score, reasoning: '' }
+          : null;
+
+      const result = computeMatch(job, matchProfile, state, coldStart);
+      rows.push({
+        user_id: userId,
+        job_id: job.id,
+        score: result.score,
+        reasoning: result.reasoning,
+        signals: result.signals as unknown as Database['public']['Tables']['job_matches']['Insert']['signals'],
+        scored_by: result.scored_by,
+      });
+    }
+
+    if (rows.length > 0) {
+      const { error } = await supabase
+        .from('job_matches')
+        .upsert(rows, { onConflict: 'user_id,job_id' });
+      if (error) throw new Error(`Failed to rescore matches: ${error.message}`);
+      total += rows.length;
+    }
+
+    // No cursor to advance on means we would refetch the same page forever.
+    if (lastId === null || matches.length < room) break;
+    after = lastId;
   }
 
-  if (rows.length === 0) return 0;
-
-  const { error } = await supabase
-    .from('job_matches')
-    .upsert(rows, { onConflict: 'user_id,job_id' });
-  if (error) throw new Error(`Failed to rescore matches: ${error.message}`);
-
-  return rows.length;
+  return total;
 }
