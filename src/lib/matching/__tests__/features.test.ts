@@ -84,6 +84,58 @@ describe('inferJobSeniority', () => {
   it('returns null when the title carries no level', () => {
     expect(inferJobSeniority('Software Engineer')).toBeNull();
   });
+
+  // Every case below is a real title from the index that was being labelled
+  // wrongly. A wrong level is worse than none: the card states it as fact and
+  // the scorer ranks on it.
+  it.each([
+    // `exec` used to win because its `president` matches "Vice President".
+    ['Vice President of Product', 'vp'],
+    ['Vice President, Clinical Development', 'vp'],
+    ['Senior Vice President, Finance and Capital', 'vp'],
+    ['SVP, Corporate Development', 'vp'],
+    // Plain "President" is still the C-suite sense.
+    ['President and General Manager', 'exec'],
+  ] as const)('reads %s as %s', (title, expected) => {
+    expect(inferJobSeniority(title)).toBe(expected);
+  });
+
+  it.each([
+    // "Architect" names a function; these state no level at all.
+    'Solutions Architect',
+    'Data Architect',
+    'Cloud Solutions Architect',
+    // "Fellow" here is a training post, not a Distinguished Fellow.
+    'Clinical Fellow Speech Language Pathologist (CFY)',
+    'Education Fellow',
+    // Function words that must never imply a level.
+    'Product Manager',
+    'Program Manager',
+    'Product Owner',
+    'Engineering Manager',
+    'Warehouse Supervisor',
+    'Analyst III',
+    'Software Engineer L4',
+  ])('reads no level from %s', (title) => {
+    expect(inferJobSeniority(title)).toBeNull();
+  });
+
+  it('lets a stated level win over a function word', () => {
+    // `staff` was tested before `senior`, so "architect" hid the real level.
+    expect(inferJobSeniority('Senior Solutions Architect')).toBe('senior');
+    expect(inferJobSeniority('Sr. Customer Technical Architect')).toBe('senior');
+    expect(inferJobSeniority('Associate Fellow')).toBe('junior');
+    expect(inferJobSeniority('Staff Architect')).toBe('staff');
+  });
+
+  it('does not read a lead engineer out of lead generation', () => {
+    expect(inferJobSeniority('Lead Generation Specialist')).toBeNull();
+    expect(inferJobSeniority('Lead Data Engineer')).toBe('senior');
+  });
+
+  it('reads apprenticeships as intern-level', () => {
+    expect(inferJobSeniority('Electrical Apprentice')).toBe('intern');
+  });
 });
 
 describe('extractFeatures', () => {
