@@ -3,6 +3,7 @@ import { structured, isLlmEnabled } from '@/lib/llm';
 import { SENIORITY_LEVELS, EMPTY_RESUME_SIGNAL, type ResumeSignal } from '@/lib/types';
 import { EDUCATION_LEVELS } from '@/lib/education';
 import { heuristicParseResume } from './heuristic';
+import { locationFromHeader } from './header-location';
 
 /**
  * Exported so the OCR path (resume/ocr.ts) extracts into the exact same shape
@@ -67,7 +68,16 @@ export async function parseResumeText(
     });
 
     if (result) {
-      return { signal: normalizeSignal(result), source: 'llm' };
+      const signal = normalizeSignal(result);
+      // The prompt asks for the header only; this enforces it. The model finds
+      // a city on any résumé, and when the header has none it reaches into the
+      // work history — see header-location.ts. The scanned-PDF path in ocr.ts
+      // has no extracted text to check against, so there the prompt stands
+      // alone.
+      return {
+        signal: { ...signal, location: locationFromHeader(trimmed, signal.location) },
+        source: 'llm',
+      };
     }
   }
 
