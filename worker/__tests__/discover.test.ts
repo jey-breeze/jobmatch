@@ -36,6 +36,18 @@ describe('extractSlug', () => {
       'upper_case',
     );
   });
+
+  it('rejects standard web-root files, not just per-host reserved words', () => {
+    // The real failure this covers: Common Crawl indexed jobs.lever.co/robots.txt,
+    // which got treated as a company named "robots.txt" and 503'd against
+    // Lever's live API. None of these are in any host's `reserved` set — the
+    // rejection has to be extension-based to catch all of them uniformly.
+    expect(extractSlug('https://jobs.lever.co/robots.txt', leverReserved)).toBeNull();
+    expect(extractSlug('https://boards.greenhouse.io/favicon.ico', greenhouseReserved)).toBeNull();
+    expect(extractSlug('https://jobs.lever.co/sitemap.xml', leverReserved)).toBeNull();
+    // A real slug that merely contains a dot must still pass.
+    expect(extractSlug('https://boards.greenhouse.io/acme.io', greenhouseReserved)).toBe('acme.io');
+  });
 });
 
 describe('backoffDelayMs', () => {
