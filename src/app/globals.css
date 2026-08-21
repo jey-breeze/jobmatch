@@ -150,6 +150,41 @@ body {
   }
 }
 
+/* Screen 02: a stage pill takes the slot, then falls out of it into the row
+   below. The fall is the whole point of the screen — the pill is replaced by
+   what that stage actually read — so it travels further than a normal exit and
+   accelerates on the way down (ease-in), the way something dropped does.
+   Duration is set inline from DROP_MS so the CSS and the timer cannot drift. */
+.wv-pill-take {
+  animation: wv-pill-take 240ms ease-out both;
+}
+
+@keyframes wv-pill-take {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.wv-pill-drop {
+  animation: wv-pill-drop ease-in both;
+}
+
+@keyframes wv-pill-drop {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(22px) scale(0.96);
+  }
+}
+
 /* Screen 02: each extracted row threads in along the 45° weave axis — the
    same diagonal the mark's strands run on, so rows appear to be woven in
    rather than simply fading. Stagger is set per-row inline. */
@@ -232,8 +267,22 @@ body {
 /* The handoff asks for reduced motion to drop transforms but keep opacity. */
 @media (prefers-reduced-motion: reduce) {
   .wv-enter,
-  .wv-thread {
+  .wv-thread,
+  .wv-pill-take {
     animation: wv-fade 240ms ease-out both;
+  }
+  /* The drop still has to end invisible — the pill is being handed off to its
+     row, and a pill left sitting in the slot would double the label. */
+  .wv-pill-drop {
+    animation: wv-unfade 240ms ease-out both;
+  }
+  @keyframes wv-unfade {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
   }
   @keyframes wv-fade {
     from {

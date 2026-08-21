@@ -27,11 +27,20 @@ export const WEAVE_STAGES: WeaveStage[] = [
   { label: 'Tying it Off', reads: 'skills' },
 ];
 
-/** How long each stage holds before the next takes over. */
-export const STAGE_MS = 600;
+/**
+ * How long each stage owns the slot, drop included.
+ *
+ * The stage holds for STAGE_MS - DROP_MS, then spends DROP_MS falling into its
+ * row. One second per stage is deliberately unhurried: at 600ms the labels went
+ * by faster than they could be read, which defeats the point of naming them.
+ */
+export const STAGE_MS = 1000;
+
+/** The fall itself. Long enough to track, short enough not to stall. */
+export const DROP_MS = 260;
 
 /**
- * The full sequence runs in 3s. The screen advances when the stages have
+ * The full sequence runs in 5s. The screen advances when the stages have
  * finished AND the parse has landed, so a fast parse never cuts the sequence
  * off mid-way and a slow one holds on the last stage rather than looping or
  * showing a progress bar.
