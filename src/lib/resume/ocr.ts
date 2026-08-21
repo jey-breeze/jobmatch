@@ -1,7 +1,9 @@
 import 'server-only';
 
+import { z } from 'zod';
 import { HAIKU_MODEL, SONNET_MODEL, isLlmEnabled, structuredFromPdf } from '@/lib/llm';
 import type { ResumeSignal } from '@/lib/types';
+import { locationFromHeader } from './header-location';
 import { normalizeSignal, resumeSignalSchema } from './parse';
 
 /**
@@ -33,10 +35,39 @@ Report only what you can actually read on the page. If a field has no support in
 an empty array (or null for years_experience/seniority) — never guess, and never fill a field from
 what a résumé "usually" contains. Scans are imperfect: if a word is illegible, omit it rather than
 inventing a plausible reading. "seniority" is your best single assessment of the candidate's current
-level, chosen from the given enum.`;
+level, chosen from the given enum.
+
+Also return "header_text": the lines at the very top of the first page, transcribed verbatim — the
+block carrying the candidate's name and contact details, before any section heading. Transcribe what
+is printed, in order, and return an empty string if the page has no such block. It is checked against
+the rest of your answer, so do not tidy, summarise or complete it.
+
+"location" is where the CANDIDATE lives, and it comes only from that header block. Employer
+addresses, office locations and the cities attached to past roles are NOT the candidate's location,
+even when the résumé lists only one city. Many résumés give no location at all; when the header does
+not state one, return null. Returning null is always correct there — a guessed city silently filters
+the user's job search to the wrong part of the country.`;
 
 const PROMPT = `Extract this candidate's career signal: their skills, job titles, industries, total years of
-experience, and current seniority level.`;
+experience, current seniority level, highest completed degree, and where they are based. Transcribe
+the header block verbatim into "header_text".`;
+
+/**
+ * The OCR schema is the shared résumé shape plus the transcribed header.
+ *
+ * The header is asked for so the location can be checked the same way the text
+ * path checks it. `extractText` gives that path a document to compare against;
+ * a scan has none — the pages go to the model as images and no text ever
+ * exists in our code — so before this the prompt was the only thing standing
+ * between a scanned résumé and a city lifted from its work history, which is
+ * exactly the bug the text path was fixed for.
+ *
+ * It is stripped before the signal is returned: nothing downstream stores or
+ * reads it, and it is a verbatim slab of the user's contact details.
+ */
+const ocrSchema = resumeSignalSchema.extend({
+  header_text: z.string().default(''),
+});
 
 export interface OcrResult {
   signal: ResumeSignal;
@@ -60,7 +91,7 @@ export async function parseResumeFromScan(bytes: ArrayBuffer): Promise<OcrResult
 
   for (const model of [HAIKU_MODEL, SONNET_MODEL]) {
     const parsed = await structuredFromPdf({
-      schema: resumeSignalSchema,
+      schema: ocrSchema,
       system: SYSTEM_PROMPT,
       prompt: PROMPT,
       pdfBase64,
@@ -70,7 +101,12 @@ export async function parseResumeFromScan(bytes: ArrayBuffer): Promise<OcrResult
 
     if (!parsed) continue;
 
-    const signal = normalizeSignal(parsed);
+    const { header_text, ...rest } = parsed;
+    const signal = normalizeSignal(rest);
+    // Same guard as the text path, against the header the model transcribed.
+    // A model that invents a city will not usually also invent it into the
+    // header it was asked to copy, so the two disagreeing is the tell.
+    signal.location = locationFromHeader(header_text, signal.location);
     // An all-empty signal means the model read the pages but found nothing —
     // for a résumé that is a failed read, not a candidate with no history, so
     // it escalates rather than being accepted.
