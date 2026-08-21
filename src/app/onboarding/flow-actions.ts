@@ -2,6 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient, getUser } from '@/lib/supabase/server';
+import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
+import { scoreNewJobsForUser } from '@/lib/matching/score';
 import { getMatchCounts, type CountFilter, type MatchCounts } from '@/lib/onboarding/counts';
 import { detectDealbreakers, extractFeatures } from '@/lib/matching/features';
 import { DEFAULT_WEIGHTS, scoreWithWeights } from '@/lib/matching/heuristic';
@@ -210,19 +212,32 @@ export async function saveAnswers(patch: AnswerPatch): Promise<{ error: string |
 }
 
 /**
- * Marks onboarding complete.
+ * Finishes onboarding: saves the last answers, marks the profile complete, and
+ * scores the user's first batch of matches.
  *
- * Separate from `completeOnboarding` in the parent actions file, which
- * redirects to /feed as its last act. Screen 07 IS the payoff — it shows the
- * user their first real match — so the flag is set on arrival and the user
- * chooses where to go from there, rather than being bounced off the screen
- * they just earned.
+ * All three in one action, in that order, because the order matters:
  *
- * Idempotent: re-running only rewrites the timestamp.
+ *  - Saving must precede scoring. `saveAnswers` is called fire-and-forget as
+ *    the user moves between screens, so finishing separately could score
+ *    against a profile whose last screen hadn't landed yet.
+ *  - Scoring must happen at all. Nothing else populated `job_matches` for a new
+ *    user — the feed's Refresh button and the nightly cron were the only
+ *    callers — so finishing onboarding dropped people onto an empty feed after
+ *    screen 07 had just told them how many matches they had. They had to press
+ *    Refresh to see the list they'd been promised.
+ *
+ * Scoring is deterministic (heuristic + learned, no LLM), so this costs nothing
+ * and takes about a second for the first hundred jobs.
  */
-export async function finishOnboarding(): Promise<{ error: string | null }> {
+export async function finishOnboarding(
+  patch: AnswerPatch = {},
+): Promise<{ error: string | null; scored: number }> {
   const user = await getUser();
-  if (!user) return { error: 'Your session expired. Please sign in again.' };
+  if (!user) return { error: 'Your session expired. Please sign in again.', scored: 0 };
+
+  // 1. Last answers first, so scoring sees the finished profile.
+  const saved = await saveAnswers(patch);
+  if (saved.error) return { error: saved.error, scored: 0 };
 
   const supabase = await createClient();
   const { error } = await supabase
@@ -232,9 +247,25 @@ export async function finishOnboarding(): Promise<{ error: string | null }> {
 
   if (error) {
     console.error(`[onboarding] completing failed: ${error.message}`);
-    return { error: error.message };
+    return { error: error.message, scored: 0 };
+  }
+
+  // 2. Fill the feed. Uses the service role because scoring reads the global
+  //    `jobs` table, but every write is scoped to this user's id.
+  let scored = 0;
+  if (hasServiceRole()) {
+    try {
+      scored = await scoreNewJobsForUser(createServiceClient(), user.id, {
+        useLlm: false,
+        limit: 100,
+      });
+    } catch (err) {
+      // A scoring failure must not block finishing — the feed's Refresh button
+      // and the nightly cron both still populate it.
+      console.error('[onboarding] first-run scoring failed', err);
+    }
   }
 
   revalidatePath('/feed');
-  return { error: null };
+  return { error: null, scored };
 }

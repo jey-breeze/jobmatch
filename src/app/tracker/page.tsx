@@ -1,13 +1,11 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { Alert, cx } from '@/components/ui';
+import { Alert } from '@/components/ui';
 import { createClient } from '@/lib/supabase/server';
 import { getLocalToday } from '@/lib/timezone';
 import { countDueActions, type ApplicationCard } from './board';
 import { TrackerBoard } from './TrackerBoard';
 import { TrackerTable } from './TrackerTable';
-
-type TrackerView = 'board' | 'table';
+import { ViewToggle, type TrackerView } from './ViewToggle';
 
 export default async function TrackerPage({
   searchParams,
@@ -102,28 +100,6 @@ export default async function TrackerPage({
       ) : (
         <TrackerBoard cards={cards} today={today} />
       )}
-    </div>
-  );
-}
-
-function ViewToggle({ view }: { view: TrackerView }) {
-  const tab = (key: TrackerView, label: string, href: string) => (
-    <Link
-      href={href}
-      className={cx(
-        'rounded-lg px-3 py-1 text-xs font-semibold transition',
-        view === key
-          ? 'bg-surface text-foreground shadow-[0_1px_2px_rgba(42,35,32,0.12)]'
-          : 'text-muted hover:text-foreground',
-      )}
-    >
-      {label}
-    </Link>
-  );
-  return (
-    <div className="flex gap-1 rounded-xl border border-border bg-background p-0.5">
-      {tab('board', 'Board', '/tracker')}
-      {tab('table', 'Table', '/tracker?view=table')}
     </div>
   );
 }

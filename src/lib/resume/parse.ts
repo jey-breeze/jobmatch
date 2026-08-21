@@ -10,14 +10,13 @@ import { heuristicParseResume } from './heuristic';
  * different signals from the same résumé.
  */
 export const resumeSignalSchema = z.object({
-  skills: z.array(z.string()).default([]),
+  skills: z.array(z.string()).max(15).default([]),
   years_experience: z.number().nullable().default(null),
-  titles: z.array(z.string()).default([]),
-  industries: z.array(z.string()).default([]),
+  titles: z.array(z.string()).max(8).default([]),
+  industries: z.array(z.string()).max(8).default([]),
   seniority: z.enum(SENIORITY_LEVELS).nullable().default(null),
   education_level: z.enum(EDUCATION_LEVELS).nullable().default(null),
   location: z.string().nullable().default(null),
-  summary: z.string().optional(),
 });
 
 const SYSTEM_PROMPT = `You extract structured career signal from raw resume text for a job-matching app.
@@ -26,7 +25,9 @@ Only report skills, titles, and industries that are actually present or clearly 
 the given enum — pick the closest match, never invent a level outside it.
 "education_level" is the highest degree the résumé shows the candidate has COMPLETED. Return null if
 no degree is stated, and never infer one from job titles or seniority. An in-progress or expected
-degree does not count as completed. If the resume gives no
+degree does not count as completed.
+Return at most 15 skills, 8 titles and 8 industries — the most significant ones, strongest first.
+Nothing downstream reads past those, so extra entries only cost the user waiting time. If the resume gives no
 signal for a field, return an empty array (or null for years_experience/seniority/location). "location"
 is where the candidate is based as written on the resume ("Denver, CO") — not an employer's address, and
 null if the resume does not say. Do not fabricate
@@ -75,6 +76,5 @@ export function normalizeSignal(parsed: z.infer<typeof resumeSignalSchema>): Res
     seniority: parsed.seniority,
     education_level: parsed.education_level,
     location: parsed.location,
-    ...(parsed.summary ? { summary: parsed.summary } : {}),
   };
 }

@@ -7,6 +7,8 @@ import { receiptLine, type RefineState } from '@/lib/onboarding/refine';
 import type { ResumeSignal } from '@/lib/types';
 import { finishOnboarding, getPanelData, type PreviewMatch } from '../flow-actions';
 import { WeavingMark } from '../components/WeavingMark';
+import { StepChips } from '../components/StepChips';
+import { ContentColumn, OnboardingCard } from '../components/chrome';
 
 /**
  * Screen 07 — Ready. First value, no confetti.
@@ -48,14 +50,37 @@ export function ReadyScreen({
   const [counts, setCounts] = useState<MatchCounts | null>(null);
   const [preview, setPreview] = useState<PreviewMatch | null>(null);
   const [strands, setStrands] = useState(0);
+  const [scored, setScored] = useState<number | null>(null);
+  const [finishError, setFinishError] = useState<string | null>(null);
   const finished = useRef(false);
 
-  // Reaching this screen IS completing onboarding.
+  // Reaching this screen IS completing onboarding — and it's where the feed
+  // gets filled. Nothing else scored a new user's matches, so without this the
+  // user landed on an empty feed straight after being told how many matches
+  // they had.
   useEffect(() => {
     if (finished.current) return;
     finished.current = true;
-    void finishOnboarding();
-  }, []);
+    finishOnboarding({
+      titles,
+      seniority,
+      locations,
+      industries,
+      remoteModes: workModes,
+      target: refine.target * 1000,
+      salaryFloor: refine.floor * 1000,
+      salaryFloorEnabled: refine.floorOn,
+      unlistedPay: refine.unlisted,
+      dealbreakers: refine.dealbreakers,
+      step: 7,
+    }).then((r) => {
+      // `scored` alone is not proof of success — the action returns
+      // `{ error, scored: 0 }` on an expired session, which would otherwise
+      // unlock the CTA and send the user to a feed that was never scored.
+      if (r.error) setFinishError(r.error);
+      else setScored(r.scored);
+    });
+  }, [titles, seniority, locations, industries, workModes, refine]);
 
   useEffect(() => {
     getPanelData(
@@ -92,20 +117,24 @@ export function ReadyScreen({
   ].filter((p): p is string => Boolean(p));
 
   return (
-    <div className="wv-ink-bg wv-card mx-auto flex min-h-dvh w-full max-w-[1000px] flex-col overflow-hidden rounded-none md:min-h-[560px] md:flex-row md:rounded-2xl">
-      <div className="flex min-w-0 flex-1 flex-col px-[22px] py-8 text-[var(--wv-on-dark)] md:px-10 md:py-10">
-        <div className="mb-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--wv-on-dark-soft)]">
-          Your Weave is ready
-        </div>
+    <OnboardingCard>
+      <ContentColumn>
+        <StepChips current={6} />
 
-        <div className="max-w-[24ch] text-[34px] font-normal leading-[1.05] tracking-[-0.02em] md:text-[46px]">
+        <h1 className="m-0 text-[30px] font-bold leading-[1.15] tracking-[-0.01em] text-[var(--wv-ink)] md:text-[34px]">
+          Your Weave is ready.
+        </h1>
+        <p className="mt-1.5 text-[15px] text-[var(--wv-muted)]">
           {counts
-            ? `${counts.strong.toLocaleString()} of these are strong fits. Start with this one.`
-            : 'Your shortlist is ready.'}
-        </div>
+            ? `${counts.strong.toLocaleString()} of your ${counts.total.toLocaleString()} matches are strong fits. Start with this one.`
+            : "Here's a quick read before you dive in."}
+        </p>
 
         {preview ? (
-          <div className="mt-6 rounded-[14px] bg-[var(--wv-bg)] px-5 py-[18px] text-[var(--wv-ink)]">
+          <div
+            className="mt-6 rounded-[14px] bg-[var(--wv-surface)] px-5 py-[18px] text-[var(--wv-ink)]"
+            style={{ border: '1px solid var(--wv-accent-strong)' }}
+          >
             <div className="flex flex-wrap items-baseline gap-x-[10px] gap-y-1">
               <span className="text-[17px] font-bold">{preview.title}</span>
               <span className="ml-auto rounded-full bg-[var(--wv-accent-soft)] px-[10px] py-[3px] text-[12px] font-bold text-[var(--wv-accent-strong)]">
@@ -121,19 +150,54 @@ export function ReadyScreen({
                 .filter(Boolean)
                 .join(' · ')}
             </div>
-            <div className="mt-[14px] flex flex-wrap items-center gap-[10px]">
-              <Link
-                href="/feed"
-                className="rounded-[10px] bg-[var(--wv-accent-strong)] px-[18px] py-[10px] text-[14px] font-bold text-white transition-colors duration-150 hover:bg-[var(--wv-accent-press)]"
-              >
-                Open my feed
-              </Link>
-              <span className="text-[13px] text-[var(--wv-muted)]">
-                this role is at the top of it
-              </span>
-            </div>
           </div>
         ) : null}
+
+        {/*
+          The CTA lives outside the preview card on purpose. It used to sit
+          inside it, which meant a user whose filters returned no previewable
+          job lost the primary action along with the card and had no way
+          forward but a secondary tile.
+        */}
+        <div className="mt-[14px] flex flex-wrap items-center gap-[10px]">
+          {finishError !== null ? (
+            <Link
+              href="/login?next=/onboarding"
+              className="rounded-[10px] bg-[var(--wv-accent-strong)] px-[18px] py-[10px] text-[14px] font-bold text-white transition-colors duration-150 hover:bg-[var(--wv-accent-press)]"
+            >
+              Sign in again
+            </Link>
+          ) : scored === null ? (
+            // Deliberately not a link yet: sending the user to the feed before
+            // scoring finishes is exactly the empty-feed problem this screen
+            // exists to avoid.
+            <span className="rounded-[10px] bg-[rgba(42,35,32,.1)] px-[18px] py-[10px] text-[14px] font-bold text-[rgba(42,35,32,.4)]">
+              Building your feed…
+            </span>
+          ) : (
+            <Link
+              href="/feed"
+              className="rounded-[10px] bg-[var(--wv-accent-strong)] px-[18px] py-[10px] text-[14px] font-bold text-white transition-colors duration-150 hover:bg-[var(--wv-accent-press)]"
+            >
+              Open my feed
+            </Link>
+          )}
+          <span
+            className={
+              finishError !== null
+                ? 'text-[13px] text-[var(--wv-danger,#b3261e)]'
+                : 'text-[13px] text-[var(--wv-muted)]'
+            }
+          >
+            {finishError !== null
+              ? finishError
+              : scored === null
+                ? 'scoring your matches now'
+                : preview
+                  ? 'this role is at the top of it'
+                  : 'everything we found is waiting there'}
+          </span>
+        </div>
 
         <div className="mt-4 grid grid-cols-1 gap-[10px] sm:grid-cols-3">
           <SecondaryTile
@@ -161,14 +225,15 @@ export function ReadyScreen({
           />
         </div>
 
-        <div className="mt-auto pt-6 text-[13px] leading-[1.5] text-[rgba(245,237,230,.55)]">
-          {receiptLine(refine)} Adjust any of it from your profile.
+        <div className="mt-auto pt-6 text-[13px] leading-[1.5] text-[var(--wv-muted)]">
+          {receiptLine(refine)} Salary, company stage and deal-breakers can be refined anytime from
+          your profile.
         </div>
-      </div>
+      </ContentColumn>
 
       <div
-        className="flex w-full shrink-0 flex-col items-center gap-4 border-t px-6 py-8 md:w-72 md:border-l md:border-t-0 md:py-[26px]"
-        style={{ borderColor: 'rgba(245,237,230,.12)' }}
+        className="flex w-full shrink-0 flex-col items-center gap-4 border-t bg-[var(--wv-surface)] px-6 py-8 md:w-72 md:border-l md:border-t-0 md:py-[26px]"
+        style={{ borderColor: 'var(--wv-line)' }}
       >
         <WeavingMark size={112} strands={strands} />
         <div className="flex flex-wrap justify-center gap-1.5">
@@ -176,20 +241,20 @@ export function ReadyScreen({
             <span
               key={pill}
               className="rounded-full px-[11px] py-[5px] text-[12.5px]"
-              style={{ background: 'rgba(245,237,230,.1)', color: 'rgba(245,237,230,.8)' }}
+              style={{ background: 'rgba(42,35,32,.06)', color: 'var(--wv-muted)' }}
             >
               {pill}
             </span>
           ))}
           <span
             className="rounded-full px-[11px] py-[5px] text-[12.5px]"
-            style={{ background: 'rgba(231,113,75,.25)', color: 'var(--wv-on-dark-soft)' }}
+            style={{ background: 'var(--wv-accent-soft)', color: 'var(--wv-accent-strong)' }}
           >
             {intentLabel}
           </span>
         </div>
       </div>
-    </div>
+    </OnboardingCard>
   );
 }
 
@@ -197,11 +262,11 @@ function SecondaryTile({ href, title, sub }: { href: string; title: string; sub:
   return (
     <Link
       href={href}
-      className="rounded-xl px-[14px] py-[15px] transition-colors duration-150"
-      style={{ background: 'rgba(245,237,230,.08)' }}
+      className="rounded-xl bg-[var(--wv-surface)] px-[14px] py-[15px] transition-colors duration-150 hover:border-[var(--wv-accent-strong)]"
+      style={{ border: '1px solid var(--wv-line)' }}
     >
-      <div className="text-[14.5px] font-bold text-[var(--wv-on-dark)]">{title}</div>
-      <div className="mt-[3px] text-[12.5px] text-[rgba(242,180,140,.8)]">{sub}</div>
+      <div className="text-[14.5px] font-bold text-[var(--wv-ink)]">{title}</div>
+      <div className="mt-[3px] text-[12.5px] text-[var(--wv-muted)]">{sub}</div>
     </Link>
   );
 }
