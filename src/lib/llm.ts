@@ -44,6 +44,15 @@ function getClient(): Anthropic {
   return cached;
 }
 
+/**
+ * Every structured call in this app is an extraction: pull what the document
+ * says into a fixed schema. There is a right answer, so sampling variance is
+ * pure downside — the same résumé parsed twice produced two different home
+ * cities and two different degrees, both of which feed matching. Temperature
+ * defaults to 0 for that reason; a caller wanting range has to ask for it.
+ */
+const EXTRACTION_TEMPERATURE = 0;
+
 export interface StructuredCallOptions<T extends z.ZodType> {
   schema: T;
   system: string;
@@ -51,6 +60,8 @@ export interface StructuredCallOptions<T extends z.ZodType> {
   /** Thinking depth / token spend. Scoring runs hot, so it defaults to 'low'. */
   effort?: 'low' | 'medium' | 'high';
   maxTokens?: number;
+  /** Sampling temperature. Defaults to 0 — see EXTRACTION_TEMPERATURE. */
+  temperature?: number;
   /** Label used in error logs so a failure is traceable to a feature. */
   label: string;
 }
@@ -65,6 +76,7 @@ export async function structured<T extends z.ZodType>({
   prompt,
   effort = 'low',
   maxTokens = 4096,
+  temperature = EXTRACTION_TEMPERATURE,
   label,
 }: StructuredCallOptions<T>): Promise<z.infer<T> | null> {
   if (!isLlmEnabled()) return null;
@@ -73,6 +85,7 @@ export async function structured<T extends z.ZodType>({
     const response = await getClient().messages.parse({
       model: LLM_MODEL,
       max_tokens: maxTokens,
+      temperature,
       system,
       output_config: {
         // Haiku 4.5 rejects `effort`; only send it for models that support it.
@@ -104,6 +117,8 @@ export interface StructuredPdfOptions<T extends z.ZodType> {
   /** Defaults to Haiku; callers escalate to a stronger model on failure. */
   model?: string;
   maxTokens?: number;
+  /** Sampling temperature. Defaults to 0 — see EXTRACTION_TEMPERATURE. */
+  temperature?: number;
   label: string;
 }
 
@@ -126,6 +141,7 @@ export async function structuredFromPdf<T extends z.ZodType>({
   pdfBase64,
   model = HAIKU_MODEL,
   maxTokens = 2048,
+  temperature = EXTRACTION_TEMPERATURE,
   label,
 }: StructuredPdfOptions<T>): Promise<z.infer<T> | null> {
   if (!isLlmEnabled()) return null;
@@ -134,6 +150,7 @@ export async function structuredFromPdf<T extends z.ZodType>({
     const response = await getClient().messages.parse({
       model,
       max_tokens: maxTokens,
+      temperature,
       system,
       output_config: { format: zodOutputFormat(schema) },
       messages: [

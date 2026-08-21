@@ -7,6 +7,7 @@ import type { Json } from '@/lib/db';
 import type { ResumeSignal } from '@/lib/types';
 import { extractText } from '@/lib/resume/extract';
 import { parseResumeText } from '@/lib/resume/parse';
+import { rescoreExistingMatches } from '@/lib/matching/score';
 import { looksLikeScan, parseResumeFromScan } from '@/lib/resume/ocr';
 import { claimLlmCalls, OCR_DAILY_CALL_CAP } from '@/lib/matching/llmBudget';
 
@@ -174,8 +175,11 @@ export async function uploadResume(formData: FormData): Promise<UploadResumeResu
       })
       .eq('id', resumeRow.id);
 
+    if (!parsedUpdateError) await rescoreAfterResumeChange(supabase, userId);
+
     revalidatePath('/onboarding');
     revalidatePath('/settings');
+    revalidatePath('/feed');
 
     if (parsedUpdateError) {
       return {
@@ -201,6 +205,32 @@ export async function uploadResume(formData: FormData): Promise<UploadResumeResu
       resume: { ...resumeRow, parse_status: 'failed' },
       warning: `Resume uploaded, but we could not parse it: ${message}`,
     };
+  }
+}
+
+/**
+ * Bring existing matches in line with a résumé that just changed.
+ *
+ * The résumé feeds skills, experience and education matching, so a new one
+ * makes every stored score stale. Nothing used to trigger this: scores were
+ * only recomputed for NEW jobs, or on a decision. The result was a feed scored
+ * against whatever résumé happened to be active when those rows were first
+ * written — in practice, against no résumé at all, since the DOCX path had
+ * never parsed. `skills_match` sat at a constant 0.5 across every match.
+ *
+ * A failure here is logged, not thrown: the résumé is saved and correct either
+ * way, and the next decision will rescore. Losing the upload over a scoring
+ * hiccup would be the worse trade.
+ */
+async function rescoreAfterResumeChange(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+): Promise<void> {
+  try {
+    await rescoreExistingMatches(supabase, userId);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'unknown error';
+    console.error(`[resume] rescore after résumé change failed: ${message}`);
   }
 }
 
@@ -288,8 +318,11 @@ export async function saveResumeText(raw: string): Promise<UploadResumeResult> {
     };
   }
 
+  await rescoreAfterResumeChange(supabase, userId);
+
   revalidatePath('/onboarding');
   revalidatePath('/settings');
+  revalidatePath('/feed');
 
   return { ok: true, resume: resumeRow, signal, parsedBy: 'text' };
 }
