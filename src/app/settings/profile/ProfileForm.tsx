@@ -14,7 +14,7 @@ import { initialProfileFormState } from './form-state';
 
 const LABELS: Record<string, string> = {
   intern: 'Intern',
-  junior: 'Junior',
+  junior: 'Entry',
   mid: 'Mid',
   senior: 'Senior',
   staff: 'Staff',

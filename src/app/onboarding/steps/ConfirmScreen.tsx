@@ -40,7 +40,7 @@ const BASE_SENIORITY = ['junior', 'mid', 'senior', 'staff', 'principal', 'direct
 
 const SENIORITY_LABELS: Record<string, string> = {
   intern: 'Intern',
-  junior: 'Junior',
+  junior: 'Entry',
   mid: 'Mid',
   senior: 'Senior',
   staff: 'Staff',
