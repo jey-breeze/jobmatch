@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cx } from '@/components/ui';
 import { DEALBREAKERS } from '@/lib/types';
-import type { MatchCounts } from '@/lib/onboarding/counts';
+import { concreteLocations, type MatchCounts } from '@/lib/onboarding/counts';
 import type { ResumeSignal } from '@/lib/types';
 import {
   SLIDER_MAX,
@@ -68,6 +68,7 @@ export function RefineScreen({
   signal,
   titles,
   locations,
+  seniority,
   workModes,
   value,
   onChange,
@@ -77,13 +78,14 @@ export function RefineScreen({
   signal: ResumeSignal | null;
   titles: string[];
   locations: string[];
+  seniority: string[];
   workModes: string[];
   value: RefineState;
   onChange: (next: RefineState) => void;
   onBack: () => void;
   onNext: () => void;
 }) {
-  const { counts } = useRefineCounts(value, titles, locations, workModes, signal);
+  const { counts } = useRefineCounts(value, titles, locations, seniority, workModes, signal);
   const receipt = receiptLine(value);
 
   // Deliberately null, not 0, until a count lands. Rendering 0 would make the
@@ -365,6 +367,7 @@ function useRefineCounts(
   value: RefineState,
   titles: string[],
   locations: string[],
+  seniority: string[],
   workModes: string[],
   signal: ResumeSignal | null,
 ) {
@@ -379,7 +382,8 @@ function useRefineCounts(
       getPanelData(
         {
           titles,
-          locations,
+          locations: concreteLocations(locations),
+          seniority,
           remoteModes: workModes,
           dealbreakers: value.dealbreakers,
           salaryFloor: value.floorOn ? value.floor * 1000 : null,
@@ -394,7 +398,7 @@ function useRefineCounts(
     }, COUNT_DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
-  }, [key, titles, locations, workModes, signal, value]);
+  }, [key, titles, locations, seniority, workModes, signal, value]);
 
   return { counts };
 }

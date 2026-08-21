@@ -86,11 +86,30 @@ async function getPreviewMatch(
 
   if (!orFilter) return null;
 
-  const { data, error } = await supabase
+  let query = supabase
     .from('jobs')
     .select('id, title, company, location, remote_mode, salary_min, salary_max, description, source_type, posted_at, fingerprint, first_seen_at, salary_currency')
     .eq('is_open', true)
-    .or(orFilter)
+    .or(orFilter);
+
+  // The preview has to obey Where for the same reason the count does. Without
+  // this it filtered on title alone, so a user who had named Portland and
+  // nothing else was shown a role in Montreal as their best match — the screen
+  // contradicting the answer the user had just given it on the same screen.
+  //
+  // Reachability matches the count RPC exactly: remote, or in a named place.
+  // Successive .or() calls are AND'd by PostgREST, so this narrows the title
+  // filter rather than widening it.
+  const places = filter.locations
+    .map((l) => l.replace(/[(),*]/g, ' ').trim())
+    .filter(Boolean);
+  if (places.length > 0) {
+    query = query.or(
+      ['remote_mode.eq.remote', ...places.map((l) => `location.ilike.%${l}%`)].join(','),
+    );
+  }
+
+  const { data, error } = await query
     .order('posted_at', { ascending: false, nullsFirst: false })
     .limit(PREVIEW_CANDIDATES);
 

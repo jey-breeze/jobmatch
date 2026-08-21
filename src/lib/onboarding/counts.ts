@@ -15,15 +15,47 @@ import type { Database } from '@/lib/db';
  * the flow is to build the filter that produces them.
  */
 
+/**
+ * The "no preference" option in the Where list. A stance, not a place.
+ */
+export const ANYWHERE_US = 'Anywhere in the US';
+
+/**
+ * The concrete places to filter on, given what the user selected.
+ *
+ * Selecting "Anywhere in the US" means no location filter at all, so it wins
+ * over any city also selected — the alternative reading, treating it as one
+ * more place, would narrow the search of a user who just said they would go
+ * anywhere.
+ *
+ * Centralised because the value has to be stripped at every screen that counts,
+ * not just the one that offers the choice. Screens 4 through 6 pass the
+ * confirmed locations straight through, and once locations actually filter, a
+ * literal "Anywhere in the US" reaching the query matches no job's location
+ * text and would silently collapse the count to remote-only roles.
+ */
+export function concreteLocations(locations: string[]): string[] {
+  if (locations.includes(ANYWHERE_US)) return [];
+  return locations.map((l) => l.trim()).filter((l) => l.length > 0);
+}
+
 /** The in-progress answers the panel counts against. */
 export interface CountFilter {
   titles: string[];
   /**
-   * Concrete places only. "Anywhere in the US" is a stance, not somewhere to
-   * match a job's location text against, so the caller strips it.
+   * Concrete places only, and a real filter: a job counts when it is remote or
+   * sits in one of these. "Anywhere in the US" is a stance rather than
+   * somewhere to match a job's location text against, so the caller sends an
+   * empty array for it — which filters nothing.
    */
   locations: string[];
   remoteModes: string[];
+  /**
+   * Levels the user will consider. Only narrows `strong`, never `total`: a
+   * posting that states no level is not a worse fit, just a quieter one, and
+   * roughly two thirds of the index states none.
+   */
+  seniority: string[];
   dealbreakers: string[];
   /** Hard floor in dollars — the only pay control that filters. */
   salaryFloor: number | null;
@@ -71,6 +103,7 @@ export async function getMatchCounts(
     p_titles: filter.titles,
     p_locations: filter.locations,
     p_remote: filter.remoteModes,
+    p_seniority: filter.seniority,
     p_dealbreakers: filter.dealbreakers,
     p_floor: filter.salaryFloor,
     p_hide_unlisted: filter.hideUnlisted,

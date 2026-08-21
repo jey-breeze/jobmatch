@@ -450,6 +450,7 @@ export type Database = {
           p_floor?: number | null;
           p_hide_unlisted?: boolean;
           p_target?: number | null;
+          p_seniority?: string[];
         };
         Returns: {
           total: number;
