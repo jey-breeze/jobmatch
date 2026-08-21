@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import type { MatchCounts } from '@/lib/onboarding/counts';
+import { concreteLocations, type MatchCounts } from '@/lib/onboarding/counts';
 import { receiptLine, type RefineState } from '@/lib/onboarding/refine';
 import type { ResumeSignal } from '@/lib/types';
 import { finishOnboarding, getPanelData, type PreviewMatch } from '../flow-actions';
@@ -86,7 +86,8 @@ export function ReadyScreen({
     getPanelData(
       {
         titles,
-        locations,
+        locations: concreteLocations(locations),
+        seniority,
         remoteModes: workModes,
         dealbreakers: refine.dealbreakers,
         salaryFloor: refine.floorOn ? refine.floor * 1000 : null,
@@ -98,7 +99,7 @@ export function ReadyScreen({
       if (data.counts) setCounts(data.counts);
       setPreview(data.preview);
     });
-  }, [titles, locations, workModes, refine, signal]);
+  }, [titles, locations, seniority, workModes, refine, signal]);
 
   // The mark finishes weaving as the screen settles. No confetti — the handoff
   // is explicit, and the completion IS the mark becoming whole.

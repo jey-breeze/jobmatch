@@ -216,6 +216,7 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
         resumeSourced={state.resumeSourced}
         confirmTitles={state.confirm.titles}
         confirmLocations={state.confirm.locations}
+        confirmSeniority={state.confirm.seniority}
         value={state.taste}
         onChange={(taste) => setState((s) => ({ ...s, taste }))}
         onBack={() => setScreen('intent')}
@@ -245,6 +246,7 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
         signal={state.signal}
         titles={state.confirm.titles}
         locations={state.confirm.locations}
+        seniority={state.confirm.seniority}
         workModes={state.taste.workModes}
         value={state.refine}
         onChange={(refine) => setState((s) => ({ ...s, refine }))}

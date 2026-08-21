@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cx } from '@/components/ui';
 import { COMMON_INDUSTRIES } from '@/lib/resume/skills';
-import type { MatchCounts } from '@/lib/onboarding/counts';
+import { concreteLocations, type MatchCounts } from '@/lib/onboarding/counts';
 import type { ResumeSignal } from '@/lib/types';
 import { getPanelData } from '../flow-actions';
 import { LiveBar, LivePanel } from '../LivePanel';
@@ -57,6 +57,7 @@ export function TasteScreen({
   resumeSourced,
   confirmTitles,
   confirmLocations,
+  confirmSeniority,
   value,
   onChange,
   onBack,
@@ -67,6 +68,7 @@ export function TasteScreen({
   resumeSourced: string[];
   confirmTitles: string[];
   confirmLocations: string[];
+  confirmSeniority: string[];
   value: TasteValue;
   onChange: (next: TasteValue) => void;
   onBack: () => void;
@@ -89,7 +91,13 @@ export function TasteScreen({
     : [...preferred, ...rest].slice(0, Math.max(VISIBLE_INDUSTRIES, preferred.length));
   const hiddenCount = COMMON_INDUSTRIES.length - shown.length;
 
-  const { counts, delta } = useTasteCounts(value, confirmTitles, confirmLocations, signal);
+  const { counts, delta } = useTasteCounts(
+    value,
+    confirmTitles,
+    confirmLocations,
+    confirmSeniority,
+    signal,
+  );
 
   function toggleIndustry(name: string) {
     onChange({
@@ -266,6 +274,7 @@ function useTasteCounts(
   value: TasteValue,
   titles: string[],
   locations: string[],
+  seniority: string[],
   signal: ResumeSignal | null,
 ) {
   const [counts, setCounts] = useState<MatchCounts | null>(null);
@@ -281,7 +290,8 @@ function useTasteCounts(
       getPanelData(
         {
           titles,
-          locations,
+          locations: concreteLocations(locations),
+          seniority,
           // The one control on this screen that genuinely filters.
           remoteModes: value.workModes,
           dealbreakers: [],
@@ -303,7 +313,7 @@ function useTasteCounts(
     }, COUNT_DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
-  }, [key, titles, locations, signal, value.workModes]);
+  }, [key, titles, locations, seniority, signal, value.workModes]);
 
   return { counts, delta };
 }

@@ -1,7 +1,11 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { MatchCounts } from '@/lib/onboarding/counts';
+import {
+  ANYWHERE_US,
+  concreteLocations,
+  type MatchCounts,
+} from '@/lib/onboarding/counts';
 import type { ResumeSignal } from '@/lib/types';
 import { getPanelData, type PreviewMatch } from '../flow-actions';
 import { LiveBar, LivePanel } from '../LivePanel';
@@ -32,7 +36,7 @@ import {
 const COUNT_DEBOUNCE_MS = 250;
 
 /** The levels the handoff shows. Anything read off the résumé is added to it. */
-const BASE_SENIORITY = ['mid', 'senior', 'staff', 'principal', 'director'] as const;
+const BASE_SENIORITY = ['junior', 'mid', 'senior', 'staff', 'principal', 'director'] as const;
 
 const SENIORITY_LABELS: Record<string, string> = {
   intern: 'Intern',
@@ -46,7 +50,7 @@ const SENIORITY_LABELS: Record<string, string> = {
   exec: 'Executive',
 };
 
-const ANYWHERE = 'Anywhere in the US';
+
 
 export interface ConfirmValue {
   titles: string[];
@@ -93,7 +97,7 @@ export function ConfirmScreen({
   );
 
   const locationOptions = useMemo(
-    () => unique([...(signal?.location ? [signal.location] : []), ...value.locations, ANYWHERE]),
+    () => unique([...(signal?.location ? [signal.location] : []), ...value.locations, ANYWHERE_US]),
     [signal, value.locations],
   );
 
@@ -289,9 +293,8 @@ function useLiveCounts(value: ConfirmValue, signal: ResumeSignal | null) {
       getPanelData(
         {
           titles: value.titles,
-          // "Anywhere in the US" is a stance, not a place to match against a
-          // job's location text, so it never reaches the query.
-          locations: value.locations.filter((l) => l !== ANYWHERE),
+          locations: concreteLocations(value.locations),
+          seniority: value.seniority,
           remoteModes: [],
           dealbreakers: [],
           salaryFloor: null,
@@ -317,7 +320,7 @@ function useLiveCounts(value: ConfirmValue, signal: ResumeSignal | null) {
 
     return () => clearTimeout(timer);
     // `key` captures the whole answer set; signal is stable for this screen.
-  }, [key, signal, value.titles, value.locations]);
+  }, [key, signal, value.titles, value.locations, value.seniority]);
 
   return { counts, preview, stale };
 }
