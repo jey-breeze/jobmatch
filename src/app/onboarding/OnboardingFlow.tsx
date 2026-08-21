@@ -143,7 +143,6 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
     return (
       <ParsingScreen
         fileName={fileName}
-        signal={state.signal}
         // In flight until either a signal lands or the parse fails.
         parsing={state.signal === null && failure === null}
         onDone={handleParsed}
