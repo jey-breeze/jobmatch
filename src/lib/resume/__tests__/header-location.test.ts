@@ -126,3 +126,27 @@ Education\tUNIVERSITY OF SAN FRANCISCO\tSan Francisco, CA`;
     expect(locationFromHeader(resume, 'Denver, CO')).toBe('Denver, CO');
   });
 });
+
+describe('scanned-résumé headers', () => {
+  // The OCR path has no extracted document, so the guard runs against the
+  // header block the model was asked to transcribe. These are the shapes that
+  // transcription comes back in.
+  it('accepts a location present in a transcribed header', () => {
+    const header = 'JESSE BRIGGS\nDenver, CO\njesse@example.com | (555) 123-4567';
+    expect(locationFromHeader(header, 'Denver, CO')).toBe('Denver, CO');
+  });
+
+  it('rejects a location absent from the transcribed header', () => {
+    const header = 'JESSE BRIGGS\njesse@example.com | (555) 123-4567';
+    expect(locationFromHeader(header, 'Portland, OR')).toBeNull();
+  });
+
+  it('rejects everything when the scan had no header block', () => {
+    expect(locationFromHeader('', 'Portland, OR')).toBeNull();
+  });
+
+  it('survives a header transcribed onto one line', () => {
+    const header = 'Jesse Briggs · Denver, CO · jesse@example.com';
+    expect(locationFromHeader(header, 'Denver, CO')).toBe('Denver, CO');
+  });
+});
