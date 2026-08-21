@@ -245,7 +245,7 @@ export function TasteScreen({
             <>
               matches
               <br />
-              {counts.remote} remote · {counts.strong} strong
+              {counts.remote} remote{counts.strong === null ? '' : ` · ${counts.strong} strong`}
             </>
           ) : (
             'Counting…'
@@ -292,6 +292,7 @@ function useTasteCounts(
           titles,
           locations: concreteLocations(locations),
           seniority,
+          industries: value.industries,
           // The one control on this screen that genuinely filters.
           remoteModes: value.workModes,
           dealbreakers: [],
@@ -313,7 +314,7 @@ function useTasteCounts(
     }, COUNT_DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
-  }, [key, titles, locations, seniority, signal, value.workModes]);
+  }, [key, titles, locations, seniority, signal, value.workModes, value.industries]);
 
   return { counts, delta };
 }

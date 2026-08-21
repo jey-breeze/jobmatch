@@ -88,6 +88,7 @@ export function ReadyScreen({
         titles,
         locations: concreteLocations(locations),
         seniority,
+        industries,
         remoteModes: workModes,
         dealbreakers: refine.dealbreakers,
         salaryFloor: refine.floorOn ? refine.floor * 1000 : null,
@@ -99,7 +100,7 @@ export function ReadyScreen({
       if (data.counts) setCounts(data.counts);
       setPreview(data.preview);
     });
-  }, [titles, locations, seniority, workModes, refine, signal]);
+  }, [titles, locations, seniority, industries, workModes, refine, signal]);
 
   // The mark finishes weaving as the screen settles. No confetti — the handoff
   // is explicit, and the completion IS the mark becoming whole.
@@ -126,9 +127,11 @@ export function ReadyScreen({
           Your Weave is ready.
         </h1>
         <p className="mt-1.5 text-[15px] text-[var(--wv-muted)]">
-          {counts
+          {counts && counts.strong !== null
             ? `${counts.strong.toLocaleString()} of your ${counts.total.toLocaleString()} matches are strong fits. Start with this one.`
-            : "Here's a quick read before you dive in."}
+            : counts
+              ? `${counts.total.toLocaleString()} matches are waiting. Start with this one.`
+              : "Here's a quick read before you dive in."}
         </p>
 
         {preview ? (
@@ -206,7 +209,9 @@ export function ReadyScreen({
             title={counts ? `See all ${counts.total.toLocaleString()}` : 'See all matches'}
             sub={
               counts
-                ? `${counts.strong} strong · ${counts.unlisted} with no pay posted`
+                ? counts.strong === null
+                  ? `${counts.unlisted} with no pay posted`
+                  : `${counts.strong} strong · ${counts.unlisted} with no pay posted`
                 : 'your full list'
             }
           />
