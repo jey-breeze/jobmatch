@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
 import { createClient } from '@/lib/supabase/server';
-import { reconcileOpenJobs, runIngestionForUser } from '@/lib/ingestion/runner';
+import { pruneExpiredJobs, reconcileOpenJobs, runIngestionForUser } from '@/lib/ingestion/runner';
 import { scoreNewJobsForUser } from '@/lib/matching/score';
 import { isLlmEnabled } from '@/lib/llm';
 
@@ -119,11 +119,19 @@ export async function GET(request: NextRequest) {
     reconcileError = err instanceof Error ? err.message : String(err);
   }
 
+  // Prune after reconciling, so the run ends smaller than it started. Without
+  // this the table only ever grew: reconcile closes a posting but keeps its
+  // row and its ~4.8KB description forever, and the accumulation eventually
+  // pushed the database past its size quota, which put the whole project into
+  // read-only mode and stopped the app writing at all.
+  const pruned = await pruneExpiredJobs(supabase);
+
   return NextResponse.json({
     ok: true,
     users: results.length,
     llm: isLlmEnabled(),
     closed,
+    pruned,
     ...(reconcileError ? { reconcileError } : {}),
     results,
   });
