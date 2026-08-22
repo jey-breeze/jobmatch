@@ -10,13 +10,24 @@
   --surface: #ffffff; /* white cards */
   --border: #ebe1d6; /* soft warm hairline */
   --foreground: #2a2320; /* ink */
-  --muted: #8a7f74; /* warm gray */
+  /* Text token. #8a7f74 was 3.9:1 on white and 3.6:1 on the page — below AA
+     for normal text, and it is used as text in 108 places. Darkened once here
+     rather than swapping every call site to a second token. */
+  --muted: #6b615a; /* warm gray — 6.0:1 on surface, 5.6:1 on page */
   --accent: #c65d3b; /* clay */
-  --accent-strong: #b04e2f; /* deeper clay — button gradient bottom */
+  --accent-strong: #b04e2f; /* deeper clay — button gradient TOP */
+  /* Gradient bottom. White on --accent (#c65d3b) is 4.2:1, so the old
+     accent -> accent-strong ramp failed AA across its upper half. The button
+     now runs accent-strong -> accent-dark: 5.3:1 to 5.7:1, all passing, and
+     --accent stays bright for rings, bars and borders that carry no text. */
+  --accent-dark: #a84a24;
   --accent-fg: #ffffff;
   --success: #3f7d5e; /* green — Strong / positive */
   --success-fg: #ffffff;
-  --warning: #c0862b; /* gold — Partial */
+  --warning: #c0862b; /* gold — fills, bars and tints only */
+  /* --warning as TEXT is 3.1:1 on white. Split rather than darkened: the gold
+     is right for a bar and wrong for a 12px label. */
+  --warning-ink: #8a6206; /* 5.5:1 on surface, 5.1:1 on page */
   --warning-fg: #2a2320;
   --danger: #bb4a34; /* warm red — deny / errors */
   --danger-fg: #ffffff;
@@ -25,10 +36,9 @@
   --mark-b: #e39a6e;
 
   /* Job decision card. The existing --muted (#8a7f74) is ~3.4:1 on white and
-     fails AA as text, so the card uses --muted-strong for every label and
-     reason and keeps --muted for the dashed "unknown" border only. */
+     failed AA as text, so --muted itself was darkened to an AA-safe value
+     rather than adding a second grey beside it. */
   --ink-2: #5a5049; /* secondary body copy — the summary band */
-  --muted-strong: #6b615a; /* 6.3:1 on surface, 5.9:1 on tile */
   --tile: #f6f0e7; /* neutral fact tile */
   --hairline: #f2ebe1; /* inner row rules, bar tracks */
   --accent-soft: #fbeee6; /* summary band, saved state */
@@ -51,11 +61,17 @@
   --muted: #b0a398;
   --accent: #e7714b;
   --accent-strong: #cf5f3b;
-  --accent-fg: #ffffff;
+  /* The app's worst contrast failure: white on the dark clay was 3.1:1, worse
+     than the light theme's. Dark ink on it is 5.9:1, and it is what the
+     handoffs specify for the dark primary button. */
+  --accent-fg: #1a1613;
+  --accent-dark: #e7714b;
   --success: #6fb48d;
   --success-fg: #1a1613;
   --warning: #e0a94d;
   --warning-fg: #1a1613;
+  /* Already 7.8:1 on the dark surface, so text and fill can share a value. */
+  --warning-ink: #e0a94d;
   --danger: #e8705f;
   --danger-fg: #1a1613;
   --mark-a: #e7714b;
@@ -63,7 +79,6 @@
 
   /* Job decision card — token swap only; the card's geometry never changes. */
   --ink-2: #ded2c8;
-  --muted-strong: #b0a398;
   --tile: #2c251f;
   --hairline: #332b25;
   --accent-soft: #2f241e;
@@ -89,10 +104,11 @@
   --color-success-fg: var(--success-fg);
   --color-warning: var(--warning);
   --color-warning-fg: var(--warning-fg);
+  --color-warning-ink: var(--warning-ink);
+  --color-accent-dark: var(--accent-dark);
   --color-danger: var(--danger);
   --color-danger-fg: var(--danger-fg);
   --color-ink-2: var(--ink-2);
-  --color-muted-strong: var(--muted-strong);
   --color-tile: var(--tile);
   --color-hairline: var(--hairline);
   --color-accent-soft: var(--accent-soft);

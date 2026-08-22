@@ -41,7 +41,7 @@ export function Button({
   const variants = {
     // Clay gradient — the signature Weave primary.
     primary:
-      'text-accent-fg [background-image:linear-gradient(180deg,var(--accent),var(--accent-strong))] shadow-[0_1px_2px_rgba(42,35,32,0.15)] hover:brightness-105 active:brightness-95',
+      'text-accent-fg [background-image:linear-gradient(180deg,var(--accent-strong),var(--accent-dark))] shadow-[0_1px_2px_rgba(42,35,32,0.15)] hover:brightness-105 active:brightness-95',
     secondary: 'border border-border bg-surface hover:bg-background',
     ghost: 'hover:bg-border/50',
     danger: 'border border-danger/40 text-danger hover:bg-danger/10',
@@ -100,7 +100,7 @@ export function Field({
 /** Match % band: Strong (green) ≥75, Partial (gold) 50–74, Low (gray) below. */
 export function scoreTone(score: number) {
   if (score >= 75) return 'bg-success/15 text-success';
-  if (score >= 50) return 'bg-warning/15 text-warning';
+  if (score >= 50) return 'bg-warning/15 text-warning-ink';
   return 'bg-muted/15 text-muted';
 }
 
@@ -131,7 +131,7 @@ export const STRONG_SCORE = 75;
 /** Match strength label + pill classes: Strong ≥75, Partial 50–74, Low below. */
 export function scoreBand(score: number): { label: string; className: string } {
   if (score >= STRONG_SCORE) return { label: 'Strong', className: 'bg-success/15 text-success' };
-  if (score >= 50) return { label: 'Partial', className: 'bg-warning/15 text-warning' };
+  if (score >= 50) return { label: 'Partial', className: 'bg-warning/15 text-warning-ink' };
   return { label: 'Low', className: 'bg-muted/15 text-muted' };
 }
 
@@ -213,8 +213,8 @@ export function MatchRing({
 /** Band word colours for the in-ring label. */
 const BAND_TEXT: Record<string, string> = {
   Strong: 'text-success',
-  Partial: 'text-warning',
-  Low: 'text-muted-strong',
+  Partial: 'text-warning-ink',
+  Low: 'text-muted',
 };
 
 export function Alert({

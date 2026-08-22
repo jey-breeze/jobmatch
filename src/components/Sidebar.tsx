@@ -20,7 +20,7 @@ const LINKS: { key: NavKey; href: string; label: string }[] = [
 ];
 
 const ACTIVE_PILL =
-  'text-accent-fg [background-image:linear-gradient(180deg,var(--accent),var(--accent-strong))] shadow-[0_1px_2px_rgba(42,35,32,0.15)]';
+  'text-accent-fg [background-image:linear-gradient(180deg,var(--accent-strong),var(--accent-dark))] shadow-[0_1px_2px_rgba(42,35,32,0.15)]';
 
 function initialsOf(nameOrEmail: string): string {
   const base = nameOrEmail.includes('@') ? nameOrEmail.split('@')[0] : nameOrEmail;

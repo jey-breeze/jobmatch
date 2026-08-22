@@ -85,7 +85,7 @@ export function NextActionEditor({
           type="button"
           onClick={() => save(dateVal, noteVal)}
           disabled={isPending}
-          className="rounded-lg px-2.5 py-1 text-xs font-semibold text-accent-fg transition [background-image:linear-gradient(180deg,var(--accent),var(--accent-strong))] hover:brightness-105 disabled:opacity-50"
+          className="rounded-lg px-2.5 py-1 text-xs font-semibold text-accent-fg transition [background-image:linear-gradient(180deg,var(--accent-strong),var(--accent-dark))] hover:brightness-105 disabled:opacity-50"
         >
           {isPending ? 'Saving…' : 'Save'}
         </button>

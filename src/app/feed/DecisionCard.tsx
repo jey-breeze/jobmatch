@@ -153,7 +153,7 @@ export function DecisionCardView({
             routing only. Rendering the company alone rather than inventing
             three facts; the rest appears here once company enrichment lands.
           */}
-          <p className="m-0 flex items-center gap-[7px] text-[13px] text-muted-strong">
+          <p className="m-0 flex items-center gap-[7px] text-[13px] text-muted">
             <CompanyMark name={job.company} size={20} />
             <span>
               <b className="font-bold text-foreground">{job.company}</b>
@@ -192,7 +192,7 @@ export function DecisionCardView({
           ))}
         </div>
       ) : (
-        <p className="text-[13.5px] text-muted-strong">
+        <p className="text-[13.5px] text-muted">
           This posting doesn&rsquo;t state its requirements in a way we can check.
         </p>
       )}
@@ -229,12 +229,12 @@ export function DecisionCardView({
           <div className="grid grid-cols-1 gap-x-[18px] gap-y-2 md:grid-cols-2">
             {dims.map((d) => (
               <div key={d.label}>
-                <div className="mb-[3px] flex text-[12px] text-muted-strong">
+                <div className="mb-[3px] flex text-[12px] text-muted">
                   <span>{d.label}</span>
                   <b
                     className={cx(
                       'ml-auto font-bold tabular-nums',
-                      d.weakest ? 'text-warning' : 'text-foreground',
+                      d.weakest ? 'text-warning-ink' : 'text-foreground',
                     )}
                   >
                     {d.value}
@@ -258,7 +258,7 @@ export function DecisionCardView({
       {error ? <p className="mt-4 text-[13px] text-danger">{error}</p> : null}
 
       {/* Mobile: the note leaves the docked row so it stays three buttons wide. */}
-      <p className="mt-[18px] text-[12.5px] text-muted-strong md:hidden">
+      <p className="mt-[18px] text-[12.5px] text-muted md:hidden">
         <PostingLink url={job.url} /> · ~30s here vs 3–5 min there
       </p>
 
@@ -268,7 +268,7 @@ export function DecisionCardView({
           target="_blank"
           rel="noopener noreferrer"
           onClick={() => onDecide('applied', 'applied')}
-          className="flex min-h-[44px] flex-[1.4] items-center justify-center rounded-xl bg-[linear-gradient(180deg,var(--accent),var(--accent-strong))] px-5 py-[10px] text-[13.5px] font-bold text-accent-fg shadow-[0_1px_2px_rgba(42,35,32,.15)] transition duration-120 hover:brightness-105 active:translate-y-px active:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground md:min-h-0 md:flex-none"
+          className="flex min-h-[44px] flex-[1.4] items-center justify-center rounded-xl bg-[linear-gradient(180deg,var(--accent-strong),var(--accent-dark))] px-5 py-[10px] text-[13.5px] font-bold text-accent-fg shadow-[0_1px_2px_rgba(42,35,32,.15)] transition duration-120 hover:brightness-105 active:translate-y-px active:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground md:min-h-0 md:flex-none"
         >
           Apply ↗
         </a>
@@ -294,7 +294,7 @@ export function DecisionCardView({
         >
           Deny
         </button>
-        <span className="ml-auto hidden text-[12px] text-muted-strong md:inline">
+        <span className="ml-auto hidden text-[12px] text-muted md:inline">
           <PostingLink url={job.url} /> · ~30s here vs 3–5 min there
         </span>
       </div>
@@ -318,10 +318,10 @@ function PostingLink({ url }: { url: string }) {
 function SectionHeader({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
     <div className="mb-2 mt-[22px] flex items-baseline gap-2">
-      <h4 className="m-0 text-[11px] font-bold uppercase tracking-[0.07em] text-muted-strong">
+      <h4 className="m-0 text-[11px] font-bold uppercase tracking-[0.07em] text-muted">
         {title}
       </h4>
-      {children ? <span className="ml-auto text-[12px] text-muted-strong">{children}</span> : null}
+      {children ? <span className="ml-auto text-[12px] text-muted">{children}</span> : null}
     </div>
   );
 }
@@ -340,7 +340,7 @@ function Tile({ tile }: { tile: FactTile }) {
       <div
         className={cx(
           'mb-0.5 text-[10px] font-bold uppercase tracking-[0.07em]',
-          tile.missing ? 'text-bad-ink' : 'text-muted-strong',
+          tile.missing ? 'text-bad-ink' : 'text-muted',
         )}
       >
         {tile.label}
@@ -362,7 +362,7 @@ const MARK: Record<RequirementRow['status'], { glyph: string; className: string 
   met: { glyph: '✓', className: 'bg-ok-bg text-success' },
   // The heaviest mark on the card, deliberately: a hard miss should stop the eye.
   unmet: { glyph: '✕', className: 'bg-danger text-white' },
-  unknown: { glyph: '?', className: 'border-[1.5px] border-dashed border-muted text-muted-strong' },
+  unknown: { glyph: '?', className: 'border-[1.5px] border-dashed border-muted text-muted' },
 };
 
 function Requirement({ row, first }: { row: RequirementRow; first: boolean }) {
@@ -390,7 +390,7 @@ function Requirement({ row, first }: { row: RequirementRow; first: boolean }) {
         </span>
         {row.label}
         {row.reason ? (
-          <span className="block text-[12px] font-normal text-muted-strong">{row.reason}</span>
+          <span className="block text-[12px] font-normal text-muted">{row.reason}</span>
         ) : null}
       </span>
     </div>
