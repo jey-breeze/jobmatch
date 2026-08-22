@@ -11,9 +11,10 @@ import { FeedTabs } from './FeedTabs';
 import { groupFeedItems } from './group';
 import { FeedSplit } from './FeedSplit';
 import { WarmPostings } from './WarmPostings';
+import { TrackView } from '@/lib/analytics/TrackView';
 import { mapFeedRow, type FeedListRow } from './map-row';
 import { Pagination } from './Pagination';
-import { feedHref, parseFeedQuery, type FeedQuery } from './query';
+import { activeFilterNames, feedHref, parseFeedQuery, type FeedQuery } from './query';
 import { RefreshFeedButton } from './RefreshFeedButton';
 
 /** Grouped job cards per feed page. */
@@ -178,6 +179,18 @@ export default async function FeedPage({
       ) : (
         <>
           <>
+          <TrackView
+            // Keyed so a tab, filter or page change records a new view; React
+            // would otherwise keep one mount alive across all of them.
+            key={`${query.tab}:${page}:${filteredItems.length}`}
+            event="feed_viewed"
+            props={{
+              tab: query.tab,
+              page,
+              result_count: filteredItems.length,
+              filters_active: activeFilterNames(query),
+            }}
+          />
           <WarmPostings jobIds={pageGroups.map((g) => g.job_id)} />
           <FeedSplit groups={pageGroups} candidate={candidate} initialJobId={openJobId} />
         </>

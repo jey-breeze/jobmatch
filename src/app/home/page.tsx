@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { Alert } from '@/components/ui';
 import { loadHome } from './load';
 import { NeedsYou, StartReviewingBar, TodaysQueue, WhatHappensNext, YourSearch } from './HomeZones';
+import { TrackView } from '@/lib/analytics/TrackView';
 
 /**
  * Home — the screen after login.
@@ -38,6 +39,10 @@ export default async function HomePage() {
 
   return (
     <div className="mx-auto w-full max-w-[760px] pb-20 sm:pb-0">
+      <TrackView
+        event="home_viewed"
+        props={{ needs_you_count: data.needsYou.length, queue_count: data.queueCount }}
+      />
       <h1 className="m-0 mb-[3px] text-[22px] font-bold tracking-[-0.015em]">{heading}</h1>
       <p className="m-0 mb-5 text-[13.5px] text-muted">{sub}</p>
 

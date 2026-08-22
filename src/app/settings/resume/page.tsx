@@ -5,6 +5,7 @@ import { EMPTY_RESUME_SIGNAL, type ResumeSignal } from '@/lib/types';
 import { readOverrides } from '@/lib/resume/signal-merge';
 import { CandidateProfileForm } from './CandidateProfileForm';
 import { ReuploadForm } from './ReuploadForm';
+import { TrackView } from '@/lib/analytics/TrackView';
 
 // Loom tokens, so the pill adapts to light/dark without `dark:` overrides.
 const STATUS_TONE: Record<string, string> = {
@@ -51,6 +52,7 @@ export default async function ResumeSettingsPage() {
 
   return (
     <div className="space-y-4">
+      <TrackView event="settings_viewed" props={{ tab: 'resume' }} />
       <Card>
         <h2 className="mb-3 text-sm font-semibold">Current resume</h2>
         {resume ? (
