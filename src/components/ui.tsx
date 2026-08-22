@@ -118,9 +118,19 @@ export function MatchBadge({ score }: { score: number }) {
   );
 }
 
+/**
+ * The score at which a match is called "Strong" on a feed card.
+ *
+ * Exported because onboarding counts strong fits before any match row exists,
+ * and it has to mean the same thing there as it does on the card the user
+ * sees afterwards. Two numbers would let the panel promise a count the feed
+ * then disagrees with.
+ */
+export const STRONG_SCORE = 75;
+
 /** Match strength label + pill classes: Strong ≥75, Partial 50–74, Low below. */
 export function scoreBand(score: number): { label: string; className: string } {
-  if (score >= 75) return { label: 'Strong', className: 'bg-success/15 text-success' };
+  if (score >= STRONG_SCORE) return { label: 'Strong', className: 'bg-success/15 text-success' };
   if (score >= 50) return { label: 'Partial', className: 'bg-warning/15 text-warning' };
   return { label: 'Low', className: 'bg-muted/15 text-muted' };
 }

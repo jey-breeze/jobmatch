@@ -232,7 +232,7 @@ export function ConfirmScreen({
             <>
               matches
               <br />
-              {counts.remote} remote · {counts.strong} strong
+              {counts.remote} remote{counts.strong === null ? '' : ` · ${counts.strong} strong`}
             </>
           ) : (
             'Counting…'
@@ -295,6 +295,7 @@ function useLiveCounts(value: ConfirmValue, signal: ResumeSignal | null) {
           titles: value.titles,
           locations: concreteLocations(value.locations),
           seniority: value.seniority,
+          industries: [],
           remoteModes: [],
           dealbreakers: [],
           salaryFloor: null,

@@ -69,6 +69,7 @@ export function RefineScreen({
   titles,
   locations,
   seniority,
+  industries,
   workModes,
   value,
   onChange,
@@ -79,13 +80,14 @@ export function RefineScreen({
   titles: string[];
   locations: string[];
   seniority: string[];
+  industries: string[];
   workModes: string[];
   value: RefineState;
   onChange: (next: RefineState) => void;
   onBack: () => void;
   onNext: () => void;
 }) {
-  const { counts } = useRefineCounts(value, titles, locations, seniority, workModes, signal);
+  const { counts } = useRefineCounts(value, titles, locations, seniority, industries, workModes, signal);
   const receipt = receiptLine(value);
 
   // Deliberately null, not 0, until a count lands. Rendering 0 would make the
@@ -368,6 +370,7 @@ function useRefineCounts(
   titles: string[],
   locations: string[],
   seniority: string[],
+  industries: string[],
   workModes: string[],
   signal: ResumeSignal | null,
 ) {
@@ -384,6 +387,7 @@ function useRefineCounts(
           titles,
           locations: concreteLocations(locations),
           seniority,
+          industries,
           remoteModes: workModes,
           dealbreakers: value.dealbreakers,
           salaryFloor: value.floorOn ? value.floor * 1000 : null,
@@ -398,7 +402,7 @@ function useRefineCounts(
     }, COUNT_DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
-  }, [key, titles, locations, seniority, workModes, signal, value]);
+  }, [key, titles, locations, seniority, industries, workModes, signal, value]);
 
   return { counts };
 }

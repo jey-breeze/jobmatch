@@ -247,6 +247,7 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
         titles={state.confirm.titles}
         locations={state.confirm.locations}
         seniority={state.confirm.seniority}
+        industries={state.taste.industries}
         workModes={state.taste.workModes}
         value={state.refine}
         onChange={(refine) => setState((s) => ({ ...s, refine }))}

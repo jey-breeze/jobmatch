@@ -56,6 +56,12 @@ export interface CountFilter {
    * roughly two thirds of the index states none.
    */
   seniority: string[];
+  /**
+   * Industries the user has said they want (screen 04). Like seniority this
+   * does not filter — it feeds the score, so a panel that ignored it would
+   * rate every job lower than the feed later will.
+   */
+  industries: string[];
   dealbreakers: string[];
   /** Hard floor in dollars — the only pay control that filters. */
   salaryFloor: number | null;
@@ -70,7 +76,13 @@ export interface MatchCounts {
   /** Postings that state a salary. */
   disclosed: number;
   unlisted: number;
-  strong: number;
+  /**
+   * Jobs scoring at or above the strong-fit bar. Null when the filter is too
+   * broad to score honestly — the panel shows an em-dash rather than a number
+   * it cannot stand behind. Computed by the scorer in `flow-actions`, not by
+   * the count RPC.
+   */
+  strong: number | null;
   atTarget: number;
 }
 
