@@ -403,6 +403,34 @@ export type Database = {
         Update: Partial<Database['public']['Tables']['companies']['Insert']>;
         Relationships: [];
       };
+      documents: {
+        Row: {
+          id: string;
+          user_id: string;
+          job_id: string | null;
+          source_resume_id: string | null;
+          kind: 'resume' | 'cover_letter';
+          status: 'draft' | 'final';
+          title: string;
+          content: Json;
+          created_at: string;
+          updated_at: string;
+        };
+        // Builder output only. The parse path reads `resumes` and must never
+        // read this table — see the migration comment for why.
+        Insert: {
+          id?: string;
+          user_id: string;
+          job_id?: string | null;
+          source_resume_id?: string | null;
+          kind: 'resume' | 'cover_letter';
+          status?: 'draft' | 'final';
+          title?: string;
+          content?: Json;
+        };
+        Update: Partial<Database['public']['Tables']['documents']['Insert']>;
+        Relationships: [];
+      };
       events: {
         Row: {
           id: number;
