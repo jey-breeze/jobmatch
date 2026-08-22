@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
 import { createClient } from '@/lib/supabase/server';
 import { pruneExpiredJobs, reconcileOpenJobs, runIngestionForUser } from '@/lib/ingestion/runner';
+import { EVENT_RETENTION_DAYS } from '@/lib/analytics/events';
 import { scoreNewJobsForUser } from '@/lib/matching/score';
 import { isLlmEnabled } from '@/lib/llm';
 
@@ -126,12 +127,30 @@ export async function GET(request: NextRequest) {
   // read-only mode and stopped the app writing at all.
   const pruned = await pruneExpiredJobs(supabase);
 
+  // Analytics retention rides the same run. The events table is the other one
+  // with no natural ceiling — at ~250 bytes a row and 30-50 events a session,
+  // a thousand users is roughly 125MB a month, more headroom than this
+  // database has. Ninety days of raw events; roll-ups outlive them.
+  let eventsPruned = 0;
+  let eventsPruneError: string | null = null;
+  const { data: purged, error: purgeError } = await supabase.rpc('delete_expired_events', {
+    p_retention_days: EVENT_RETENTION_DAYS,
+  });
+  if (purgeError) {
+    eventsPruneError = purgeError.message;
+    console.error(`[ingest] event retention failed: ${purgeError.message}`);
+  } else {
+    eventsPruned = purged ?? 0;
+  }
+
   return NextResponse.json({
     ok: true,
     users: results.length,
     llm: isLlmEnabled(),
     closed,
     pruned,
+    eventsPruned,
+    ...(eventsPruneError ? { eventsPruneError } : {}),
     ...(reconcileError ? { reconcileError } : {}),
     results,
   });
