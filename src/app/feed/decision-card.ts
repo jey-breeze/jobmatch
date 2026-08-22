@@ -8,6 +8,7 @@
  */
 
 import type { FeatureName, FeatureVector, SeniorityLevel } from '@/lib/types';
+import { DEFAULT_WEIGHTS } from '@/lib/matching/heuristic';
 import { formatAge } from './format';
 import type { StatedFacts } from './actions';
 
@@ -285,24 +286,31 @@ const DIMENSION_LABEL: Partial<Record<FeatureName, string>> = {
 const ANCHOR_DIMENSIONS: FeatureName[] = ['title_match', 'skills_match'];
 
 /**
- * Four dimensions: the two anchors, then the two most extreme of the rest.
+ * Four dimensions: the two anchors, then the two LOWEST of the rest.
  *
- * Not a fixed four. The reference's own states disagree about which four they
- * are — one shows Experience and Seniority, another Salary and Remote fit —
- * and a fixed set would spend two of four slots on dimensions sitting at a
- * neutral 0.5 for this job while the one that actually explains the ranking
- * goes unshown. "Most extreme" means furthest from neutral in either
- * direction, so a standout strength earns a slot as readily as a weakness.
+ * Not the two most extreme, which is what this did first. The section is
+ * headed "why it ranked here", and a job scoring 88 rendered Title 100,
+ * Skills 100, Salary 100 and Remote fit 100 — four perfect bars explaining a
+ * twelve-point gap, with whatever caused it left off screen. Showing the
+ * lowest answers the question the heading asks.
  *
- * The weakest of the four is flagged for the warning treatment.
+ * Ranked by weighted point loss — (1 - value) x weight — not by raw value.
+ * Six of the eleven features sit at a neutral 0.5 on a typical job, so "lowest
+ * value" would fill both slots with neutrals and bury a dimension that is
+ * genuinely dragging. Experience at 0.5 costs 0.9 weighted points; company
+ * size at 0.5 costs 0.25. Only the first is worth a slot.
+ *
+ * Not a fixed four either: the reference's own states disagree about which
+ * four they are.
  */
 export function pickDimensions(features: FeatureVector | null): Dimension[] {
   if (!features) return [];
 
   const named = (name: FeatureName) => DIMENSION_LABEL[name];
+  const loss = (n: FeatureName) => (1 - (features[n] ?? 0)) * (DEFAULT_WEIGHTS[n] ?? 0);
   const rest = (Object.keys(features) as FeatureName[])
     .filter((n) => named(n) && !ANCHOR_DIMENSIONS.includes(n))
-    .sort((a, b) => Math.abs(features[b] - 0.5) - Math.abs(features[a] - 0.5))
+    .sort((a, b) => loss(b) - loss(a))
     .slice(0, 2);
 
   const chosen = [...ANCHOR_DIMENSIONS.filter(named), ...rest];
@@ -312,9 +320,12 @@ export function pickDimensions(features: FeatureVector | null): Dimension[] {
     weakest: false,
   }));
 
-  if (values.length > 0) {
-    const min = Math.min(...values.map((v) => v.value));
-    // Only one row carries the warning colour, even on a tie.
+  // Flag a weakest only when there is one. With every dimension equal there is
+  // nothing to single out, and "weakest: title 100" is worse than silent — it
+  // names a problem that does not exist.
+  const min = Math.min(...values.map((v) => v.value));
+  const max = Math.max(...values.map((v) => v.value));
+  if (values.length > 0 && min < max) {
     const first = values.findIndex((v) => v.value === min);
     values[first].weakest = true;
   }

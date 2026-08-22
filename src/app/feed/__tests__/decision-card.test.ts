@@ -170,24 +170,46 @@ describe('pickDimensions', () => {
     expect(dims.slice(0, 2).map((d) => d.label)).toEqual(['Title', 'Skills']);
   });
 
-  it('picks the dimensions furthest from neutral, not a fixed pair', () => {
-    // Experience (.98) and Seniority (.67) are the only non-neutral remainder.
-    expect(pickDimensions(features).map((d) => d.label)).toEqual([
-      'Title',
-      'Skills',
-      'Experience',
-      'Seniority',
-    ]);
+  // The section is headed "why it ranked here", so the free slots go to what
+  // is costing the most points — weighted loss, not raw value.
+  it('ranks by weighted point loss, not by lowest value', () => {
+    const spread = {
+      ...features,
+      experience_match: 0.5, // weight 1.8 -> loses 0.90
+      company_size_match: 0.4, // weight 0.5 -> loses 0.30, lower value but cheaper
+      recency: 1,
+      education_match: 1,
+      industry_match: 1,
+      location_match: 1,
+      remote_match: 1,
+      salary_match: 1,
+      seniority_match: 1,
+    } as FeatureVector;
+    const labels = pickDimensions(spread).map((d) => d.label);
+    expect(labels.slice(0, 2)).toEqual(['Title', 'Skills']);
+    expect(labels).toContain('Experience');
+    expect(labels).not.toContain('Company size');
   });
 
-  it('lets a standout strength earn a slot, not only a weakness', () => {
-    const strong = { ...features, salary_match: 1 } as FeatureVector;
-    expect(pickDimensions(strong).map((d) => d.label)).toContain('Salary');
+  it('leaves a perfect dimension off, however striking', () => {
+    const spread = { ...features, salary_match: 1, seniority_match: 0.2 } as FeatureVector;
+    const labels = pickDimensions(spread).map((d) => d.label);
+    expect(labels).toContain('Seniority');
+    expect(labels).not.toContain('Salary');
   });
 
-  it('flags exactly one weakest row even on a tie', () => {
-    const tied = { ...features, experience_match: 0.5, seniority_match: 0.5 } as FeatureVector;
-    expect(pickDimensions(tied).filter((d) => d.weakest)).toHaveLength(1);
+  it('flags exactly one weakest row when scores differ', () => {
+    const spread = { ...features, seniority_match: 0.3 } as FeatureVector;
+    expect(pickDimensions(spread).filter((d) => d.weakest)).toHaveLength(1);
+  });
+
+  // Real card: a job scoring 88 rendered Title/Skills/Salary/Remote all at 100
+  // and captioned "weakest: title 100" — naming a problem that did not exist.
+  it('names no weakest when every dimension is equal', () => {
+    const flat = Object.fromEntries(
+      Object.keys(features).map((k) => [k, 1]),
+    ) as unknown as FeatureVector;
+    expect(pickDimensions(flat).filter((d) => d.weakest)).toHaveLength(0);
   });
 
   it('returns nothing when the job has no signals yet', () => {
