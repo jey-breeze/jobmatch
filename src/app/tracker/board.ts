@@ -11,6 +11,15 @@ export interface ApplicationCard {
   stage: ApplicationStage;
   nextActionDate: string | null;
   nextActionNote: string | null;
+  /**
+   * When the card entered the stage it is in now, from `application_events`.
+   *
+   * Null when nothing records it — cards that moved before the event log
+   * existed. That is a real state, not a placeholder: render no age rather
+   * than falling back to `created_at` or `updated_at`, both of which describe
+   * something other than the stage change.
+   */
+  stageEnteredAt: string | null;
 }
 
 export interface StageColumn {
