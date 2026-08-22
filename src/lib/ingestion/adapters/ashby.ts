@@ -71,18 +71,50 @@ const WORKPLACE_MAP: Record<string, RemoteMode> = {
   onsite: 'onsite',
 };
 
-function intervalToUnit(interval: string | undefined): SalaryUnit {
+/**
+ * Ashby's interval string to our unit.
+ *
+ * Returns null for anything unrecognised rather than defaulting to 'year'.
+ * The default was silently wrong: Ashby sends `NONE` (seen live on equity
+ * components, and on salary components that omit it), and every one of those
+ * became an annual figure. That is how 31 postings ended up recorded as paying
+ * $20 to $150 a YEAR — real hourly rates, stored as salaries, ranking against
+ * a six-figure target as though they paid twenty dollars.
+ */
+function intervalToUnit(interval: string | undefined): SalaryUnit | null {
   switch (interval) {
     case '1 HOUR':
       return 'hour';
+    case '1 DAY':
+      return 'day';
     case '1 WEEK':
       return 'week';
     case '1 MONTH':
       return 'month';
     case '1 YEAR':
-    default:
       return 'year';
+    default:
+      return null;
   }
+}
+
+/**
+ * The unit to use when Ashby did not give a usable one.
+ *
+ * Magnitude is the only evidence left, and it is decisive at the extremes: no
+ * annual salary is $20, and no hourly rate is $200,000. Between 7 and 200 the
+ * figure is read as hourly; anything below 7 is not a wage at any interval and
+ * is rejected upstream. Mirrors the same window `parseSalaryText` uses, so a
+ * structured figure and a parsed one reach the same conclusion.
+ */
+function inferUnitFromMagnitude(min: number | null, max: number | null): SalaryUnit | null {
+  const values = [min, max].filter((v): v is number => v != null && v > 0);
+  if (values.length === 0) return null;
+  const hi = Math.max(...values);
+  const lo = Math.min(...values);
+  if (hi <= 200 && lo >= 7) return 'hour';
+  if (hi > 200) return 'year';
+  return null; // below 7 — not a wage; let the caller drop it
 }
 
 export const ashbyAdapter: JobSourceAdapter = {
@@ -145,7 +177,14 @@ export const ashbyAdapter: JobSourceAdapter = {
         ? parseSalaryFigures(
             salaryComponent.minValue ?? null,
             salaryComponent.maxValue ?? null,
-            intervalToUnit(salaryComponent.interval),
+            intervalToUnit(salaryComponent.interval) ??
+              inferUnitFromMagnitude(
+                salaryComponent.minValue ?? null,
+                salaryComponent.maxValue ?? null,
+              ) ??
+              // Neither stated nor inferable: 1–2 "per year" figures reached
+              // the table this way. An absent salary beats a fictional one.
+              'year',
             salaryComponent.currencyCode ?? null,
           )
         : (extractSalaryFromDescription(normalizedContent) ?? { min: null, max: null, currency: null });

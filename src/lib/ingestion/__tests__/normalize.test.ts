@@ -329,3 +329,27 @@ describe('fingerprint', () => {
     expect(fingerprint(nyc)).not.toBe(fingerprint(sf));
   });
 });
+
+describe('salary plausibility floor', () => {
+  it('rejects figures no posting could mean', () => {
+    // Ashby handed back 1–2 with no interval; these reached the table as
+    // "$1–2 per year" and ranked against a six-figure target.
+    expect(parseSalaryFigures(1, 2, 'year', 'SGD')).toMatchObject({ min: null, max: null });
+    expect(parseSalaryFigures(1, 1, 'year', 'USD')).toMatchObject({ min: null, max: null });
+  });
+
+  it('keeps a low but real wage once annualized', () => {
+    // $20/hour is $41,600 — plausible, and must survive the floor.
+    expect(parseSalaryFigures(20, 20, 'hour', 'USD').min).toBe(41_600);
+  });
+
+  it('drops only the implausible half of a range', () => {
+    const parsed = parseSalaryFigures(1, 90_000, 'year', 'USD');
+    expect(parsed.min).toBeNull();
+    expect(parsed.max).toBe(90_000);
+  });
+
+  it('leaves an absent salary absent', () => {
+    expect(parseSalaryFigures(null, null, 'year', 'USD')).toMatchObject({ min: null, max: null });
+  });
+});

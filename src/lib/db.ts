@@ -479,7 +479,6 @@ export type Database = {
           remote: number;
           disclosed: number;
           unlisted: number;
-          strong: number;
           at_target: number;
         }[];
       };

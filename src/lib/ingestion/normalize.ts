@@ -288,6 +288,17 @@ export function parseSalary(text: string | null | undefined, currencyHint?: stri
  * out of a string) — for sources like Adzuna or USAJobs that already hand
  * back numbers plus a rate interval.
  */
+/**
+ * Lowest annual figure we will believe, in whatever currency the posting used.
+ *
+ * A structured feed that hands back 1 or 2 with no interval produced "$1–2 per
+ * year" rows in the table. No real posting pays that in any currency we carry,
+ * so a figure below this is a parse artefact, and no salary is better than a
+ * fictional one — an absent salary shows as "Not posted", while a $1 salary
+ * silently ranks the job against the user's target and loses.
+ */
+const MIN_CREDIBLE_ANNUAL = 1_000;
+
 export function parseSalaryFigures(
   min: number | null | undefined,
   max: number | null | undefined,
@@ -299,8 +310,11 @@ export function parseSalaryFigures(
     return Math.round(annualize(value, unit));
   };
 
-  const annualMin = toAnnual(min);
-  const annualMax = toAnnual(max);
+  const credible = (value: number | null): number | null =>
+    value != null && value >= MIN_CREDIBLE_ANNUAL ? value : null;
+
+  const annualMin = credible(toAnnual(min));
+  const annualMax = credible(toAnnual(max));
 
   if (annualMin == null && annualMax == null) return { min: null, max: null, currency, period: unit };
   if (annualMin != null && annualMax != null && annualMin > annualMax) {
