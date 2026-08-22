@@ -216,3 +216,92 @@ describe('pickDimensions', () => {
     expect(pickDimensions(null)).toEqual([]);
   });
 });
+
+describe('requirements extracted from the description', () => {
+  const candidate = {
+    yearsExperience: 6,
+    educationLevel: 'bachelors',
+    // Six years at one employer: three in customer service, three in finance.
+    experienceAreas: [
+      { area: 'customer_success', years: 3 },
+      { area: 'finance', years: 3 },
+    ],
+    resumeText: 'program manager. built dashboards in sql. vendor management for emea partners.',
+  };
+  const noFacts = facts({ yearsExperienceMin: null });
+
+  // The bug this whole feature exists for: a posting wanting six years OF
+  // FINANCE was told "met, your résumé shows 6" by someone with three.
+  it('checks scoped years against that area, not the career total', () => {
+    const [row] = requirementRows(noFacts, candidate, [
+      { label: '6+ years in finance', kind: 'credential', area: 'finance', years: 6 },
+    ]);
+    expect(row.status).toBe('unmet');
+    expect(row.reason).toBe('your résumé shows 3');
+  });
+
+  it('still meets an unscoped years bar on the career total', () => {
+    const [row] = requirementRows(noFacts, candidate, [
+      { label: '6+ years experience', kind: 'credential', area: null, years: 6 },
+    ]);
+    expect(row).toMatchObject({ status: 'met', reason: 'your résumé shows 6' });
+  });
+
+  it('counts adjacent work but says that is what it did', () => {
+    const [row] = requirementRows(noFacts, candidate, [
+      { label: '3+ years in accounting', kind: 'credential', area: 'accounting', years: 3 },
+    ]);
+    expect(row.status).toBe('met');
+    expect(row.reason).toBe('your résumé shows 3 in related work');
+  });
+
+  it('admits when it cannot attribute the years at all', () => {
+    const [row] = requirementRows(
+      noFacts,
+      { ...candidate, experienceAreas: [] },
+      [{ label: '6+ years in finance', kind: 'credential', area: 'finance', years: 6 }],
+    );
+    expect(row.status).toBe('unknown');
+    expect(row.reason).toContain('cannot tell');
+  });
+
+  // A missing domain is a real miss; a missing tool is not.
+  it('separates a missing domain from a missing tool', () => {
+    const [domain, tool] = requirementRows(noFacts, candidate, [
+      { label: 'Pharmacy fulfilment', kind: 'domain', area: 'healthcare', years: null },
+      { label: 'NetSuite', kind: 'tool', area: null, years: null },
+    ]);
+    expect(domain).toMatchObject({ status: 'unmet', reason: 'nothing on your résumé mentions it' });
+    expect(tool.status).toBe('unknown');
+    expect(tool.reason).toContain('add it if you have it');
+  });
+
+  it('finds a tool the parsed skills list never captured', () => {
+    // "sql" is in the résumé text but would not survive a 15-skill cap.
+    const [row] = requirementRows(noFacts, candidate, [
+      { label: 'SQL', kind: 'tool', area: null, years: null },
+    ]);
+    expect(row.status).toBe('met');
+  });
+
+  it('needs every significant word, not just one', () => {
+    const [row] = requirementRows(noFacts, candidate, [
+      { label: 'Vendor management', kind: 'tool', area: null, years: null },
+    ]);
+    expect(row.status).toBe('met');
+
+    const [miss] = requirementRows(noFacts, candidate, [
+      { label: 'Warehouse management', kind: 'tool', area: null, years: null },
+    ]);
+    expect(miss.status).toBe('unknown');
+  });
+
+  it('lets a scoped years bar replace the bare deterministic one', () => {
+    const rows = requirementRows(facts({ yearsExperienceMin: 6 }), candidate, [
+      { label: '6+ years in finance', kind: 'credential', area: 'finance', years: 6 },
+    ]);
+    // One years row, not two saying different things about the same bar.
+    expect(rows.filter((r) => r.label.includes('years'))).toHaveLength(1);
+    expect(rows[0].label).toBe('6+ years in finance');
+  });
+});

@@ -1,11 +1,11 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useState } from 'react';
 import { cx, scoreBand } from '@/components/ui';
 import { formatSalary } from './format';
 import type { FeedGroup } from './group';
+import type { CandidateProfile } from './decision-card';
 import { DecisionCard } from './DecisionCard';
-import { getJobDetail } from './actions';
 
 /**
  * Feed master-detail. The list starts centered; selecting a row slides it left
@@ -22,14 +22,12 @@ import { getJobDetail } from './actions';
  * The dwell time keeps a scroll past a row from spending anything: a cursor
  * crossing the list touches many rows for a few milliseconds each.
  */
-const PREFETCH_DWELL_MS = 400;
 
 /**
  * Cap per mounted feed. The daily budget is enforced server-side regardless;
  * this stops one long browsing session from quietly eating it before the user
  * has opened anything.
  */
-const MAX_PREFETCH = 12;
 
 export function FeedSplit({
   groups,
@@ -44,30 +42,9 @@ export function FeedSplit({
    */
   initialJobId?: string | null;
   /** Résumé signal the requirements checklist compares against. */
-  candidate: { yearsExperience: number | null; educationLevel: string | null };
+  candidate: CandidateProfile;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(initialJobId ?? null);
-  const prefetched = useRef(new Set<string>());
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const prefetch = useCallback((jobId: string) => {
-    if (prefetched.current.has(jobId) || prefetched.current.size >= MAX_PREFETCH) return;
-    if (timer.current) clearTimeout(timer.current);
-
-    timer.current = setTimeout(() => {
-      if (prefetched.current.has(jobId) || prefetched.current.size >= MAX_PREFETCH) return;
-      prefetched.current.add(jobId);
-      // Warms the detail the card actually reads — facts and signals. It no
-      // longer prefetches the reformatted description: the card never shows
-      // one, so paying for that LLM call on hover would be spend for a screen
-      // the user cannot reach from here.
-      void getJobDetail(jobId).catch(() => {});
-    }, PREFETCH_DWELL_MS);
-  }, []);
-
-  const cancelPrefetch = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
   const selected = selectedId ? (groups.find((g) => g.job_id === selectedId) ?? null) : null;
   const open = selected !== null;
 
@@ -82,8 +59,6 @@ export function FeedSplit({
             group={group}
             selected={group.job_id === selectedId}
             onSelect={() => setSelectedId(group.job_id)}
-            onPrefetch={() => prefetch(group.job_id)}
-            onCancelPrefetch={cancelPrefetch}
           />
         ))}
       </div>
@@ -110,14 +85,10 @@ function FeedRow({
   group,
   selected,
   onSelect,
-  onPrefetch,
-  onCancelPrefetch,
 }: {
   group: FeedGroup;
   selected: boolean;
   onSelect: () => void;
-  onPrefetch: () => void;
-  onCancelPrefetch: () => void;
 }) {
   const band = scoreBand(group.score);
   const salary = formatSalary(group.salary_min, group.salary_max, group.salary_currency, group.salary_period);
@@ -126,11 +97,6 @@ function FeedRow({
     <button
       type="button"
       onClick={onSelect}
-      onMouseEnter={onPrefetch}
-      onMouseLeave={onCancelPrefetch}
-      // Keyboard users get the same head start when they tab to a row.
-      onFocus={onPrefetch}
-      onBlur={onCancelPrefetch}
       aria-pressed={selected}
       className={cx(
         'flex w-full items-center gap-3 rounded-2xl border bg-surface p-3 text-left transition',

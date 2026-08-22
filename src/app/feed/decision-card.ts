@@ -9,6 +9,8 @@
 
 import type { FeatureName, FeatureVector, SeniorityLevel } from '@/lib/types';
 import { DEFAULT_WEIGHTS } from '@/lib/matching/heuristic';
+import { AREA_LABELS, areasRelated } from '@/lib/experience-areas';
+import type { PostingRequirement } from '@/lib/jobs/read-posting';
 import { formatAge } from './format';
 import type { StatedFacts } from './actions';
 
@@ -159,6 +161,44 @@ export interface RequirementRow {
 export interface CandidateProfile {
   yearsExperience: number | null;
   educationLevel: string | null;
+  /** Years split by kind of work — see ResumeSignal.experience_areas. */
+  experienceAreas?: { area: string; years: number }[];
+  /**
+   * The résumé's full text, lowercased.
+   *
+   * Searched rather than the parsed `skills` array, which caps at 15 entries.
+   * A posting asking for NetSuite should find it in the third bullet of a role
+   * from 2019 even though it never made the top-15 list.
+   */
+  resumeText?: string | null;
+}
+
+/**
+ * Years the résumé shows in a particular area, or null when it cannot say.
+ *
+ * Null is a real answer and matters: it means "we cannot tell whether your
+ * years are the right years", which is the state that used to be reported as
+ * "met, your résumé shows 6" against a posting wanting six years of finance
+ * from someone with three.
+ */
+export function yearsInArea(
+  candidate: CandidateProfile,
+  area: string | null,
+): { years: number; exact: boolean } | null {
+  if (!area) {
+    return candidate.yearsExperience === null
+      ? null
+      : { years: candidate.yearsExperience, exact: true };
+  }
+  const areas = candidate.experienceAreas ?? [];
+  if (areas.length === 0) return null;
+
+  const direct = areas.find((a) => a.area === area);
+  if (direct) return { years: direct.years, exact: true };
+
+  // Adjacent areas count, but the row says so rather than claiming a match.
+  const near = areas.find((a) => areasRelated(a.area, area));
+  return near ? { years: near.years, exact: false } : { years: 0, exact: true };
 }
 
 const EDUCATION_RANK: Record<string, number> = {
@@ -196,18 +236,22 @@ const EMPLOYMENT_LABEL: Record<string, string> = {
  * different claims and only one of them is true. `unknown` is reserved for
  * asks the posting DID state that the résumé cannot answer.
  *
- * TODO(data): skill-level requirements ("Vendor management", "SQL") need
- * phrases extracted from the description, which nothing stores yet. When that
- * lands it appends rows here; the shape is already what the card renders.
+ * Rows extracted from the description by `readPosting` are appended after the
+ * deterministic ones, so the facts we are certain of lead.
  */
 export function requirementRows(
   facts: StatedFacts | null,
   candidate: CandidateProfile,
+  extracted: PostingRequirement[] = [],
 ): RequirementRow[] {
   if (!facts) return [];
   const rows: RequirementRow[] = [];
 
-  if (facts.yearsExperienceMin !== null && facts.yearsExperienceMin > 0) {
+  // A years bar the description scoped to an area supersedes the bare number
+  // the deterministic extractor pulled out, because it can be checked properly.
+  const scopedYears = extracted.find((r) => r.kind === 'credential' && r.years !== null && r.area);
+
+  if (!scopedYears && facts.yearsExperienceMin !== null && facts.yearsExperienceMin > 0) {
     const asked = facts.yearsExperienceMin;
     const has = candidate.yearsExperience;
     rows.push({
@@ -254,8 +298,85 @@ export function requirementRows(
     });
   }
 
-  return rows;
+  return [...rows, ...extractedRows(extracted, candidate)];
 }
+
+/**
+ * Rows from what the description asked for.
+ *
+ * The kind decides how a miss reads, and that distinction is the whole point:
+ *
+ *   credential — countable, so it is met or it is not.
+ *   domain     — someone who had it would show it through their employers or
+ *                titles, so absence is a genuine miss.
+ *   tool       — people know tools they never list, so absence is unknown and
+ *                the row invites them to add it rather than ruling them out.
+ */
+function extractedRows(
+  extracted: PostingRequirement[],
+  candidate: CandidateProfile,
+): RequirementRow[] {
+  const text = candidate.resumeText?.toLowerCase() ?? '';
+  const mentions = (label: string): boolean => {
+    if (!text) return false;
+    // Every significant word must appear. Requiring all of them keeps "vendor
+    // management" from matching a résumé that only says "management".
+    const words = label
+      .toLowerCase()
+      .split(/[^a-z0-9+#.]+/)
+      .filter((w) => w.length > 2 && !STOP.has(w));
+    return words.length > 0 && words.every((w) => text.includes(w));
+  };
+
+  return extracted.map((req) => {
+    if (req.kind === 'credential' && req.years !== null) {
+      const found = yearsInArea(candidate, req.area);
+      const areaName = req.area ? AREA_LABELS[req.area] : null;
+      const label = areaName
+        ? `${req.years}+ years in ${areaName}`
+        : `${req.years}+ years experience`;
+
+      if (found === null) {
+        return {
+          label,
+          status: 'unknown' as const,
+          reason: areaName
+            ? `we cannot tell how much of your experience is ${areaName}`
+            : 'we could not read years of experience from your résumé',
+        };
+      }
+      return {
+        label,
+        status: found.years >= req.years ? ('met' as const) : ('unmet' as const),
+        reason: found.exact
+          ? `your résumé shows ${found.years}`
+          : `your résumé shows ${found.years} in related work`,
+      };
+    }
+
+    const found = mentions(req.label);
+    if (found) return { label: req.label, status: 'met' as const };
+
+    return req.kind === 'domain'
+      ? {
+          label: req.label,
+          status: 'unmet' as const,
+          reason: 'nothing on your résumé mentions it',
+        }
+      : {
+          label: req.label,
+          status: 'unknown' as const,
+          reason: 'not on your résumé — add it if you have it',
+        };
+  });
+}
+
+/** Words too common to carry meaning when matching a requirement to a résumé. */
+const STOP = new Set([
+  'and', 'the', 'for', 'with', 'you', 'your', 'our', 'are', 'has', 'have',
+  'from', 'that', 'this', 'about', 'into', 'over', 'across', 'using', 'use',
+  'experience', 'years', 'strong', 'plus', 'etc',
+]);
 
 /** Met count for the section aside. Derived, never stored. */
 export function metCount(rows: RequirementRow[]): { met: number; total: number } {

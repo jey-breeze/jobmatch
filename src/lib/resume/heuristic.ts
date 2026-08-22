@@ -32,6 +32,9 @@ export function heuristicParseResume(text: string): ResumeSignal {
       seniority,
       education_level,
       location,
+      // The deterministic parser cannot attribute years to areas — that needs
+      // the dated roles read in sequence, which is what the LLM path does.
+      experience_areas: [],
     };
   } catch {
     // A heuristic fallback must never throw — worst case, return nothing.

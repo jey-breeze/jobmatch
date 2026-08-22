@@ -8,13 +8,19 @@ import { FeedFilters, type CountryOption, type SourceOption } from './FeedFilter
 import { FeedTabs } from './FeedTabs';
 import { groupFeedItems } from './group';
 import { FeedSplit } from './FeedSplit';
+import { WarmPostings } from './WarmPostings';
 import { mapFeedRow, type FeedListRow } from './map-row';
 import { Pagination } from './Pagination';
 import { feedHref, parseFeedQuery, type FeedQuery } from './query';
 import { RefreshFeedButton } from './RefreshFeedButton';
 
 /** Grouped job cards per feed page. */
-const PAGE_SIZE = 25;
+/**
+ * Twelve, matching Home's "Today's queue · 12". They were 25 and 12, so the
+ * queue promised one number and the feed showed another. Twelve is also the
+ * batch whose descriptions get read on arrival — see WarmPostings.
+ */
+const PAGE_SIZE = 12;
 
 export default async function FeedPage({
   searchParams,
@@ -46,7 +52,7 @@ export default async function FeedPage({
   // against these rather than re-deriving them per job.
   const { data: resume } = await supabase
     .from('resumes')
-    .select('parsed')
+    .select('parsed, raw_text')
     .eq('user_id', user.id)
     .eq('is_active', true)
     .eq('parse_status', 'parsed')
@@ -54,10 +60,17 @@ export default async function FeedPage({
     .limit(1)
     .maybeSingle();
 
-  const parsed = (resume?.parsed ?? null) as { years_experience?: number | null; education_level?: string | null } | null;
+  const parsed = (resume?.parsed ?? null) as {
+    years_experience?: number | null;
+    education_level?: string | null;
+    experience_areas?: { area: string; years: number }[];
+  } | null;
   const candidate = {
     yearsExperience: parsed?.years_experience ?? null,
     educationLevel: parsed?.education_level ?? null,
+    experienceAreas: parsed?.experience_areas ?? [],
+    // Searched for tool and domain mentions the 15-skill parse dropped.
+    resumeText: resume?.raw_text ?? null,
   };
 
   // Deliberately exclude the two heavy columns — `description` (~6.6 MB across a
@@ -155,7 +168,10 @@ export default async function FeedPage({
         <NoFilterMatches query={query} />
       ) : (
         <>
+          <>
+          <WarmPostings jobIds={pageGroups.map((g) => g.job_id)} />
           <FeedSplit groups={pageGroups} candidate={candidate} initialJobId={openJobId} />
+        </>
           <Pagination query={{ ...query, page }} totalPages={totalPages} />
         </>
       )}

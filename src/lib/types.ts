@@ -140,9 +140,24 @@ export interface Profile {
 }
 
 /** Structured signal extracted from an uploaded resume. */
+/** Years spent in one kind of work, from the résumé's dated roles. */
+export interface ExperienceArea {
+  area: string;
+  years: number;
+}
+
 export interface ResumeSignal {
   skills: string[];
+  /** Whole career length. See `experience_areas` for how it splits. */
   years_experience: number | null;
+  /**
+   * The career broken down by kind of work.
+   *
+   * Six years at one employer, three in customer service and three in finance,
+   * is six years total and three of finance. Without this the app answered a
+   * posting asking for six years of finance with "met, your résumé shows 6".
+   */
+  experience_areas: ExperienceArea[];
   titles: string[];
   industries: string[];
   seniority: SeniorityLevel | null;
@@ -164,6 +179,7 @@ export interface ResumeSignal {
 export const EMPTY_RESUME_SIGNAL: ResumeSignal = {
   skills: [],
   years_experience: null,
+  experience_areas: [],
   titles: [],
   industries: [],
   seniority: null,

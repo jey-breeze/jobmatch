@@ -15,6 +15,7 @@ import {
   requirementRows,
   whereTile,
   type FactTile,
+  type CandidateProfile,
   type RequirementRow,
 } from './decision-card';
 import { DecisionCardSkeleton } from './DecisionCardSkeleton';
@@ -38,7 +39,7 @@ export function DecisionCard({
 }: {
   job: FeedGroup;
   /** What the résumé brings, for the requirements checklist. */
-  candidate: { yearsExperience: number | null; educationLevel: string | null };
+  candidate: CandidateProfile;
 }) {
   const [detail, setDetail] = useState<JobDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -112,14 +113,14 @@ export function DecisionCardView({
 }: {
   job: FeedGroup;
   detail: JobDetail | null;
-  candidate: { yearsExperience: number | null; educationLevel: string | null };
+  candidate: CandidateProfile;
   status: FeedStatus;
   pending: boolean;
   error: string | null;
   onDecide: (action: DecisionAction, next: FeedStatus) => void;
 }) {
   const facts = detail?.facts ?? null;
-  const rows = requirementRows(facts, candidate);
+  const rows = requirementRows(facts, candidate, detail?.requirements ?? []);
   const { met, total } = metCount(rows);
   const dims = pickDimensions(detail?.signals?.features ?? null);
   const flags = facts?.dealbreakerFlags ?? [];
@@ -170,13 +171,15 @@ export function DecisionCardView({
         ))}
       </div>
 
-      {/*
-        TODO(data): the one-line summary needs a 1–2 sentence synopsis that
-        nothing generates yet — `job_summaries` holds the sectioned reformatter
-        output, which is the prose this card exists to replace. The band is
-        omitted rather than filled with a fabricated sentence or a slice of the
-        description, either of which would break the card's own rule.
-      */}
+      {/* Omitted rather than skeletoned when absent: the feed reads the page's
+          descriptions on arrival, so by the time a card opens this is usually
+          there, and a placeholder for the rare miss would flash on every
+          card. */}
+      {detail?.synopsis ? (
+        <p className="mt-3.5 rounded-xl bg-accent-soft px-[15px] py-3 text-[13.5px] leading-[1.55] text-ink-2 [text-wrap:pretty]">
+          <b className="font-bold text-foreground">In one line:</b> {detail.synopsis}
+        </p>
+      ) : null}
 
       <SectionHeader title="The ask, against your profile">
         {total > 0 ? (
