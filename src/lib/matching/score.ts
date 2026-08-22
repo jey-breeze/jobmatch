@@ -261,8 +261,14 @@ export async function scoreNewJobsForUser(
       matchProfile,
       LLM_SCORE_TOP_N,
     );
-    const granted = await claimLlmCalls(supabase, userId, candidateIds.length);
-    llmEligible = new Set(candidateIds.slice(0, granted));
+    const claim = await claimLlmCalls(supabase, userId, candidateIds.length);
+    if (claim.error) {
+      // Scoring still completes on the heuristic path — every job gets a
+      // score either way — but a run that silently skipped its LLM
+      // refinement is a fact worth having in the log.
+      console.error(`[score] LLM refinement skipped for ${userId}: ${claim.error}`);
+    }
+    llmEligible = new Set(candidateIds.slice(0, claim.granted));
   }
 
   const rows = [];

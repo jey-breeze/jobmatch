@@ -64,8 +64,16 @@ async function readResume(
   }
 
   if (hasServiceRole()) {
-    const granted = await claimLlmCalls(createServiceClient(), userId, 1, OCR_DAILY_CALL_CAP);
-    if (granted >= 1) {
+    const claim = await claimLlmCalls(createServiceClient(), userId, 1, OCR_DAILY_CALL_CAP);
+    if (claim.error) {
+      // The message below tells the user their résumé is an unreadable scan.
+      // That is true when OCR was tried and failed, and a lie when OCR was
+      // never reachable, so the two cannot share a path.
+      throw new Error(
+        'We could not reach the service that reads scanned résumés. Please try again in a moment.',
+      );
+    }
+    if (claim.granted >= 1) {
       const ocr = await parseResumeFromScan(bytes);
       if (ocr) {
         console.info(`[resume] read a scanned PDF via ${ocr.model}`);

@@ -49,13 +49,34 @@ export const OCR_DAILY_CALL_CAP = 8;
  * a user-session client cannot execute it, and therefore cannot raise or
  * bypass its own cap.
  */
+/**
+ * The outcome of a claim.
+ *
+ * `granted: 0` and a failed claim are not the same thing and must not look the
+ * same to a caller. A granted zero means the user has spent their budget, and
+ * the deterministic path is the correct answer. A failure means the ceiling
+ * could not be consulted at all — a missing grant, a broken RPC, a database
+ * outage — and the deterministic path is a symptom, not the answer.
+ *
+ * Collapsing the two hid a real outage: `claim_llm_calls` was never granted to
+ * `authenticated`, so every claim from the feed returned 42501, degraded to
+ * zero, and looked exactly like "nothing to read". No posting was ever read
+ * and nothing anywhere said so.
+ */
+export interface LlmClaim {
+  /** How many calls the caller may make. Zero when capped or when it failed. */
+  granted: number;
+  /** null when the ceiling was consulted successfully, whatever it returned. */
+  error: string | null;
+}
+
 export async function claimLlmCalls(
   supabase: SupabaseClient<Database>,
   userId: string,
   want: number,
   cap: number = LLM_DAILY_CALL_CAP,
-): Promise<number> {
-  if (want <= 0) return 0;
+): Promise<LlmClaim> {
+  if (want <= 0) return { granted: 0, error: null };
 
   const { data, error } = await supabase.rpc('claim_llm_calls', {
     p_user_id: userId,
@@ -64,9 +85,13 @@ export async function claimLlmCalls(
   });
 
   if (error) {
-    console.error('[llm-budget] claim failed, falling back to no-LLM path', error);
-    return 0;
+    // Still degrades rather than throwing — an unreachable budget must not
+    // take the feed down with it — but the caller is now told, and every one
+    // of them reports it.
+    const detail = error.code ? `${error.code}: ${error.message}` : error.message;
+    console.error(`[llm-budget] claim failed for ${userId}, no LLM this run — ${detail}`);
+    return { granted: 0, error: detail };
   }
 
-  return data ?? 0;
+  return { granted: data ?? 0, error: null };
 }

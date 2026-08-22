@@ -94,7 +94,10 @@ describe('claimLlmCalls', () => {
   it('returns what the database granted', async () => {
     const client = fakeClient(() => ({ data: 5, error: null }));
 
-    await expect(claimLlmCalls(client, 'user-1', 10)).resolves.toBe(5);
+    await expect(claimLlmCalls(client, 'user-1', 10)).resolves.toEqual({
+      granted: 5,
+      error: null,
+    });
   });
 
   it('passes the user, count and cap through to the RPC', async () => {
@@ -123,19 +126,58 @@ describe('claimLlmCalls', () => {
   it('grants nothing — and does not call the database — for a non-positive want', async () => {
     const client = fakeClient(() => ({ data: 99, error: null }));
 
-    await expect(claimLlmCalls(client, 'user-1', 0)).resolves.toBe(0);
+    await expect(claimLlmCalls(client, 'user-1', 0)).resolves.toEqual({
+      granted: 0,
+      error: null,
+    });
     expect(client.rpc).not.toHaveBeenCalled();
   });
 
   it('fails closed on spend: an RPC error grants 0 rather than spending uncapped', async () => {
     const client = fakeClient(() => ({ data: null, error: { message: 'boom' } }));
 
-    await expect(claimLlmCalls(client, 'user-1', 10)).resolves.toBe(0);
+    await expect(claimLlmCalls(client, 'user-1', 10)).resolves.toMatchObject({ granted: 0 });
   });
 
   it('treats a null result as 0 granted', async () => {
     const client = fakeClient(() => ({ data: null, error: null }));
 
-    await expect(claimLlmCalls(client, 'user-1', 10)).resolves.toBe(0);
+    await expect(claimLlmCalls(client, 'user-1', 10)).resolves.toEqual({
+      granted: 0,
+      error: null,
+    });
+  });
+
+  // The bug this shape exists to prevent. `claim_llm_calls` was never granted
+  // to `authenticated`, so every claim from the feed returned 42501 and
+  // degraded to zero — indistinguishable from a user who had spent their
+  // budget. No posting was read for days and nothing said so.
+  it('distinguishes a denied claim from a spent budget', async () => {
+    const denied = fakeClient(() => ({
+      data: null,
+      error: { code: '42501', message: 'permission denied for function claim_llm_calls' },
+    }));
+    const spent = fakeClient(() => ({ data: 0, error: null }));
+
+    const deniedResult = await claimLlmCalls(denied, 'user-1', 10);
+    const spentResult = await claimLlmCalls(spent, 'user-1', 10);
+
+    expect(deniedResult.granted).toBe(0);
+    expect(spentResult.granted).toBe(0);
+
+    // Same grant, opposite meanings.
+    expect(deniedResult.error).toContain('42501');
+    expect(spentResult.error).toBeNull();
+  });
+
+  it('includes the error code in the reported failure, so the cause is actionable', async () => {
+    const client = fakeClient(() => ({
+      data: null,
+      error: { code: '42501', message: 'permission denied for function claim_llm_calls' },
+    }));
+
+    const { error } = await claimLlmCalls(client, 'user-1', 1);
+
+    expect(error).toBe('42501: permission denied for function claim_llm_calls');
   });
 });

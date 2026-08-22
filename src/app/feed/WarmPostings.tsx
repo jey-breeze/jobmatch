@@ -22,9 +22,22 @@ export function WarmPostings({ jobIds }: { jobIds: string[] }) {
     const key = jobIds.join(',');
     if (key === '' || done.current === key) return;
     done.current = key;
-    // Failure is silent by design: the card generates on demand if this never
-    // landed, so a warm-up that fails costs latency, not correctness.
-    void warmPostings(jobIds).catch(() => {});
+    // The card can still generate on demand, so a failure here costs latency
+    // rather than correctness — but it is reported either way. Swallowing it
+    // is what let a denied budget claim look like an already-read page for
+    // days: nothing was ever read and nothing anywhere said so.
+    void warmPostings(jobIds).then(
+      (result) => {
+        if (result.error) {
+          console.error(`[warm] ${result.skipped ?? 'partial'}: ${result.error}`);
+        } else if (result.skipped === 'daily-cap-reached') {
+          console.info('[warm] daily reading cap reached; cards will show facts only');
+        }
+      },
+      (err: unknown) => {
+        console.error('[warm] request failed', err);
+      },
+    );
   }, [jobIds]);
 
   return null;
