@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useTrack } from '@/lib/analytics/useTrack';
 import { cx, scoreBand } from '@/components/ui';
 import { formatSalary } from './format';
 import type { FeedGroup } from './group';
@@ -48,17 +49,52 @@ export function FeedSplit({
   const selected = selectedId ? (groups.find((g) => g.job_id === selectedId) ?? null) : null;
   const open = selected !== null;
 
+  const track = useTrack();
+  // What was open, when it opened, and whether it was decided. Closing a card
+  // without deciding is the signal nothing else in the app records: every
+  // other trace we keep comes from somebody who already acted.
+  const opened = useRef<{ jobId: string; score: number; at: number; decided: boolean } | null>(
+    null,
+  );
+
+  const closeCurrent = useCallback(() => {
+    const previous = opened.current;
+    opened.current = null;
+    if (!previous || previous.decided) return;
+    track('card_closed_without_decision', {
+      job_id: previous.jobId,
+      score: previous.score,
+      dwell_ms: Date.now() - previous.at,
+    });
+  }, [track]);
+
+  const openCard = useCallback(
+    (group: FeedGroup, position: number) => {
+      if (opened.current?.jobId === group.job_id) return;
+      closeCurrent();
+      opened.current = {
+        jobId: group.job_id,
+        score: group.score ?? 0,
+        at: Date.now(),
+        decided: false,
+      };
+      setSelectedId(group.job_id);
+      track('card_opened', { job_id: group.job_id, score: group.score ?? 0, position });
+    },
+    [closeCurrent, track],
+  );
+
   return (
     <div className="feed-split" data-open={open}>
       <div
         className={cx('feed-list-col flex flex-col gap-2.5', open ? 'hidden md:flex' : 'flex')}
       >
-        {groups.map((group) => (
+        {groups.map((group, index) => (
           <FeedRow
             key={group.job_id}
             group={group}
             selected={group.job_id === selectedId}
-            onSelect={() => setSelectedId(group.job_id)}
+            onSelect={() => openCard(group, index)}
           />
         ))}
       </div>
@@ -68,12 +104,24 @@ export function FeedSplit({
           <div>
             <button
               type="button"
-              onClick={() => setSelectedId(null)}
+              onClick={() => {
+                closeCurrent();
+                setSelectedId(null);
+              }}
               className="mb-2 inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
             >
               <span aria-hidden="true">←</span> Back to list
             </button>
-            <DecisionCard key={selected.job_id} job={selected} candidate={candidate} />
+            <DecisionCard
+              key={selected.job_id}
+              job={selected}
+              candidate={candidate}
+              onDecided={() => {
+                // Marks the open card decided so closing it is not counted as
+                // a silent rejection. `decisions` records the decision itself.
+                if (opened.current) opened.current.decided = true;
+              }}
+            />
           </div>
         ) : null}
       </div>

@@ -114,7 +114,10 @@ export interface EventProps {
   };
   feed_filtered: { filter: string; value: string | null };
   feed_paged: { from_page: number; to_page: number };
-  card_opened: { job_id: string; score: number; position: number; has_synopsis: boolean };
+  // No `has_synopsis`: it is a join from job_id to jobs.synopsis, and the
+  // list row does not carry it. Recording what you can derive is how two
+  // answers to one question get created.
+  card_opened: { job_id: string; score: number; position: number };
   card_closed_without_decision: { job_id: string; score: number; dwell_ms: number };
   job_url_opened: { job_id: string; score: number };
   feed_refreshed: Record<string, never>;

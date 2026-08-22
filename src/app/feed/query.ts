@@ -83,3 +83,20 @@ export function feedHref(current: FeedQuery, overrides: Partial<FeedQuery>): str
   const qs = params.toString();
   return qs ? `/feed?${qs}` : '/feed';
 }
+
+/**
+ * Which filters are set, by name only.
+ *
+ * Names, never values: `q` is free text the user typed and can contain a
+ * company or a person, and analytics props are the wrong place for it. Whether
+ * a filter is used at all is the question worth answering anyway.
+ */
+export function activeFilterNames(query: FeedQuery): string[] {
+  const active: string[] = [];
+  if (query.q.trim() !== '') active.push('q');
+  if (query.minScore > 0) active.push('minScore');
+  if (query.remote !== '') active.push('remote');
+  if (query.source !== '') active.push('source');
+  if (query.country !== '') active.push('country');
+  return active;
+}

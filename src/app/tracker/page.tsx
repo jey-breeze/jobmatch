@@ -10,6 +10,7 @@ import { TrackerAgenda } from './TrackerAgenda';
 import { TrackerEmpty } from './TrackerEmpty';
 import { TrackerTable } from './TrackerTable';
 import { ViewToggle, type TrackerView } from './ViewToggle';
+import { TrackView } from '@/lib/analytics/TrackView';
 
 export default async function TrackerPage({
   searchParams,
@@ -88,8 +89,14 @@ export default async function TrackerPage({
   const today = await getLocalToday();
   const dueCount = countDueActions(cards, today);
 
+  const countsByStage = cards.reduce<Record<string, number>>((acc, card) => {
+    acc[card.stage] = (acc[card.stage] ?? 0) + 1;
+    return acc;
+  }, {});
+
   return (
     <div>
+      <TrackView event="tracker_viewed" props={{ counts_by_stage: countsByStage }} />
       <div className="mb-1 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <h1 className="text-xl font-semibold">Tracker</h1>

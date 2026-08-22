@@ -5,6 +5,7 @@ import { getLocalToday } from '@/lib/timezone';
 import type { Contact, ContactInteraction } from '@/lib/types';
 import { AddContact } from './AddContact';
 import { ContactCard } from './ContactCard';
+import { TrackView } from '@/lib/analytics/TrackView';
 
 export default async function NetworkPage() {
   const supabase = await createClient();
@@ -48,6 +49,7 @@ export default async function NetworkPage() {
 
   return (
     <div>
+      <TrackView event="network_viewed" props={{ contact_count: contacts.length }} />
       <div className="mb-1 flex items-center gap-3">
         <h1 className="text-xl font-semibold">Network</h1>
         <span className="text-sm text-muted">

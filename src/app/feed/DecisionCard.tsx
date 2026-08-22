@@ -20,6 +20,7 @@ import {
 } from './decision-card';
 import { DecisionCardSkeleton } from './DecisionCardSkeleton';
 import { WATCH_OUT_LABEL } from './watch-outs';
+import { useTrack } from '@/lib/analytics/useTrack';
 
 /**
  * The job decision card.
@@ -36,10 +37,14 @@ import { WATCH_OUT_LABEL } from './watch-outs';
 export function DecisionCard({
   job,
   candidate,
+  onDecided,
 }: {
   job: FeedGroup;
   /** What the résumé brings, for the requirements checklist. */
   candidate: CandidateProfile;
+  /** Fired once a decision is actually written, so the caller can tell a
+   *  considered card from one that was closed in silence. */
+  onDecided?: (action: DecisionAction) => void;
 }) {
   const [detail, setDetail] = useState<JobDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -75,7 +80,9 @@ export function DecisionCard({
       if (res?.error) {
         setStatus(previous);
         setError(res.error);
+        return;
       }
+      onDecided?.(action);
     });
   }
 
@@ -262,7 +269,7 @@ export function DecisionCardView({
 
       {/* Mobile: the note leaves the docked row so it stays three buttons wide. */}
       <p className="mt-[18px] text-[12.5px] text-muted md:hidden">
-        <PostingLink url={job.url} /> · ~30s here vs 3–5 min there
+        <PostingLink url={job.url} jobId={job.job_id} score={job.score ?? 0} /> · ~30s here vs 3–5 min there
       </p>
 
       <div className="fixed inset-x-0 bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-border bg-surface px-[18px] pb-[calc(10px+env(safe-area-inset-bottom))] pt-[10px] shadow-[0_-6px_20px_-12px_rgba(42,35,32,.3)] md:static md:mt-[22px] md:border-0 md:border-t md:px-0 md:pb-0 md:pt-[18px] md:shadow-none">
@@ -298,19 +305,28 @@ export function DecisionCardView({
           Deny
         </button>
         <span className="ml-auto hidden text-[12px] text-muted md:inline">
-          <PostingLink url={job.url} /> · ~30s here vs 3–5 min there
+          <PostingLink url={job.url} jobId={job.job_id} score={job.score ?? 0} /> · ~30s here vs 3–5 min there
         </span>
       </div>
     </article>
   );
 }
 
-function PostingLink({ url }: { url: string }) {
+/**
+ * Reading the posting at the source.
+ *
+ * Tracked because it is the strongest intent we can see short of applying, and
+ * it is the only one that leaves no other trace — the Apply button next to it
+ * writes a decision, so that one needs no event of its own.
+ */
+function PostingLink({ url, jobId, score }: { url: string; jobId: string; score: number }) {
+  const track = useTrack();
   return (
     <a
       href={url}
       target="_blank"
       rel="noopener noreferrer"
+      onClick={() => track('job_url_opened', { job_id: jobId, score })}
       className="rounded-[3px] font-bold text-bad-ink hover:text-accent hover:underline hover:underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
     >
       Read full posting ↗

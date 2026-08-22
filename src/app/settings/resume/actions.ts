@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { uploadResume } from '@/app/onboarding/actions';
 import { createClient } from '@/lib/supabase/server';
+import { track } from '@/lib/analytics/track';
 import { rescoreExistingMatches } from '@/lib/matching/score';
 import {
   EDITABLE_FIELDS,
@@ -117,6 +118,11 @@ export async function saveResumeOverrides(
     rescoreError = err instanceof Error ? err.message : 'unknown error';
     console.error(`[resume] rescore after override save failed: ${rescoreError}`);
   }
+
+  // Which fields people correct is a standing measurement of what the parser
+  // gets wrong — the only one we have, since nothing else compares the parse
+  // against the truth.
+  await track('resume_profile_edited', { fields: Object.keys(clean).sort() });
 
   revalidatePath('/settings/resume');
   revalidatePath('/feed');
