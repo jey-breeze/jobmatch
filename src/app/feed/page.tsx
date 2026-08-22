@@ -35,6 +35,25 @@ export default async function FeedPage({
 
   const query = parseFeedQuery(await searchParams);
 
+  // The active résumé, for the decision card's requirements checklist. Two
+  // small columns off one row — the card compares the posting's stated asks
+  // against these rather than re-deriving them per job.
+  const { data: resume } = await supabase
+    .from('resumes')
+    .select('parsed')
+    .eq('user_id', user.id)
+    .eq('is_active', true)
+    .eq('parse_status', 'parsed')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const parsed = (resume?.parsed ?? null) as { years_experience?: number | null; education_level?: string | null } | null;
+  const candidate = {
+    yearsExperience: parsed?.years_experience ?? null,
+    educationLevel: parsed?.education_level ?? null,
+  };
+
   // Deliberately exclude the two heavy columns — `description` (~6.6 MB across a
   // full feed) and `signals` (~1.7 MB) — from the list query. The list rows and
   // grouping never use them; only the one open job's detail pane does, and it
@@ -130,7 +149,7 @@ export default async function FeedPage({
         <NoFilterMatches query={query} />
       ) : (
         <>
-          <FeedSplit groups={pageGroups} />
+          <FeedSplit groups={pageGroups} candidate={candidate} />
           <Pagination query={{ ...query, page }} totalPages={totalPages} />
         </>
       )}

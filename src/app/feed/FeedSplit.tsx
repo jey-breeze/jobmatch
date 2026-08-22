@@ -4,8 +4,8 @@ import { useCallback, useRef, useState } from 'react';
 import { cx, scoreBand } from '@/components/ui';
 import { formatSalary } from './format';
 import type { FeedGroup } from './group';
-import { JobCard } from './JobCard';
-import { getFormattedDescription } from './actions';
+import { DecisionCard } from './DecisionCard';
+import { getJobDetail } from './actions';
 
 /**
  * Feed master-detail. The list starts centered; selecting a row slides it left
@@ -31,7 +31,14 @@ const PREFETCH_DWELL_MS = 400;
  */
 const MAX_PREFETCH = 12;
 
-export function FeedSplit({ groups }: { groups: FeedGroup[] }) {
+export function FeedSplit({
+  groups,
+  candidate,
+}: {
+  groups: FeedGroup[];
+  /** Résumé signal the requirements checklist compares against. */
+  candidate: { yearsExperience: number | null; educationLevel: string | null };
+}) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const prefetched = useRef(new Set<string>());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -43,9 +50,11 @@ export function FeedSplit({ groups }: { groups: FeedGroup[] }) {
     timer.current = setTimeout(() => {
       if (prefetched.current.has(jobId) || prefetched.current.size >= MAX_PREFETCH) return;
       prefetched.current.add(jobId);
-      // Fire and forget: this warms the shared job_summaries cache. A failure
-      // is invisible — opening the job falls back to the raw description.
-      void getFormattedDescription(jobId).catch(() => {});
+      // Warms the detail the card actually reads — facts and signals. It no
+      // longer prefetches the reformatted description: the card never shows
+      // one, so paying for that LLM call on hover would be spend for a screen
+      // the user cannot reach from here.
+      void getJobDetail(jobId).catch(() => {});
     }, PREFETCH_DWELL_MS);
   }, []);
 
@@ -82,7 +91,7 @@ export function FeedSplit({ groups }: { groups: FeedGroup[] }) {
             >
               <span aria-hidden="true">←</span> Back to list
             </button>
-            <JobCard key={selected.job_id} job={selected} />
+            <DecisionCard key={selected.job_id} job={selected} candidate={candidate} />
           </div>
         ) : null}
       </div>

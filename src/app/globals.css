@@ -23,6 +23,23 @@
   /* Woven-mark strands (clay + tan). */
   --mark-a: #c65d3b;
   --mark-b: #e39a6e;
+
+  /* Job decision card. The existing --muted (#8a7f74) is ~3.4:1 on white and
+     fails AA as text, so the card uses --muted-strong for every label and
+     reason and keeps --muted for the dashed "unknown" border only. */
+  --ink-2: #5a5049; /* secondary body copy — the summary band */
+  --muted-strong: #6b615a; /* 6.3:1 on surface, 5.9:1 on tile */
+  --tile: #f6f0e7; /* neutral fact tile */
+  --hairline: #f2ebe1; /* inner row rules, bar tracks */
+  --accent-soft: #fbeee6; /* summary band, saved state */
+  --ok-bg: #e4efe8; /* met mark, "none found" chip */
+  --warn-bg: #fdf3dd;
+  --warn-line: #ecd9a8;
+  --warn-ink: #7c5d10; /* 4.9:1 on --warn-bg */
+  --bad-bg: #fbeae5;
+  --bad-line: #e5b3a4;
+  --bad-ink: #a8492c; /* 4.6:1 on --bad-bg */
+  --skeleton: #efe7dc;
 }
 
 /* Loom — dark theme (warm brown-blacks, brighter clay). */
@@ -43,6 +60,21 @@
   --danger-fg: #1a1613;
   --mark-a: #e7714b;
   --mark-b: #f2b48c;
+
+  /* Job decision card — token swap only; the card's geometry never changes. */
+  --ink-2: #ded2c8;
+  --muted-strong: #b0a398;
+  --tile: #2c251f;
+  --hairline: #332b25;
+  --accent-soft: #2f241e;
+  --ok-bg: #26362d;
+  --warn-bg: #332a1a;
+  --warn-line: #5a4826;
+  --warn-ink: #e0a94d;
+  --bad-bg: #3a251f;
+  --bad-line: #63382c;
+  --bad-ink: #f0907e;
+  --skeleton: #2f2823;
 }
 
 @theme inline {
@@ -59,6 +91,19 @@
   --color-warning-fg: var(--warning-fg);
   --color-danger: var(--danger);
   --color-danger-fg: var(--danger-fg);
+  --color-ink-2: var(--ink-2);
+  --color-muted-strong: var(--muted-strong);
+  --color-tile: var(--tile);
+  --color-hairline: var(--hairline);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok-bg: var(--ok-bg);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-line: var(--warn-line);
+  --color-warn-ink: var(--warn-ink);
+  --color-bad-bg: var(--bad-bg);
+  --color-bad-line: var(--bad-line);
+  --color-bad-ink: var(--bad-ink);
+  --color-skeleton: var(--skeleton);
   --font-sans: var(--font-baloo-2);
   --font-mono: var(--font-geist-mono);
 }
@@ -278,5 +323,54 @@ body {
     flex: 0 0 52%;
     opacity: 1;
     transform: none;
+  }
+}
+
+/* ------------------------------------------------------- job decision card
+   Two animations Tailwind has no utility for. Everything else on the card is
+   utilities; these need keyframes.
+
+   The card does NOT remount when the selection changes — FeedSplit keys it on
+   job_id — so switching jobs replays this enter rather than sliding the pane.
+   No spring and no overshoot here, unlike onboarding's wv-check: this is a
+   decision surface and motion should not draw the eye away from the content. */
+.jd-enter {
+  animation: jd-enter 240ms cubic-bezier(0.2, 0.6, 0.35, 1) both;
+}
+
+@keyframes jd-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Pulse, never a shimmer sweep — a sweep implies progress the card cannot
+   measure, since the detail arrives in one response. */
+.jd-skeleton {
+  animation: jd-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes jd-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jd-enter {
+    animation: none;
+  }
+  .jd-skeleton {
+    animation: none;
+    opacity: 0.7;
   }
 }
