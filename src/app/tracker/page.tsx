@@ -1,7 +1,9 @@
 import { redirect } from 'next/navigation';
 import { Alert } from '@/components/ui';
 import { createClient } from '@/lib/supabase/server';
+import type { ApplicationStage } from '@/lib/types';
 import { getLocalToday } from '@/lib/timezone';
+import { stageEnteredAt } from './ageing';
 import { countDueActions, type ApplicationCard } from './board';
 import { TrackerBoard } from './TrackerBoard';
 import { TrackerTable } from './TrackerTable';
@@ -37,6 +39,23 @@ export default async function TrackerPage({
   // a PostgREST embed — keeps the query typed against the hand-maintained db.ts.
   const jobIds = (apps ?? []).map((a) => a.job_id).filter((id): id is string => id !== null);
 
+  // Stage history for the ageing timers. One query for every card the user
+  // has; RLS scopes it, and the index is ordered (user, application, newest)
+  // so this is a range scan rather than a sort.
+  const eventsByApplication = new Map<string, { to_stage: ApplicationStage; changed_at: string }[]>();
+  if ((apps ?? []).length > 0) {
+    const { data: events } = await supabase
+      .from('application_events')
+      .select('application_id, to_stage, changed_at')
+      .eq('user_id', user.id)
+      .order('changed_at', { ascending: false });
+    for (const e of events ?? []) {
+      const list = eventsByApplication.get(e.application_id) ?? [];
+      list.push({ to_stage: e.to_stage, changed_at: e.changed_at });
+      eventsByApplication.set(e.application_id, list);
+    }
+  }
+
   const jobById = new Map<string, { title: string; company: string; url: string | null }>();
   const scoreByJob = new Map<string, number>();
   if (jobIds.length > 0) {
@@ -60,6 +79,7 @@ export default async function TrackerPage({
       stage: a.stage,
       nextActionDate: a.next_action_date,
       nextActionNote: a.next_action_note,
+      stageEnteredAt: stageEnteredAt(eventsByApplication.get(a.id) ?? [], a.stage),
     };
   });
 

@@ -18,6 +18,7 @@ function card(partial: Partial<ApplicationCard>): ApplicationCard {
     stage: 'saved',
     nextActionDate: null,
     nextActionNote: null,
+    stageEnteredAt: null,
     ...partial,
   };
 }

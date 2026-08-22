@@ -264,6 +264,28 @@ export type Database = {
         Update: Partial<Database['public']['Tables']['applications']['Insert']>;
         Relationships: [];
       };
+      application_events: {
+        Row: {
+          id: string;
+          user_id: string;
+          application_id: string;
+          from_stage: Database['public']['Enums']['application_stage'] | null;
+          to_stage: Database['public']['Enums']['application_stage'];
+          changed_at: string;
+        };
+        // Written only by the `applications_stage_event` trigger; the table
+        // grants no insert to `authenticated`. Typed for completeness.
+        Insert: {
+          id?: string;
+          user_id: string;
+          application_id: string;
+          from_stage?: Database['public']['Enums']['application_stage'] | null;
+          to_stage: Database['public']['Enums']['application_stage'];
+          changed_at?: string;
+        };
+        Update: Partial<Database['public']['Tables']['application_events']['Insert']>;
+        Relationships: [];
+      };
       contacts: {
         Row: {
           id: string;
