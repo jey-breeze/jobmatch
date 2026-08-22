@@ -2,6 +2,8 @@ import { redirect } from 'next/navigation';
 import { Alert, Card } from '@/components/ui';
 import { createClient } from '@/lib/supabase/server';
 import { EMPTY_RESUME_SIGNAL, type ResumeSignal } from '@/lib/types';
+import { readOverrides } from '@/lib/resume/signal-merge';
+import { CandidateProfileForm } from './CandidateProfileForm';
 import { ReuploadForm } from './ReuploadForm';
 
 // Loom tokens, so the pill adapts to light/dark without `dark:` overrides.
@@ -32,6 +34,16 @@ export default async function ResumeSettingsPage() {
     return <Alert tone="error">Failed to load your resume: {error.message}</Alert>;
   }
 
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('resume_overrides')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (profileError) {
+    return <Alert tone="error">Failed to load your profile: {profileError.message}</Alert>;
+  }
+
   const signal: ResumeSignal | null =
     resume?.parse_status === 'parsed' && resume.parsed && typeof resume.parsed === 'object'
       ? { ...EMPTY_RESUME_SIGNAL, ...(resume.parsed as Partial<ResumeSignal>) }
@@ -54,43 +66,7 @@ export default async function ResumeSettingsPage() {
             {resume.parse_status === 'failed' && resume.parse_error ? (
               <Alert tone="error">{resume.parse_error}</Alert>
             ) : null}
-            {signal ? (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <p className="text-xs font-medium text-muted">Years of experience</p>
-                  <p>{signal.years_experience ?? 'Unknown'}</p>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-muted">Inferred seniority</p>
-                  <p>{signal.seniority ?? 'Unknown'}</p>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-muted">Titles</p>
-                  <p>{signal.titles.length > 0 ? signal.titles.join(', ') : 'None found'}</p>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-muted">Industries</p>
-                  <p>{signal.industries.length > 0 ? signal.industries.join(', ') : 'None found'}</p>
-                </div>
-                <div className="sm:col-span-2">
-                  <p className="text-xs font-medium text-muted">Skills</p>
-                  <div className="mt-1 flex flex-wrap gap-1.5">
-                    {signal.skills.length > 0 ? (
-                      signal.skills.map((skill) => (
-                        <span
-                          key={skill}
-                          className="rounded-full bg-accent/10 px-2.5 py-0.5 text-xs font-medium text-accent"
-                        >
-                          {skill}
-                        </span>
-                      ))
-                    ) : (
-                      <span className="text-muted">None found</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ) : (
+            {signal ? null : (
               <p className="text-muted">
                 {resume.parse_status === 'pending'
                   ? 'Still parsing — check back shortly.'
@@ -102,6 +78,17 @@ export default async function ResumeSettingsPage() {
           <p className="text-sm text-muted">No resume on file yet.</p>
         )}
       </Card>
+
+      {signal ? (
+        <Card>
+          <h2 className="text-sm font-semibold">Candidate profile</h2>
+          <p className="mt-1 mb-4 text-xs text-muted">
+            What we read off your résumé, and what every job is scored against. Correct anything
+            that&rsquo;s wrong — a re-upload keeps your corrections.
+          </p>
+          <CandidateProfileForm parsed={signal} overrides={readOverrides(profile?.resume_overrides)} />
+        </Card>
+      ) : null}
 
       <Card>
         <ReuploadForm />

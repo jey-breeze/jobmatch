@@ -12,7 +12,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
 import {
-  EMPTY_RESUME_SIGNAL,
   type Job,
   type MatchProfile,
   type MatchResult,
@@ -32,6 +31,7 @@ import {
 } from './heuristic';
 import { scoreJobWithLlm } from './llm';
 import { claimLlmCalls, LLM_SCORE_TOP_N } from './llmBudget';
+import { mergeSignal, readOverrides } from '@/lib/resume/signal-merge';
 
 export const MAX_LEARNED_BLEND = 0.8;
 /** Decisions at which the learned model reaches half its maximum influence. */
@@ -144,10 +144,21 @@ export async function loadMatchProfile(
 
   if (!profile) return null;
 
-  let signal: ResumeSignal | null = null;
-  if (resume?.parse_status === 'parsed' && resume.parsed && typeof resume.parsed === 'object') {
-    signal = { ...EMPTY_RESUME_SIGNAL, ...(resume.parsed as Partial<ResumeSignal>) };
-  }
+  const parsed =
+    resume?.parse_status === 'parsed' && resume.parsed && typeof resume.parsed === 'object'
+      ? (resume.parsed as Partial<ResumeSignal>)
+      : null;
+
+  // Corrections from Settings sit on top of the parse. Applied here because
+  // this is the one place scoring reads the résumé from — anywhere else and
+  // the feed would score against a profile the user has already fixed.
+  const overrides = readOverrides((profile as Profile).resume_overrides);
+  const corrected = Object.keys(overrides).length > 0;
+
+  // A correction on its own is a signal: someone who typed their own years
+  // after a failed parse should be scored on them, not on nothing.
+  const signal: ResumeSignal | null =
+    parsed || corrected ? mergeSignal(parsed, overrides) : null;
 
   return { profile: profile as Profile, resume: signal };
 }

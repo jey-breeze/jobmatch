@@ -38,6 +38,8 @@ export type Database = {
           unlisted_pay: Database['public']['Enums']['unlisted_pay'];
           resume_sourced: string[];
           onboarding_step: number;
+          /** User corrections to the parsed résumé signal. See signal-merge. */
+          resume_overrides: Json;
           is_admin: boolean;
           created_at: string;
           updated_at: string;
@@ -62,6 +64,7 @@ export type Database = {
           unlisted_pay?: Database['public']['Enums']['unlisted_pay'];
           resume_sourced?: string[];
           onboarding_step?: number;
+          resume_overrides?: Json;
           // is_admin is intentionally omitted from Insert: a DB trigger blocks
           // non-service roles from setting it (see migration 20260816000700).
         };
