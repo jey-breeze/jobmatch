@@ -72,15 +72,54 @@ function clamp01(n: number): number {
 
 // ---------------------------------------------------------------- seniority
 
+/**
+ * Level words, most senior first — the first match wins.
+ *
+ * This reads the level the TITLE STATES. It never infers one: a title with no
+ * level word returns null, and the UI says "not stated" rather than guessing.
+ * Deriving a level from `years_experience_min` was considered and rejected —
+ * the same column already drives `experience_match`, so a derived
+ * `seniority_match` would count one fact twice across two of the four
+ * dimensions the job card shows.
+ *
+ * Words deliberately NOT here, because they name a FUNCTION rather than a
+ * level, and mapping them would be a guess that is wrong more often than
+ * right:
+ *
+ *   manager    — "Product Manager", "Account Manager", "Program Manager" are
+ *                individual-contributor roles. 396 of the 2,023 unlabelled
+ *                titles in one day's ingest; labelling them would be the
+ *                single biggest source of wrong answers here.
+ *   architect  — "Solutions Architect", "Data Architect", "Cloud Solutions
+ *                Architect". REMOVED from `staff`: it was mislabelling 605
+ *                open jobs, and because `staff` is tested before `senior` it
+ *                also overrode the correctly-stated level in "Senior
+ *                Solutions Architect".
+ *   fellow     — REMOVED from `principal`. In this index it is overwhelmingly
+ *                a training post: "Clinical Fellow", "Education Fellow",
+ *                "Athletic Training Fellow", even "Associate Fellow" — the
+ *                opposite end of the ladder from the Distinguished-Fellow
+ *                sense it was added for. 21 jobs, all wrong.
+ *   owner,     — "Product Owner" is an IC role; "Partner" is exec at a firm
+ *   partner      and meaningless elsewhere.
+ *   supervisor — a people-lead marker, but which rung it maps to varies enough
+ *                that any choice is a guess.
+ *   L4, III,   — company-specific ladders. L4 does not mean the same thing at
+ *   "Analyst 3"  two employers, so a shared mapping cannot be honest.
+ */
 const SENIORITY_PATTERNS: [SeniorityLevel, RegExp][] = [
+  // Before `exec`: the exec pattern's `president` also matches "Vice
+  // President", and first-match-wins was labelling all 278 open VP roles as
+  // C-suite. Plain "President" still falls through to exec, which is correct.
+  ['vp', /\b(vp|s?vp|evp|avp|vice\s+president|head\s+of)\b/],
   ['exec', /\b(chief|c[teofp]o|founder|president)\b/],
-  ['vp', /\b(vp|vice\s+president|head\s+of)\b/],
   ['director', /\bdirector\b/],
-  ['principal', /\b(principal|distinguished|fellow)\b/],
-  ['staff', /\b(staff|architect)\b/],
-  ['senior', /\b(senior|sr\.?|lead)\b/],
+  ['principal', /\b(principal|distinguished)\b/],
+  ['staff', /\bstaff\b/],
+  // "Lead generation" is a marketing function, not a lead engineer.
+  ['senior', /\b(senior|sr\.?|lead(?!\s+generation))\b/],
   ['junior', /\b(junior|jr\.?|entry[-\s]?level|associate|graduate|new\s+grad)\b/],
-  ['intern', /\b(intern|internship|trainee|co-?op)\b/],
+  ['intern', /\b(intern|internship|trainee|apprentice|co-?op)\b/],
   ['mid', /\b(mid[-\s]?level|intermediate|ii)\b/],
 ];
 
