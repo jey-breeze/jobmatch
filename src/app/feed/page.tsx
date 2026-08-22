@@ -33,7 +33,13 @@ export default async function FeedPage({
     redirect('/login');
   }
 
-  const query = parseFeedQuery(await searchParams);
+  const sp = await searchParams;
+  const query = parseFeedQuery(sp);
+  // `?job=<id>` opens that role's detail pane on arrival — Home's queue
+  // preview links straight to a role rather than dropping the reader on the
+  // list to find it again.
+  const jobParam = Array.isArray(sp.job) ? sp.job[0] : sp.job;
+  const openJobId = typeof jobParam === 'string' && jobParam.length > 0 ? jobParam : null;
 
   // The active résumé, for the decision card's requirements checklist. Two
   // small columns off one row — the card compares the posting's stated asks
@@ -149,7 +155,7 @@ export default async function FeedPage({
         <NoFilterMatches query={query} />
       ) : (
         <>
-          <FeedSplit groups={pageGroups} candidate={candidate} />
+          <FeedSplit groups={pageGroups} candidate={candidate} initialJobId={openJobId} />
           <Pagination query={{ ...query, page }} totalPages={totalPages} />
         </>
       )}
