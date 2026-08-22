@@ -6,6 +6,8 @@ import { getLocalToday } from '@/lib/timezone';
 import { stageEnteredAt } from './ageing';
 import { countDueActions, type ApplicationCard } from './board';
 import { TrackerBoard } from './TrackerBoard';
+import { TrackerAgenda } from './TrackerAgenda';
+import { TrackerEmpty } from './TrackerEmpty';
 import { TrackerTable } from './TrackerTable';
 import { ViewToggle, type TrackerView } from './ViewToggle';
 
@@ -107,18 +109,23 @@ export default async function TrackerPage({
         columns to move them.
       </p>
 
-      {cards.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border p-8 text-center">
-          <h2 className="text-sm font-semibold">No applications yet</h2>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-muted">
-            Save or approve a job from your feed and it lands here, ready to track through
-            interviews and offers.
-          </p>
-        </div>
-      ) : view === 'table' ? (
+      {view === 'table' ? (
         <TrackerTable cards={cards} today={today} />
       ) : (
-        <TrackerBoard cards={cards} today={today} />
+        <>
+          {/* Below 560px the board becomes an urgency-ordered agenda: five
+              columns at that width is a horizontal scroll or five unreadable
+              slivers, and neither answers "what have I let go quiet?". */}
+          <div className="sm:hidden">
+            <TrackerAgenda cards={cards} today={today} />
+          </div>
+          <div className="hidden sm:block">
+            {/* The bubbles render even when empty, so the board's shape is
+                visible before anything is in it. */}
+            <TrackerBoard cards={cards} today={today} />
+            {cards.length === 0 ? <TrackerEmpty /> : null}
+          </div>
+        </>
       )}
     </div>
   );
