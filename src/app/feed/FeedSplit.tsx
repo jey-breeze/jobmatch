@@ -34,12 +34,19 @@ const MAX_PREFETCH = 12;
 export function FeedSplit({
   groups,
   candidate,
+  initialJobId,
 }: {
   groups: FeedGroup[];
+  /**
+   * Job to open on arrival, from `/feed?job=<id>`. Home's queue preview links
+   * straight to a role, and without this the link landed on the list with
+   * nothing selected — the reader would have to find the row again.
+   */
+  initialJobId?: string | null;
   /** Résumé signal the requirements checklist compares against. */
   candidate: { yearsExperience: number | null; educationLevel: string | null };
 }) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialJobId ?? null);
   const prefetched = useRef(new Set<string>());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 

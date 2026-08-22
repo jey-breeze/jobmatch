@@ -180,7 +180,7 @@ export function ReadyScreen({
             </span>
           ) : (
             <Link
-              href="/feed"
+              href="/home"
               className="rounded-[10px] bg-[var(--wv-accent-strong)] px-[18px] py-[10px] text-[14px] font-bold text-white transition-colors duration-150 hover:bg-[var(--wv-accent-press)]"
             >
               Open my feed
@@ -205,7 +205,7 @@ export function ReadyScreen({
 
         <div className="mt-4 grid grid-cols-1 gap-[10px] sm:grid-cols-3">
           <SecondaryTile
-            href="/feed"
+            href="/home"
             title={counts ? `See all ${counts.total.toLocaleString()}` : 'See all matches'}
             sub={
               counts

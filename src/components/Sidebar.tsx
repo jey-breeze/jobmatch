@@ -13,6 +13,7 @@ import { WeaveMark } from '@/components/WeaveMark';
  * toggle; sign-out is a plain form POST.
  */
 const LINKS: { key: NavKey; href: string; label: string }[] = [
+  { key: 'home', href: '/home', label: 'Home' },
   { key: 'feed', href: '/feed', label: 'Feed' },
   { key: 'tracker', href: '/tracker', label: 'Tracker' },
   { key: 'network', href: '/network', label: 'Network' },

@@ -17,7 +17,7 @@ export default async function HomePage() {
       .eq('id', user.id)
       .maybeSingle();
 
-    redirect(profile?.onboarding_completed_at ? '/feed' : '/onboarding');
+    redirect(profile?.onboarding_completed_at ? '/home' : '/onboarding');
   }
 
   return (

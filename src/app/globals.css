@@ -50,6 +50,13 @@
   --bad-line: #e5b3a4;
   --bad-ink: #a8492c; /* 4.6:1 on --bad-bg */
   --skeleton: #efe7dc;
+  /* Ledger system, shared by Home and the Tracker board. Only two are new:
+     the handoffs' `band-neutral` and `danger-line` are within a hair of the
+     existing --tile and --bad-line, and adding near-duplicates is the drift
+     that --muted-strong just cost us. */
+  --dim-line: #ece4d9; /* quiet bubble edge — "Your search", Tracker's Closed */
+  --dim-dot: #cdc2b5; /* quiet bubble's header dot */
+  --streak-off: #e2d7c9; /* an unworked day in the streak */
 }
 
 /* Loom — dark theme (warm brown-blacks, brighter clay). */
@@ -90,6 +97,9 @@
   --bad-line: #63382c;
   --bad-ink: #f0907e;
   --skeleton: #2f2823;
+  --dim-line: #332c26;
+  --dim-dot: #5b5149;
+  --streak-off: #3b332c;
 }
 
 @theme inline {
@@ -99,6 +109,10 @@
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
+  /* Was missing, so `bg-accent-strong` silently generated no rule — Home's
+     primary button rendered white-on-white. Every token the app uses as a
+     utility has to be mapped here, not just declared on :root. */
+  --color-accent-strong: var(--accent-strong);
   --color-accent-fg: var(--accent-fg);
   --color-success: var(--success);
   --color-success-fg: var(--success-fg);
@@ -120,6 +134,9 @@
   --color-bad-line: var(--bad-line);
   --color-bad-ink: var(--bad-ink);
   --color-skeleton: var(--skeleton);
+  --color-dim-line: var(--dim-line);
+  --color-dim-dot: var(--dim-dot);
+  --color-streak-off: var(--streak-off);
   --font-sans: var(--font-baloo-2);
   --font-mono: var(--font-geist-mono);
 }
@@ -417,3 +434,27 @@ body {
 :root[data-theme="dark"] .cm-tint-5 { --cm-bg: #352229; --cm-fg: #e8a3b2; }
 :root[data-theme="dark"] .cm-tint-6 { --cm-bg: #1c3032; --cm-fg: #8ccbcb; }
 :root[data-theme="dark"] .cm-tint-7 { --cm-bg: #312a22; --cm-fg: #d3bb96; }
+
+/* --------------------------------------------------------------- ledger zone
+   The overdue dot is the only thing that moves on Home or the Tracker board.
+   Everything else is static on purpose: an ageing timer earns attention by
+   being red, not by wiggling. */
+.wpulse {
+  animation: wpulse 1.9s ease-in-out infinite;
+}
+
+@keyframes wpulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wpulse {
+    animation: none;
+  }
+}
