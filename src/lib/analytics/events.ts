@@ -1,0 +1,137 @@
+/**
+ * The event vocabulary. This file is the source of truth; the CHECK constraint
+ * on `public.events` mirrors it and the two must change together.
+ *
+ * Closed on purpose. Free-text event names is how analytics rots: `feed_open`,
+ * `feedOpened` and `open_feed` become three metrics measuring one thing, and
+ * nobody notices until a funnel is quietly missing a third of its traffic. A
+ * name that isn't in this list is a type error.
+ *
+ * ## What belongs here
+ *
+ * Only actions that leave no other trace. If something creates or changes a
+ * domain row, that row IS the event — recording it twice gives two sources
+ * that can disagree about what happened, and the domain table is the one the
+ * product actually reads.
+ *
+ * Already recorded elsewhere, deliberately absent:
+ *
+ *   a decision          -> `decisions` (append-only by contract)
+ *   a stage change      -> `application_events`
+ *   a networking touch  -> `contact_interactions`
+ *   an LLM call         -> `llm_usage`
+ *
+ * ## What must never go in props
+ *
+ * Job descriptions, résumé text, email addresses, full URLs, IP addresses.
+ * Props are for ids of the user's own rows, scores, counts, positions and
+ * durations. This is the table it will be most tempting to over-stuff, and
+ * every byte of it is retained for 90 days against a 500MB database.
+ */
+
+export const ANALYTICS_EVENTS = [
+  // --- session and lifecycle
+  'session_started',
+  'signed_up',
+  'signed_in',
+  'signed_out',
+
+  // --- onboarding. The eight screens are a `step` prop, not eight events.
+  // There is no `onboarding_abandoned`: a step viewed with no matching step
+  // completed IS abandonment, and recording what you can derive invites the
+  // two to disagree.
+  'onboarding_step_viewed',
+  'onboarding_step_completed',
+  'onboarding_completed',
+
+  // --- résumé
+  'resume_uploaded',
+  'resume_parse_failed',
+  /** Which of the eight editable fields were corrected — across users, this is
+   *  a standing measurement of what the parser gets wrong. */
+  'resume_profile_edited',
+
+  // --- feed
+  'feed_viewed',
+  'feed_filtered',
+  'feed_paged',
+  'card_opened',
+  /** The gap everything else misses: every other signal comes from someone who
+   *  acted. This is the one that says a card was read and rejected silently. */
+  'card_closed_without_decision',
+  /** Clicking through to the real posting — the strongest intent short of
+   *  applying, and not otherwise recorded anywhere. */
+  'job_url_opened',
+  'feed_refreshed',
+
+  // --- home, tracker, network, settings
+  'home_viewed',
+  'home_queue_started',
+  'needs_you_item_actioned',
+  'tracker_viewed',
+  'network_viewed',
+  'settings_viewed',
+] as const;
+
+export type AnalyticsEvent = (typeof ANALYTICS_EVENTS)[number];
+
+/** The eight onboarding screens, as they exist in `src/app/onboarding/steps/`. */
+export const ONBOARDING_STEPS = [
+  'start',
+  'intent',
+  'parsing',
+  'parse_failed',
+  'confirm',
+  'taste',
+  'refine',
+  'ready',
+] as const;
+export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
+
+/**
+ * Props per event, so a payload is checked against the event it belongs to
+ * rather than being a free `Record<string, unknown>` that drifts per call site.
+ */
+export interface EventProps {
+  session_started: { entry_path: string; referrer_host: string | null };
+  signed_up: Record<string, never>;
+  signed_in: Record<string, never>;
+  signed_out: Record<string, never>;
+
+  onboarding_step_viewed: { step: OnboardingStep };
+  onboarding_step_completed: { step: OnboardingStep };
+  onboarding_completed: { duration_ms: number };
+
+  resume_uploaded: { file_ext: string; bytes: number; parsed_by: 'text' | 'ocr' };
+  resume_parse_failed: { reason: string };
+  resume_profile_edited: { fields: string[] };
+
+  feed_viewed: {
+    tab: string;
+    page: number;
+    result_count: number;
+    filters_active: string[];
+  };
+  feed_filtered: { filter: string; value: string | null };
+  feed_paged: { from_page: number; to_page: number };
+  card_opened: { job_id: string; score: number; position: number; has_synopsis: boolean };
+  card_closed_without_decision: { job_id: string; score: number; dwell_ms: number };
+  job_url_opened: { job_id: string; score: number };
+  feed_refreshed: Record<string, never>;
+
+  home_viewed: { needs_you_count: number; queue_count: number };
+  home_queue_started: Record<string, never>;
+  needs_you_item_actioned: { kind: string };
+  tracker_viewed: { counts_by_stage: Record<string, number> };
+  network_viewed: { contact_count: number };
+  settings_viewed: { tab: string };
+}
+
+/** Every event carries a props entry, checked at compile time. */
+type _AllEventsHaveProps = AnalyticsEvent extends keyof EventProps ? true : never;
+const _check: _AllEventsHaveProps = true;
+void _check;
+
+export function isAnalyticsEvent(value: string): value is AnalyticsEvent {
+  return (ANALYTICS_EVENTS as readonly string[]).includes(value);
+}

@@ -403,6 +403,30 @@ export type Database = {
         Update: Partial<Database['public']['Tables']['companies']['Insert']>;
         Relationships: [];
       };
+      events: {
+        Row: {
+          id: number;
+          user_id: string | null;
+          anon_id: string | null;
+          session_id: string;
+          name: string;
+          props: Json;
+          occurred_at: string;
+        };
+        // Append-only: the table has no update or delete policy, so those
+        // statements match zero rows rather than erroring. Retention runs as
+        // the service role via `delete_expired_events`.
+        Insert: {
+          user_id?: string | null;
+          anon_id?: string | null;
+          session_id: string;
+          name: string;
+          props?: Json;
+          occurred_at?: string;
+        };
+        Update: never;
+        Relationships: [];
+      };
       agency_block_list: {
         Row: {
           id: string;
@@ -453,6 +477,10 @@ export type Database = {
       };
     };
     Functions: {
+      delete_expired_events: {
+        Args: { p_retention_days?: number };
+        Returns: number;
+      };
       claim_llm_calls: {
         Args: { p_user_id: string; p_count: number; p_cap: number };
         Returns: number;
