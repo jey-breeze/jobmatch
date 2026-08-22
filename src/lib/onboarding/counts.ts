@@ -135,7 +135,10 @@ export async function getMatchCounts(
     remote: Number(row.remote ?? 0),
     disclosed: Number(row.disclosed ?? 0),
     unlisted: Number(row.unlisted ?? 0),
-    strong: Number(row.strong ?? 0),
+    // The RPC no longer returns a `strong` column: it is computed by the real
+    // scorer in `flow-actions`, which overwrites whatever lands here. Null
+    // says "not counted yet" rather than implying a zero.
+    strong: null,
     atTarget: Number(row.at_target ?? 0),
   };
 }
