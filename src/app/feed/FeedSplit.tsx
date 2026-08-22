@@ -9,7 +9,7 @@ import { DecisionCard } from './DecisionCard';
 
 /**
  * Feed master-detail. The list starts centered; selecting a row slides it left
- * and opens the full job in the detail pane (the existing JobCard, with all its
+ * and opens the full job in the decision card (see DecisionCard, with all its
  * decision/apply logic). Selection is client state so the reflow animates
  * instantly off already-loaded data — no navigation, no fetch. On mobile the
  * detail replaces the list (a "Back to list" control returns).

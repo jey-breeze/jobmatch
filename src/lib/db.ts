@@ -327,22 +327,6 @@ export type Database = {
         Update: Partial<Database['public']['Tables']['contacts']['Insert']>;
         Relationships: [];
       };
-      job_summaries: {
-        Row: {
-          job_id: string;
-          sections: Json;
-          model: string | null;
-          created_at: string;
-        };
-        Insert: {
-          job_id: string;
-          sections: Json;
-          model?: string | null;
-          created_at?: string;
-        };
-        Update: Partial<Database['public']['Tables']['job_summaries']['Insert']>;
-        Relationships: [];
-      };
       contact_interactions: {
         Row: {
           id: string;

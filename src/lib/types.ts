@@ -104,12 +104,6 @@ export interface Contact {
   notes: string | null;
 }
 
-/** One section of an LLM-reformatted job description (Feed detail pane). */
-export interface DescriptionSection {
-  heading: string;
-  paragraphs: string[];
-  bullets: string[];
-}
 
 /** A logged touchpoint with a contact (Network interactions log). */
 export interface ContactInteraction {

@@ -6,12 +6,8 @@ import type { PostingRequirement } from '@/lib/jobs/read-posting';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
 import { applyDecisionLearning } from '@/lib/matching/learning';
 import { scoreNewJobsForUser } from '@/lib/matching/score';
-import { claimLlmCalls, DESCRIPTION_DAILY_CALL_CAP } from '@/lib/matching/llmBudget';
-import { HAIKU_MODEL, isLlmEnabled } from '@/lib/llm';
-import { reformatDescription } from '@/lib/description-format';
 import { stageForDecision } from '@/lib/tracker/seed';
-import type { Json } from '@/lib/db';
-import type { DecisionAction, DescriptionSection, MatchResult } from '@/lib/types';
+import type { DecisionAction, MatchResult } from '@/lib/types';
 
 export interface RecordDecisionResult {
   error: string | null;
@@ -180,10 +176,6 @@ export interface JobDetail {
   signals: MatchResult['signals'] | null;
   /** What the posting states about itself. */
   facts: StatedFacts | null;
-  /** Description reorganized into clean sections (cached / LLM), or null. */
-  sections: DescriptionSection[] | null;
-  /** Raw description — the fallback the UI shows when `sections` is null. */
-  raw: string | null;
 }
 
 const EMPTY_DETAIL: JobDetail = {
@@ -191,8 +183,6 @@ const EMPTY_DETAIL: JobDetail = {
   requirements: [],
   signals: null,
   facts: null,
-  sections: null,
-  raw: null,
 };
 
 /**
@@ -200,18 +190,13 @@ const EMPTY_DETAIL: JobDetail = {
  *
  * Everything here is a database read and returns in ~300ms: the user's match
  * signals, the deterministic facts, and the raw description. The reformatted
- * sections are fetched separately by `getFormattedDescription`, because
- * generating them takes 4-9 seconds (measured) and none of this should wait on
- * that. The pane renders immediately and upgrades in place. The feed list query deliberately omits
- * both `signals` and `description` — at ~8.6 MB across a full feed they made
- * every tab/filter change take seconds — so the detail pane loads them lazily
- * here, once, per opened job.
+ * The feed list query deliberately omits both `signals` and `description` — at
+ * ~8.6 MB across a full feed they made every tab/filter change take seconds —
+ * so the detail pane loads what it needs lazily here, once, per opened job.
  *
- * Formatted sections are cached in `job_summaries` (computed once per job,
- * shared across users). The reform runs server-side (guarded); the cache write
- * uses the service role, so `jobs` stays ingestion-only and users can't inject
- * summary content. Returns raw text alongside so the UI can fall back when the
- * LLM is disabled or the reform fails.
+ * The synopsis and requirements are plain columns, written once per job by
+ * `warmPostings` when the feed page they are on is opened. This read never
+ * calls the LLM.
  */
 export async function getJobDetail(jobId: string): Promise<JobDetail> {
   if (!jobId) return EMPTY_DETAIL;
@@ -236,7 +221,7 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
   const { data: job } = await supabase
     .from('jobs')
     .select(
-      'description, synopsis, requirements, seniority_level, education_level, education_equivalent_ok, years_experience_min, employment_type, sponsorship, travel_required, dealbreaker_flags',
+      'synopsis, requirements, seniority_level, education_level, education_equivalent_ok, years_experience_min, employment_type, sponsorship, travel_required, dealbreaker_flags',
     )
     .eq('id', jobId)
     .maybeSingle();
@@ -254,84 +239,11 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
       }
     : null;
 
-  // Sections the LLM already produced are a cheap read, so a cache hit still
-  // renders formatted on first paint. A miss simply returns null and the
-  // client asks for them separately.
-  const { data: cached } = await supabase
-    .from('job_summaries')
-    .select('sections')
-    .eq('job_id', jobId)
-    .maybeSingle();
-
   return {
     synopsis: job?.synopsis ?? null,
     requirements: (job?.requirements as unknown as PostingRequirement[]) ?? [],
     signals,
     facts,
-    sections: (cached?.sections as unknown as DescriptionSection[]) ?? null,
-    raw: job?.description ?? null,
   };
 }
 
-/**
- * The reformatted description, generating it if this job has never been opened.
- *
- * Split out of `getJobDetail` because it is slow — 4 to 9 seconds, measured,
- * dominated by the model writing the reorganized text back out. Nothing else in
- * the pane should block on it: the facts are deterministic and the raw text is
- * already in hand, so both render while this is still in flight.
- *
- * Returns null when the LLM is off, the budget is spent, or the reform fails —
- * the caller keeps showing the raw description, which is a fine outcome rather
- * than an error.
- */
-export async function getFormattedDescription(
-  jobId: string,
-): Promise<DescriptionSection[] | null> {
-  if (!jobId) return null;
-
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
-
-  const { data: cached } = await supabase
-    .from('job_summaries')
-    .select('sections')
-    .eq('job_id', jobId)
-    .maybeSingle();
-  if (cached?.sections) return cached.sections as unknown as DescriptionSection[];
-
-  if (!isLlmEnabled() || !hasServiceRole()) return null;
-
-  const { data: job } = await supabase
-    .from('jobs')
-    .select('description')
-    .eq('id', jobId)
-    .maybeSingle();
-  const raw = job?.description ?? null;
-  if (!raw) return null;
-
-  // Spend is capped per user per day. Every uncached open costs a Haiku call,
-  // and any signed-in user can enumerate the whole `jobs` table, so this is the
-  // only thing bounding an account's bill on this path. The claim goes through
-  // the service-role client because `claim_llm_calls` has EXECUTE revoked from
-  // `authenticated` — a user cannot raise their own cap.
-  const service = createServiceClient();
-  const granted = await claimLlmCalls(service, user.id, 1, DESCRIPTION_DAILY_CALL_CAP);
-  if (granted < 1) return null;
-
-  const sections = await reformatDescription(raw);
-  if (!sections) return null;
-
-  const { error } = await service
-    .from('job_summaries')
-    .insert({ job_id: jobId, sections: sections as unknown as Json, model: HAIKU_MODEL });
-  // A unique-violation means a concurrent open cached it first — not an error.
-  if (error && error.code !== '23505') {
-    console.error(`[feed] caching formatted description failed: ${error.message}`);
-  }
-
-  return sections;
-}
