@@ -40,6 +40,20 @@ export const SENIORITY_LEVELS = [
 ] as const;
 export type SeniorityLevel = (typeof SENIORITY_LEVELS)[number];
 
+/** Display names for the levels above. Kept beside the vocabulary so the
+ *  onboarding wizard and the settings editor can't drift apart on wording. */
+export const SENIORITY_LABELS: Record<SeniorityLevel, string> = {
+  intern: 'Intern',
+  junior: 'Entry',
+  mid: 'Mid',
+  senior: 'Senior',
+  staff: 'Staff',
+  principal: 'Principal',
+  director: 'Director',
+  vp: 'VP',
+  exec: 'Executive',
+};
+
 /** Ordinal position of each seniority level, used for distance-based scoring. */
 export const SENIORITY_RANK: Record<SeniorityLevel, number> = {
   intern: 0,
@@ -131,6 +145,8 @@ export interface Profile {
   company_sizes: CompanySize[];
   dealbreakers: Dealbreaker[];
   onboarding_completed_at: string | null;
+  /** Résumé corrections from Settings. Raw jsonb — narrow with `readOverrides`. */
+  resume_overrides?: unknown;
 }
 
 /** Structured signal extracted from an uploaded resume. */

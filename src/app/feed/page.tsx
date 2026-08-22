@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Alert } from '@/components/ui';
 import { createClient } from '@/lib/supabase/server';
+import { mergeSignal, readOverrides } from '@/lib/resume/signal-merge';
+import type { ResumeSignal } from '@/lib/types';
 import { ADAPTERS } from '@/lib/ingestion/registry';
 import { parseCountry } from './country';
 import { FeedFilters, type CountryOption, type SourceOption } from './FeedFilters';
@@ -50,25 +52,32 @@ export default async function FeedPage({
   // The active résumé, for the decision card's requirements checklist. Two
   // small columns off one row — the card compares the posting's stated asks
   // against these rather than re-deriving them per job.
-  const { data: resume } = await supabase
-    .from('resumes')
-    .select('parsed, raw_text')
-    .eq('user_id', user.id)
-    .eq('is_active', true)
-    .eq('parse_status', 'parsed')
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const [{ data: resume }, { data: profileRow }] = await Promise.all([
+    supabase
+      .from('resumes')
+      .select('parsed, raw_text')
+      .eq('user_id', user.id)
+      .eq('is_active', true)
+      .eq('parse_status', 'parsed')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase.from('profiles').select('resume_overrides').eq('id', user.id).maybeSingle(),
+  ]);
 
-  const parsed = (resume?.parsed ?? null) as {
-    years_experience?: number | null;
-    education_level?: string | null;
-    experience_areas?: { area: string; years: number }[];
-  } | null;
+  // Corrections from Settings win over the parse. Without this the card would
+  // keep telling someone a requirement is unmet after they fixed the field
+  // that answers it — the worst possible response to being corrected.
+  const signal = mergeSignal(
+    resume?.parsed && typeof resume.parsed === 'object'
+      ? (resume.parsed as Partial<ResumeSignal>)
+      : null,
+    readOverrides(profileRow?.resume_overrides),
+  );
   const candidate = {
-    yearsExperience: parsed?.years_experience ?? null,
-    educationLevel: parsed?.education_level ?? null,
-    experienceAreas: parsed?.experience_areas ?? [],
+    yearsExperience: signal.years_experience,
+    educationLevel: signal.education_level,
+    experienceAreas: signal.experience_areas,
     // Searched for tool and domain mentions the 15-skill parse dropped.
     resumeText: resume?.raw_text ?? null,
   };

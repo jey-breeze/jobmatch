@@ -6,7 +6,7 @@ import {
   concreteLocations,
   type MatchCounts,
 } from '@/lib/onboarding/counts';
-import type { ResumeSignal } from '@/lib/types';
+import { SENIORITY_LABELS, type ResumeSignal, type SeniorityLevel } from '@/lib/types';
 import { getPanelData, type PreviewMatch } from '../flow-actions';
 import { LiveBar, LivePanel } from '../LivePanel';
 import { AddChip, Chip, GroupLabel } from '../components/Chip';
@@ -37,18 +37,6 @@ const COUNT_DEBOUNCE_MS = 250;
 
 /** The levels the handoff shows. Anything read off the résumé is added to it. */
 const BASE_SENIORITY = ['junior', 'mid', 'senior', 'staff', 'principal', 'director'] as const;
-
-const SENIORITY_LABELS: Record<string, string> = {
-  intern: 'Intern',
-  junior: 'Entry',
-  mid: 'Mid',
-  senior: 'Senior',
-  staff: 'Staff',
-  principal: 'Principal',
-  director: 'Director',
-  vp: 'VP',
-  exec: 'Executive',
-};
 
 
 
@@ -162,7 +150,7 @@ export function ConfirmScreen({
           {seniorityOptions.map((level) => (
             <Chip
               key={level}
-              label={SENIORITY_LABELS[level] ?? level}
+              label={SENIORITY_LABELS[level as SeniorityLevel] ?? level}
               selected={value.seniority.includes(level)}
               fromResume={sourced.has(level)}
               onToggle={() => toggle('seniority', level)}

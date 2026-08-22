@@ -14,6 +14,13 @@
 export const EDUCATION_LEVELS = ['associates', 'bachelors', 'masters', 'phd'] as const;
 export type EducationLevel = (typeof EDUCATION_LEVELS)[number];
 
+export const EDUCATION_LABELS: Record<EducationLevel, string> = {
+  associates: "Associate's",
+  bachelors: "Bachelor's",
+  masters: "Master's",
+  phd: 'Doctorate',
+};
+
 export const EDUCATION_RANK: Record<EducationLevel, number> = {
   associates: 1,
   bachelors: 2,
