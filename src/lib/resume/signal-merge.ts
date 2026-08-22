@@ -91,12 +91,13 @@ export function overriddenFields(overrides: ResumeOverrides | null): Set<Editabl
 // ------------------------------------------------------------- provenance
 
 /**
- * Why a field reads the way it does.
+ * Where a value came from, in one short line.
  *
- * An empty box invites someone to fill in something we deliberately declined
- * to guess — location is the clearest case, where a blank means "your header
- * does not state one", not "we failed". Saying so is the difference between a
- * gap and a mistake.
+ * Deliberately terse. An earlier version explained the parser's reasoning
+ * under every field and read as a defence of the machine rather than a label
+ * for the box — the reader wants to know if a number is right, not how we
+ * arrived at it. Anything that needs a paragraph belongs in the card intro,
+ * said once.
  */
 export function provenanceFor(field: EditableField, value: unknown): string {
   const empty =
@@ -107,29 +108,21 @@ export function provenanceFor(field: EditableField, value: unknown): string {
 
   switch (field) {
     case 'location':
-      return empty
-        ? 'Your résumé header states no location. We only read one from the contact block — never from your work history, which would be a past employer’s city.'
-        : 'Read from the contact block at the top of your résumé.';
+      return empty ? 'No location found' : 'From your résumé header';
     case 'education_level':
-      return empty
-        ? 'No completed degree stated. An in-progress or expected degree does not count.'
-        : 'The highest degree your résumé shows as completed.';
+      return empty ? 'No degree found' : 'Highest completed degree';
     case 'years_experience':
-      return empty ? 'No dates we could total.' : 'Totalled from the dated roles on your résumé.';
+      return empty ? 'No dates found' : 'Totalled from your dated roles';
     case 'experience_areas':
-      return empty
-        ? 'We could not attribute your years to kinds of work — usually means the roles carry no dates. Without this, a job asking for "5 years in finance" can only be answered "we cannot tell".'
-        : 'Split from your dated roles. This is what answers a job asking for years in a specific field.';
+      return empty ? 'No fields found' : 'Split from your dated roles';
     case 'seniority':
-      return empty ? 'No level stated on your résumé.' : 'Our best single read of your current level.';
+      return empty ? 'No level found' : 'Read from your recent titles';
     case 'titles':
-      return empty ? 'No job titles found.' : 'Your recent job titles, most recent first.';
+      return empty ? 'No titles found' : 'Most recent first';
     case 'industries':
-      return empty ? 'No industries found.' : 'Inferred from your employers.';
+      return empty ? 'No industries found' : 'Inferred from your employers';
     case 'skills':
-      return empty
-        ? 'No skills section found.'
-        : 'The most significant skills, capped at 15 — the matcher reads no further.';
+      return empty ? 'No skills found' : 'Capped at 15';
   }
 }
 

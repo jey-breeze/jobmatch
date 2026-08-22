@@ -84,7 +84,9 @@ export default async function ResumeSettingsPage() {
           <h2 className="text-sm font-semibold">Candidate profile</h2>
           <p className="mt-1 mb-4 text-xs text-muted">
             What we read off your résumé, and what every job is scored against. Correct anything
-            that&rsquo;s wrong — a re-upload keeps your corrections.
+            that&rsquo;s wrong — a re-upload keeps your corrections. Years by field is the one
+            worth filling in: it&rsquo;s what lets a job asking for three years in finance be
+            answered.
           </p>
           <CandidateProfileForm parsed={signal} overrides={readOverrides(profile?.resume_overrides)} />
         </Card>

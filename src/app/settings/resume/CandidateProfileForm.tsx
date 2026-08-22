@@ -102,7 +102,7 @@ export function CandidateProfileForm({
       </Field>
 
       <Field
-        label="Experience by area"
+        label="Years by field"
         field="experience_areas"
         value={draft.experience_areas}
         changed={changed('experience_areas')}
@@ -116,7 +116,7 @@ export function CandidateProfileForm({
       </Field>
 
       <Field
-        label="Highest completed degree"
+        label="Degree"
         field="education_level"
         value={draft.education_level}
         changed={changed('education_level')}

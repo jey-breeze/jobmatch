@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EMPTY_RESUME_SIGNAL } from '@/lib/types';
 import {
+  EDITABLE_FIELDS,
   mergeSignal,
   overriddenFields,
   provenanceFor,
@@ -109,20 +110,24 @@ describe('validateOverrides', () => {
 });
 
 describe('provenanceFor', () => {
-  // An empty box invites someone to fill in what we deliberately declined to
-  // guess; the copy has to say which it is.
-  it('explains an empty location as a rule, not a failure', () => {
-    const text = provenanceFor('location', null);
-    expect(text).toContain('header');
-    expect(text).toContain('work history');
+  it('names the source when a field is filled', () => {
+    expect(provenanceFor('years_experience', 7)).toBe('Totalled from your dated roles');
+    expect(provenanceFor('location', 'Denver, CO')).toBe('From your résumé header');
   });
 
-  it('explains why missing areas cost an answer', () => {
-    expect(provenanceFor('experience_areas', [])).toContain('cannot tell');
+  it('says what is missing when a field is empty', () => {
+    expect(provenanceFor('location', null)).toBe('No location found');
+    expect(provenanceFor('experience_areas', [])).toBe('No fields found');
+    expect(provenanceFor('skills', [])).toBe('No skills found');
   });
 
-  it('describes the source when a field is filled', () => {
-    expect(provenanceFor('years_experience', 7)).toContain('dated roles');
+  // These sit under every row, so length is a design constraint, not taste.
+  // The explanation that used to live here moved to the card intro.
+  it('stays short enough to read as a label', () => {
+    for (const field of EDITABLE_FIELDS) {
+      expect(provenanceFor(field, null).length).toBeLessThanOrEqual(32);
+      expect(provenanceFor(field, 'set').length).toBeLessThanOrEqual(32);
+    }
   });
 });
 
