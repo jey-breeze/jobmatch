@@ -374,3 +374,30 @@ body {
     opacity: 0.7;
   }
 }
+
+/* ---------------------------------------------------------- company monogram
+   Tint slots for CompanyMark, picked by hashing the company name. Declared as
+   classes rather than inline hex so both themes swap with the rest of the app;
+   the component only ever reads --cm-bg / --cm-fg.
+
+   Every pair below is contrast-checked against its own tint for AA at small
+   text — the light set ranges 5.9:1 to 7.4:1, the dark set 6.9:1 to 7.9:1.
+   Eight is deliberate: enough that neighbouring rows rarely repeat, few enough
+   that each one stays hand-checked rather than generated from a hue wheel. */
+.cm-tint-0 { --cm-bg: #f6e2d8; --cm-fg: #8c3d1f; }
+.cm-tint-1 { --cm-bg: #e2efe6; --cm-fg: #2e6344; }
+.cm-tint-2 { --cm-bg: #e2eaf2; --cm-fg: #2a5474; }
+.cm-tint-3 { --cm-bg: #ece5f3; --cm-fg: #553c78; }
+.cm-tint-4 { --cm-bg: #f6ecd4; --cm-fg: #75540d; }
+.cm-tint-5 { --cm-bg: #f6e2e6; --cm-fg: #8a3149; }
+.cm-tint-6 { --cm-bg: #deeeee; --cm-fg: #1f5f61; }
+.cm-tint-7 { --cm-bg: #efe7dc; --cm-fg: #5f4a2e; }
+
+:root[data-theme="dark"] .cm-tint-0 { --cm-bg: #3a2620; --cm-fg: #f0a184; }
+:root[data-theme="dark"] .cm-tint-1 { --cm-bg: #22332a; --cm-fg: #8fce9f; }
+:root[data-theme="dark"] .cm-tint-2 { --cm-bg: #1f2c38; --cm-fg: #96c2e2; }
+:root[data-theme="dark"] .cm-tint-3 { --cm-bg: #2a2436; --cm-fg: #c0aee0; }
+:root[data-theme="dark"] .cm-tint-4 { --cm-bg: #332b1a; --cm-fg: #e5be6a; }
+:root[data-theme="dark"] .cm-tint-5 { --cm-bg: #352229; --cm-fg: #e8a3b2; }
+:root[data-theme="dark"] .cm-tint-6 { --cm-bg: #1c3032; --cm-fg: #8ccbcb; }
+:root[data-theme="dark"] .cm-tint-7 { --cm-bg: #312a22; --cm-fg: #d3bb96; }

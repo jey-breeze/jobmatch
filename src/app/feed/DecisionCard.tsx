@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from 'react';
 import { MatchRing, cx } from '@/components/ui';
+import { CompanyMark } from '@/components/CompanyMark';
 import type { DecisionAction, FeedStatus } from '@/lib/types';
 import type { FeedGroup } from './group';
 import { getJobDetail, recordDecision, type JobDetail } from './actions';
@@ -152,9 +153,12 @@ export function DecisionCardView({
             routing only. Rendering the company alone rather than inventing
             three facts; the rest appears here once company enrichment lands.
           */}
-          <p className="m-0 text-[13px] text-muted-strong">
-            <b className="font-bold text-foreground">{job.company}</b>
-            {job.variantCount > 1 ? ` · ${job.variantCount} listings` : null}
+          <p className="m-0 flex items-center gap-[7px] text-[13px] text-muted-strong">
+            <CompanyMark name={job.company} size={20} />
+            <span>
+              <b className="font-bold text-foreground">{job.company}</b>
+              {job.variantCount > 1 ? ` · ${job.variantCount} listings` : null}
+            </span>
           </p>
         </div>
         <MatchRing score={job.score} size={68} band />
