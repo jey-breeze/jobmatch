@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { structured, isLlmEnabled } from '@/lib/llm';
 import { SENIORITY_LEVELS, EMPTY_RESUME_SIGNAL, type ResumeSignal } from '@/lib/types';
 import { EDUCATION_LEVELS } from '@/lib/education';
+import { EXPERIENCE_AREAS } from '@/lib/experience-areas';
 import { heuristicParseResume } from './heuristic';
 import { locationFromHeader } from './header-location';
 
@@ -18,6 +19,23 @@ export const resumeSignalSchema = z.object({
   seniority: z.enum(SENIORITY_LEVELS).nullable().default(null),
   education_level: z.enum(EDUCATION_LEVELS).nullable().default(null),
   location: z.string().nullable().default(null),
+  /**
+   * Years attributed to each kind of work, rather than one career total.
+   *
+   * Six years at one employer split three in customer service and three in
+   * finance is six years total and three of finance — and a posting asking for
+   * six years of finance was being told "met, your résumé shows 6". This is
+   * what makes that answerable.
+   */
+  experience_areas: z
+    .array(
+      z.object({
+        area: z.enum(EXPERIENCE_AREAS),
+        years: z.number(),
+      }),
+    )
+    .max(6)
+    .default([]),
 });
 
 const SYSTEM_PROMPT = `You extract structured career signal from raw resume text for a job-matching app.
@@ -30,6 +48,12 @@ the given enum — pick the closest match, never invent a level outside it.
 "education_level" is the highest degree the résumé shows the candidate has COMPLETED. Return null if
 no degree is stated, and never infer one from job titles or seniority. An in-progress or expected
 degree does not count as completed.
+
+"experience_areas" splits the career into kinds of work, with the years spent in each. Read it from
+the dated roles: someone at one employer from 2018-2021 in customer service and 2021-2024 in finance
+has three years of each, not six of either. Pick the closest area from the given list rather than
+inventing a label. Years across areas may overlap where a role spanned two, but no single area may
+exceed years_experience. Return an empty list rather than guessing when the résumé gives no dates.
 
 "location" is where the CANDIDATE lives, and it comes only from the contact block at the top of the
 résumé — the lines with their name, email and phone. Employer addresses, office locations, and the
@@ -94,5 +118,6 @@ export function normalizeSignal(parsed: z.infer<typeof resumeSignalSchema>): Res
     seniority: parsed.seniority,
     education_level: parsed.education_level,
     location: parsed.location,
+    experience_areas: parsed.experience_areas,
   };
 }

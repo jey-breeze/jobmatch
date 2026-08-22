@@ -192,6 +192,7 @@ describe('extractFeatures', () => {
         years_experience: 10,
         titles: ['Staff Engineer'],
         industries: ['fintech'],
+        experience_areas: [],
         location: null,
         seniority: 'staff',
     education_level: null,

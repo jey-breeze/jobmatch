@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
+import type { PostingRequirement } from '@/lib/jobs/read-posting';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
 import { applyDecisionLearning } from '@/lib/matching/learning';
 import { scoreNewJobsForUser } from '@/lib/matching/score';
@@ -171,6 +172,10 @@ export interface StatedFacts {
 }
 
 export interface JobDetail {
+  /** One or two plain sentences, from `readPosting`. Null until first read. */
+  synopsis: string | null;
+  /** What the posting asks for — not whether this user meets it. */
+  requirements: PostingRequirement[];
   /** This user's match signals — the "why this matched" bars, chips, deal-breakers. */
   signals: MatchResult['signals'] | null;
   /** What the posting states about itself. */
@@ -181,7 +186,14 @@ export interface JobDetail {
   raw: string | null;
 }
 
-const EMPTY_DETAIL: JobDetail = { signals: null, facts: null, sections: null, raw: null };
+const EMPTY_DETAIL: JobDetail = {
+  synopsis: null,
+  requirements: [],
+  signals: null,
+  facts: null,
+  sections: null,
+  raw: null,
+};
 
 /**
  * Fetches the detail for a single open job — WITHOUT touching the LLM.
@@ -224,7 +236,7 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
   const { data: job } = await supabase
     .from('jobs')
     .select(
-      'description, seniority_level, education_level, education_equivalent_ok, years_experience_min, employment_type, sponsorship, travel_required, dealbreaker_flags',
+      'description, synopsis, requirements, seniority_level, education_level, education_equivalent_ok, years_experience_min, employment_type, sponsorship, travel_required, dealbreaker_flags',
     )
     .eq('id', jobId)
     .maybeSingle();
@@ -252,6 +264,8 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
     .maybeSingle();
 
   return {
+    synopsis: job?.synopsis ?? null,
+    requirements: (job?.requirements as unknown as PostingRequirement[]) ?? [],
     signals,
     facts,
     sections: (cached?.sections as unknown as DescriptionSection[]) ?? null,

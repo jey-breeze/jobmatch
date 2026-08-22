@@ -139,6 +139,8 @@ export type Database = {
           company: string;
           /** The employer, when the source resolves to one. Null for aggregators. */
           company_id: string | null;
+          synopsis: string | null;
+          requirements: Json | null;
           location: string | null;
           remote_mode: Database['public']['Enums']['remote_mode'] | null;
           salary_min: number | null;
@@ -169,6 +171,8 @@ export type Database = {
           title: string;
           company: string;
           company_id?: string | null;
+          synopsis?: string | null;
+          requirements?: Json | null;
           location?: string | null;
           remote_mode?: Database['public']['Enums']['remote_mode'] | null;
           salary_min?: number | null;
