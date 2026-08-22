@@ -7,7 +7,7 @@ import { ReuploadForm } from './ReuploadForm';
 // Loom tokens, so the pill adapts to light/dark without `dark:` overrides.
 const STATUS_TONE: Record<string, string> = {
   parsed: 'bg-success/15 text-success',
-  pending: 'bg-warning/15 text-warning',
+  pending: 'bg-warning/15 text-warning-ink',
   failed: 'bg-danger/15 text-danger',
 };
 

@@ -331,7 +331,7 @@ export function JobCard({ job }: { job: FeedGroup }) {
           onClick={onApplyClick}
           className={cx(
             'inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-accent-fg transition hover:brightness-105',
-            '[background-image:linear-gradient(180deg,var(--accent),var(--accent-strong))] shadow-[0_1px_2px_rgba(42,35,32,0.15)]',
+            '[background-image:linear-gradient(180deg,var(--accent-strong),var(--accent-dark))] shadow-[0_1px_2px_rgba(42,35,32,0.15)]',
             isPending && 'pointer-events-none opacity-50',
           )}
         >
