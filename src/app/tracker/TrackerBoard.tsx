@@ -1,21 +1,35 @@
 'use client';
 
-import { useOptimistic, useState, useTransition } from 'react';
-import { MatchBadge, cx } from '@/components/ui';
+import { useOptimistic, useRef, useState, useTransition } from 'react';
+import { ZoneBubble, ZoneCount } from '@/components/ZoneBubble';
+import { cx } from '@/components/ui';
 import { APPLICATION_STAGES, type ApplicationStage } from '@/lib/types';
 import { updateApplicationStage } from './actions';
-import { STAGE_ACCENT, STAGE_LABELS, type ApplicationCard } from './board';
-import { NextActionEditor } from './NextActionEditor';
-import { StageSelect } from './StageSelect';
+import { STAGE_LABELS, type ApplicationCard } from './board';
+import { TrackerCard } from './TrackerCard';
 
 /**
- * Kanban board with drag-and-drop between columns. Uses React 19's
- * useOptimistic so a dropped card jumps to its new column instantly, then
- * settles to server truth when updateApplicationStage revalidates /tracker.
+ * The board: one attached bubble per stage, cards inside it.
  *
- * Drag-and-drop is progressive enhancement (desktop, pointer): the per-card
- * StageSelect stays as the keyboard- and touch-accessible way to move a card.
+ * A column is one object you drop into — header, cards, drop zone and the add
+ * affordance all share a container — rather than a header strip floating above
+ * loose cards. Five columns fill the width and never scroll horizontally;
+ * below 1180px they wrap to a second row rather than compressing further.
+ *
+ * `useOptimistic` moves the card the instant it lands, then settles to server
+ * truth when the action revalidates. Without it the card sits in its old
+ * column for a round trip, which reads as a failed drop.
  */
+
+/** Copy for an empty column, specific to what lands there. */
+const EMPTY_COPY: Record<ApplicationStage, [string, string]> = {
+  saved: ['Roles you save', 'from the feed land here'],
+  applied: ['Move a card here', 'once you apply'],
+  interview: ['Drop a card here', 'when you land an interview'],
+  offer: ['Offers land here', ''],
+  closed: ['Roles that ended,', 'either way'],
+};
+
 export function TrackerBoard({ cards, today }: { cards: ApplicationCard[]; today: string }) {
   const [, startTransition] = useTransition();
   const [optimisticCards, applyMove] = useOptimistic(
@@ -23,118 +37,147 @@ export function TrackerBoard({ cards, today }: { cards: ApplicationCard[]; today
     (state: ApplicationCard[], move: { id: string; stage: ApplicationStage }) =>
       state.map((c) => (c.id === move.id ? { ...c, stage: move.stage } : c)),
   );
-  const [dragOver, setDragOver] = useState<ApplicationStage | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<ApplicationStage | null>(null);
+  // Moves are announced rather than shown, because the card leaves the
+  // keyboard user's focus context when it changes column.
+  const [announcement, setAnnouncement] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const liveRegion = useRef<HTMLDivElement>(null);
 
-  function move(id: string, stage: ApplicationStage) {
+  function move(card: ApplicationCard, stage: ApplicationStage) {
+    if (stage === card.stage) return;
+    setError(null);
+    setAnnouncement(`${card.title} moved to ${STAGE_LABELS[stage]}`);
     startTransition(async () => {
-      applyMove({ id, stage });
-      await updateApplicationStage(id, stage);
+      applyMove({ id: card.id, stage });
+      const result = await updateApplicationStage(card.id, stage);
+      // The optimistic move reverts on its own when the transition ends, so a
+      // failure looks exactly like the card refusing to move. Saying why is
+      // the difference between a bug and a message.
+      if (result?.error) {
+        setError(result.error);
+        setAnnouncement(`${card.title} could not be moved. ${result.error}`);
+      }
     });
   }
 
+  /**
+   * Keyboard equivalent of a drag: modifier + arrow shifts a focused card one
+   * column. Plain arrows are left alone so they still scroll the page.
+   */
+  function onCardKeyDown(e: React.KeyboardEvent, card: ApplicationCard) {
+    if (!e.altKey && !e.metaKey && !e.ctrlKey) return;
+    const delta = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (delta === 0) return;
+    e.preventDefault();
+    const next = APPLICATION_STAGES[APPLICATION_STAGES.indexOf(card.stage) + delta];
+    if (next) move(card, next);
+  }
+
   return (
-    <div className="overflow-x-auto pb-2">
-      <div className="grid min-w-[760px] grid-cols-5 gap-3">
+    <>
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {APPLICATION_STAGES.map((stage) => {
-          const colCards = optimisticCards.filter((c) => c.stage === stage);
-          const accent = STAGE_ACCENT[stage];
+          const columnCards = optimisticCards.filter((c) => c.stage === stage);
+          const isTarget = dropTarget === stage;
+          const [line1, line2] = EMPTY_COPY[stage];
+
           return (
-            <section
+            <ZoneBubble
               key={stage}
-              onDragOver={(e) => {
-                e.preventDefault();
-                if (dragOver !== stage) setDragOver(stage);
-              }}
-              onDragLeave={() => setDragOver((s) => (s === stage ? null : s))}
-              onDrop={(e) => {
-                e.preventDefault();
-                const id = e.dataTransfer.getData('text/plain');
-                setDragOver(null);
-                if (id) move(id, stage);
-              }}
+              label={STAGE_LABELS[stage]}
+              count={<ZoneCount value={columnCards.length} />}
+              quiet={stage === 'closed'}
               className={cx(
-                'rounded-2xl p-1.5 transition',
-                dragOver === stage
-                  ? 'bg-accent/10 ring-2 ring-accent/40'
-                  : 'ring-1 ring-transparent',
+                'min-w-0 transition-colors duration-140',
+                isTarget && 'border-accent bg-accent-soft',
               )}
             >
-              <div className="mb-2.5 flex items-center gap-2 px-1.5 pt-1">
-                <span className={cx('h-2 w-2 shrink-0 rounded-full', accent.dot)} aria-hidden="true" />
-                <span className="text-xs font-semibold tracking-wide">{STAGE_LABELS[stage]}</span>
-                <span
-                  className={cx(
-                    'ml-auto rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums',
-                    accent.soft,
-                    accent.text,
-                  )}
-                >
-                  {colCards.length}
-                </span>
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDropTarget(stage);
+                }}
+                onDragLeave={() => setDropTarget((s) => (s === stage ? null : s))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const id = e.dataTransfer.getData('text/plain');
+                  const card = optimisticCards.find((c) => c.id === id);
+                  if (card) move(card, stage);
+                  setDropTarget(null);
+                  setDragging(null);
+                }}
+                className="flex min-h-[64px] flex-col gap-[9px]"
+              >
+                {isTarget ? (
+                  <>
+                    <span aria-hidden="true" className="h-[3px] rounded-full bg-accent" />
+                    <p className="m-0 text-center text-[12px] font-semibold text-accent-dark">
+                      Move to {STAGE_LABELS[stage]}
+                    </p>
+                  </>
+                ) : null}
+
+                {columnCards.map((card) =>
+                  dragging === card.id ? (
+                    // The source slot stays as a dashed block the same height,
+                    // so the column does not collapse mid-drag.
+                    <div
+                      key={card.id}
+                      aria-hidden="true"
+                      className="h-[104px] rounded-[11px] border border-dashed border-border bg-surface/40"
+                    />
+                  ) : (
+                    <TrackerCard
+                      key={card.id}
+                      card={card}
+                      today={today}
+                      tabIndex={0}
+                      role="button"
+                      aria-label={`${card.title} at ${card.company}, in ${STAGE_LABELS[card.stage]}. Hold Alt and press left or right arrow to move.`}
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData('text/plain', card.id);
+                        e.dataTransfer.effectAllowed = 'move';
+                        setDragging(card.id);
+                      }}
+                      onDragEnd={() => {
+                        setDragging(null);
+                        setDropTarget(null);
+                      }}
+                      onKeyDown={(e) => onCardKeyDown(e, card)}
+                      className="cursor-grab active:cursor-grabbing"
+                    />
+                  ),
+                )}
+
+                {columnCards.length === 0 && !isTarget ? (
+                  <div className="rounded-[10px] border border-dashed border-border bg-surface/40 px-3 py-5 text-center text-[12px] leading-[1.45] text-muted">
+                    {line1}
+                    {line2 ? (
+                      <>
+                        <br />
+                        {line2}
+                      </>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
-              <div className="flex flex-col gap-2">
-                {colCards.map((card) => (
-                  <TrackerCard key={card.id} card={card} today={today} />
-                ))}
-              </div>
-            </section>
+            </ZoneBubble>
           );
         })}
       </div>
-    </div>
-  );
-}
 
-function TrackerCard({ card, today }: { card: ApplicationCard; today: string }) {
-  const closed = card.stage === 'closed';
-
-  return (
-    <div
-      draggable
-      onDragStart={(e) => {
-        e.dataTransfer.setData('text/plain', card.id);
-        e.dataTransfer.effectAllowed = 'move';
-      }}
-      className={cx(
-        'group cursor-grab rounded-2xl border border-border/70 bg-surface p-2.5 transition',
-        'shadow-[0_8px_24px_-18px_rgba(42,35,32,0.2)]',
-        'hover:-translate-y-px hover:border-[#e39a6e] active:cursor-grabbing',
-        closed && 'opacity-70',
-      )}
-    >
-      <div className="flex items-start gap-2">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-xs font-bold text-accent">
-          {card.company.charAt(0).toUpperCase()}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-xs font-semibold" title={card.title}>
-            {card.url ? (
-              <a href={card.url} target="_blank" rel="noopener noreferrer" className="hover:underline">
-                {card.title}
-              </a>
-            ) : (
-              card.title
-            )}
-          </p>
-          <p className="truncate text-xs text-muted">{card.company}</p>
-        </div>
-        {card.score !== null ? <MatchBadge score={card.score} /> : null}
-      </div>
-
-      {!closed ? (
-        <div className="mt-2.5">
-          <NextActionEditor
-            id={card.id}
-            date={card.nextActionDate}
-            note={card.nextActionNote}
-            today={today}
-          />
-        </div>
+      {error ? (
+        <p role="alert" className="mt-3 text-[13px] text-danger">
+          {error}
+        </p>
       ) : null}
 
-      <div className="mt-2">
-        <StageSelect id={card.id} stage={card.stage} />
+      <div ref={liveRegion} aria-live="polite" className="sr-only">
+        {announcement}
       </div>
-    </div>
+    </>
   );
 }
