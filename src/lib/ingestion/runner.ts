@@ -153,7 +153,7 @@ async function runOneSource(
     });
 
     const fetched = ingested.length;
-    const inserted = await upsertJobs(supabase, ingested);
+    const inserted = await upsertJobs(supabase, ingested, await companyIdForSource(supabase, source.id));
 
     await supabase
       .from('job_sources')
@@ -183,6 +183,34 @@ async function runOneSource(
   }
 }
 
+/**
+ * The company a source belongs to, or null.
+ *
+ * `companies.job_source_id` is set by the discovery pipeline when it promotes
+ * a company to a source, so this is one indexed lookup per source per run —
+ * not per job. Aggregator sources (remotive, remoteok) have no company row and
+ * return null, which is correct: those postings really do come from many
+ * employers through one feed.
+ */
+async function companyIdForSource(
+  supabase: SupabaseClient<Database>,
+  sourceId: string,
+): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('companies')
+    .select('id')
+    .eq('job_source_id', sourceId)
+    .maybeSingle();
+
+  if (error) {
+    // Not fatal: the job is still worth ingesting unlinked, and the next run
+    // heals it through the RPC's coalesce.
+    console.error(`[ingest] company lookup failed for source ${sourceId}: ${error.message}`);
+    return null;
+  }
+  return data?.id ?? null;
+}
+
 /** Payload row for the `ingest_jobs` RPC — the job fields plus its fingerprint. */
 type IngestJobRow = Omit<
   Database['public']['Tables']['jobs']['Insert'],
@@ -199,6 +227,7 @@ type IngestJobRow = Omit<
 async function upsertJobs(
   supabase: SupabaseClient<Database>,
   ingested: IngestedJob[],
+  companyId: string | null,
 ): Promise<number> {
   const byFingerprint = new Map<string, IngestedJob>();
   for (const job of ingested) {
@@ -218,6 +247,11 @@ async function upsertJobs(
     external_id: job.external_id,
     title: job.title,
     company: job.company,
+    // Resolved from the job_source this fetch ran against, not parsed out of
+    // `source_name`. For ATS boards the source IS the company, so this is a
+    // real key rather than a name match — matching on the company text only
+    // resolved 55% and would have been a guess besides.
+    company_id: companyId,
     location: job.location,
     remote_mode: job.remote_mode,
     salary_min: job.salary_min,
