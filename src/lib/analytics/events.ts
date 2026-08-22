@@ -29,6 +29,14 @@
  * every byte of it is retained for 90 days against a 500MB database.
  */
 
+/**
+ * How long raw events are kept. Mirrors the default on
+ * `delete_expired_events`, and the ingest cron passes it explicitly so the
+ * retention window is visible in the application rather than only in a
+ * function definition nobody reads.
+ */
+export const EVENT_RETENTION_DAYS = 90;
+
 export const ANALYTICS_EVENTS = [
   // --- session and lifecycle
   'session_started',
