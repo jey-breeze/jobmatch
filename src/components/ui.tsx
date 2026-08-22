@@ -127,16 +127,39 @@ export function scoreBand(score: number): { label: string; className: string } {
 
 /**
  * Circular match indicator — a clay progress arc with the score in the center.
- * The signature Feed element. Band strength is shown separately (scoreBand).
+ * The signature Feed element.
+ *
+ * `band` puts the strength word inside the ring, under the score, replacing
+ * the separate `scoreBand` pill. That is the job decision card's treatment:
+ * the pill costs a line of vertical rhythm next to a ring that has empty space
+ * in the middle of it. List rows keep the pill, where the ring is small enough
+ * that a word inside it would be unreadable.
  */
-export function MatchRing({ score, size = 54 }: { score: number; size?: number }) {
-  const stroke = 5;
+export function MatchRing({
+  score,
+  size = 54,
+  band = false,
+}: {
+  score: number;
+  size?: number;
+  band?: boolean;
+}) {
+  const stroke = band ? 6 : 5;
   const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
-  const dash = (Math.max(0, Math.min(100, score)) / 100) * circ;
+  const clamped = Math.max(0, Math.min(100, score));
+  const dash = (clamped / 100) * circ;
   const c = size / 2;
+  const { label } = scoreBand(clamped);
+
+  // The ring is the only place the score is stated, so it carries the whole
+  // reading for a screen reader; the SVG and the text inside are decorative.
+  const shared = band
+    ? { role: 'img' as const, 'aria-label': `Match score ${clamped} of 100 — ${label.toLowerCase()}` }
+    : { title: 'Match score' };
+
   return (
-    <div className="relative shrink-0" style={{ width: size, height: size }} title="Match score">
+    <div className="relative shrink-0" style={{ width: size, height: size }} {...shared}>
       <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
         <circle cx={c} cy={c} r={r} fill="none" stroke="var(--border)" strokeWidth={stroke} />
         <circle
@@ -148,15 +171,41 @@ export function MatchRing({ score, size = 54 }: { score: number; size?: number }
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={`${dash} ${circ}`}
+          className="transition-[stroke-dasharray] duration-240 ease-[cubic-bezier(0.2,0.6,0.35,1)]"
         />
       </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-sm font-bold leading-none tabular-nums">{score}</span>
-        <span className="mt-0.5 text-[9px] leading-none text-muted">match</span>
+      <div
+        className="absolute inset-0 flex flex-col items-center justify-center gap-px"
+        aria-hidden={band ? true : undefined}
+      >
+        <span
+          className={cx('font-bold leading-none tabular-nums', band ? 'text-[19px]' : 'text-sm')}
+        >
+          {clamped}
+        </span>
+        {band ? (
+          <span
+            className={cx(
+              'text-[8.5px] font-bold uppercase leading-none tracking-[0.07em]',
+              BAND_TEXT[label],
+            )}
+          >
+            {label}
+          </span>
+        ) : (
+          <span className="mt-0.5 text-[9px] leading-none text-muted">match</span>
+        )}
       </div>
     </div>
   );
 }
+
+/** Band word colours for the in-ring label. */
+const BAND_TEXT: Record<string, string> = {
+  Strong: 'text-success',
+  Partial: 'text-warning',
+  Low: 'text-muted-strong',
+};
 
 export function Alert({
   tone = 'info',

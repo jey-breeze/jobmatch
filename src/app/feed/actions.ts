@@ -159,6 +159,8 @@ export async function refreshFeed(): Promise<RefreshFeedResult> {
  * nothing rather than asserting an absence.
  */
 export interface StatedFacts {
+  /** The level the TITLE stated, or null. Never inferred — see decision-card. */
+  seniorityLevel: string | null;
   educationLevel: string | null;
   educationEquivalentOk: boolean;
   yearsExperienceMin: number | null;
@@ -222,13 +224,14 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
   const { data: job } = await supabase
     .from('jobs')
     .select(
-      'description, education_level, education_equivalent_ok, years_experience_min, employment_type, sponsorship, travel_required, dealbreaker_flags',
+      'description, seniority_level, education_level, education_equivalent_ok, years_experience_min, employment_type, sponsorship, travel_required, dealbreaker_flags',
     )
     .eq('id', jobId)
     .maybeSingle();
 
   const facts: StatedFacts | null = job
     ? {
+        seniorityLevel: job.seniority_level,
         educationLevel: job.education_level,
         educationEquivalentOk: job.education_equivalent_ok,
         yearsExperienceMin: job.years_experience_min,

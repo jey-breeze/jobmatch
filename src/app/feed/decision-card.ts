@@ -1,0 +1,323 @@
+/**
+ * Pure logic behind the job decision card. No I/O, no JSX.
+ *
+ * The card is a decision surface, not a job posting: the user chooses apply /
+ * save / deny in about thirty seconds and never reads the description here.
+ * That makes every value on it load-bearing, so the rules for deriving them
+ * live in one tested place rather than inside the markup.
+ */
+
+import type { FeatureName, FeatureVector, SeniorityLevel } from '@/lib/types';
+import { formatAge } from './format';
+import type { StatedFacts } from './actions';
+
+/** Hours per year the annualization assumes: 40/week, 52 weeks. */
+const HOURS_PER_YEAR = 2080;
+
+/** Widest precise pay string kept before decimals are dropped. */
+const PRECISE_MAX_CHARS = 14;
+/** From this width the value needs the tighter type size to stay on one line. */
+const LONG_MIN_CHARS = 14;
+
+export interface FactTile {
+  label: string;
+  value: string;
+  /** Renders the dashed "absent" treatment rather than the neutral tile. */
+  missing?: boolean;
+  /** Value is long enough to need the tighter type size; it must never wrap. */
+  long?: boolean;
+}
+
+/**
+ * Pay, compacted so it never wraps.
+ *
+ * The handoff is explicit that the pay value is the first thing read and must
+ * stay on one line, which rules out the feed's "$126,500 – $203,500" shape at
+ * the tile's width. Repeated currency symbols and the spaces around the dash
+ * go, and thousands become `k`: `$126.5k–203.5k`. Past 16 characters even that
+ * is too wide, so the halves round to whole thousands.
+ *
+ * Hourly pay is shown hourly. `min`/`max` are stored annualized so everything
+ * compares on one scale, but a job advertised at $18/hr never said $37,440 —
+ * see `formatSalary`, which this deliberately mirrors rather than replaces.
+ */
+export function payTile(
+  min: number | null,
+  max: number | null,
+  currency: string | null,
+  period: string | null,
+): FactTile {
+  if (min == null && max == null) {
+    return { label: 'Pay', value: 'Not posted', missing: true };
+  }
+
+  const symbol = currency === null || currency === 'USD' ? '$' : `${currency} `;
+
+  if (period === 'hour') {
+    const rate = (n: number) => `${symbol}${(n / HOURS_PER_YEAR).toFixed(2)}`;
+    const value =
+      min != null && max != null && min !== max
+        ? `${rate(min)}–${(max / HOURS_PER_YEAR).toFixed(2)}/hr`
+        : `${rate(min ?? max ?? 0)}/hr`;
+    return { label: 'Pay', value, long: value.length >= LONG_MIN_CHARS };
+  }
+
+  const k = (n: number, precise: boolean) => {
+    const thousands = n / 1000;
+    if (!precise) return `${Math.round(thousands)}k`;
+    // Trailing ".0" reads as noise on a round number.
+    const fixed = thousands.toFixed(1);
+    return `${fixed.endsWith('.0') ? Math.round(thousands) : fixed}k`;
+  };
+
+  const build = (precise: boolean) =>
+    min != null && max != null && min !== max
+      ? `${symbol}${k(min, precise)}–${k(max, precise)}`
+      : `${symbol}${k((min ?? max) as number, precise)}`;
+
+  // Thresholds anchored to the handoff's own worked example: "$126.5k–203.5k"
+  // is 14 characters and is the widest form it shows at the tighter size, so
+  // anything wider drops the decimals; 14 itself already needs that size.
+  let value = build(true);
+  if (value.length > PRECISE_MAX_CHARS) value = build(false);
+  return { label: 'Pay', value, long: value.length >= LONG_MIN_CHARS };
+}
+
+const REMOTE_LABEL: Record<string, string> = {
+  remote: 'Remote',
+  hybrid: 'Hybrid',
+  onsite: 'Onsite',
+};
+
+/** Work mode and place, in that order — the mode decides whether place matters. */
+export function whereTile(location: string | null, remoteMode: string | null): FactTile {
+  const mode = remoteMode ? REMOTE_LABEL[remoteMode] : null;
+  const place = location?.trim() || null;
+
+  if (mode && place) return { label: 'Where', value: `${mode} · ${place}`, long: true };
+  if (mode) return { label: 'Where', value: mode };
+  if (place) return { label: 'Where', value: place, long: place.length > 14 };
+  return { label: 'Where', value: 'Not stated', missing: true };
+}
+
+const LEVEL_LABEL: Record<SeniorityLevel, string> = {
+  intern: 'Intern',
+  junior: 'Entry',
+  mid: 'Mid',
+  senior: 'Senior',
+  staff: 'Staff',
+  principal: 'Principal',
+  director: 'Director',
+  vp: 'VP',
+  exec: 'Executive',
+};
+
+/**
+ * The level the posting STATES — never one we inferred.
+ *
+ * Three tiers, in descending order of directness: the title's own level word,
+ * then the years of experience it asks for, then nothing. Mapping years onto a
+ * level was considered and rejected: the bands are not supported by the data
+ * (postings asking 3-5 years carry a *senior* title 71% of the time), and
+ * `experience_match` already scores that same column, so a level derived from
+ * it would count one fact twice. "5+ yrs" is also simply more useful — the
+ * reader can judge it against themselves, where "Mid" is our opinion.
+ */
+export function levelTile(
+  seniorityLevel: string | null,
+  yearsExperienceMin: number | null,
+): FactTile {
+  if (seniorityLevel && seniorityLevel in LEVEL_LABEL) {
+    return { label: 'Level', value: LEVEL_LABEL[seniorityLevel as SeniorityLevel] };
+  }
+  if (yearsExperienceMin !== null && yearsExperienceMin > 0) {
+    return { label: 'Level', value: `${yearsExperienceMin}+ yrs` };
+  }
+  return { label: 'Level', value: 'Not stated', missing: true };
+}
+
+export function postedTile(postedAt: string | null): FactTile {
+  const age = formatAge(postedAt);
+  return age === 'Date unknown'
+    ? { label: 'Posted', value: 'Unknown', missing: true }
+    : { label: 'Posted', value: age };
+}
+
+// ------------------------------------------------------------- requirements
+
+export type RequirementStatus = 'met' | 'unmet' | 'unknown';
+
+export interface RequirementRow {
+  label: string;
+  status: RequirementStatus;
+  /** Why we said that, in the user's terms. Omitted when it adds nothing. */
+  reason?: string;
+}
+
+/** What the résumé brings, for comparison. Only the fields requirements read. */
+export interface CandidateProfile {
+  yearsExperience: number | null;
+  educationLevel: string | null;
+}
+
+const EDUCATION_RANK: Record<string, number> = {
+  highschool: 1,
+  associates: 2,
+  bachelors: 3,
+  masters: 4,
+  phd: 5,
+};
+
+const EDUCATION_LABEL: Record<string, string> = {
+  highschool: 'High school',
+  associates: "Associate's",
+  bachelors: "Bachelor's",
+  masters: "Master's",
+  phd: 'PhD',
+};
+
+const EMPLOYMENT_LABEL: Record<string, string> = {
+  full_time: 'Full-time role',
+  contract: 'Contract role',
+  internship: 'Internship',
+  part_time: 'Part-time role',
+};
+
+/**
+ * The posting's stated asks, checked against the résumé.
+ *
+ * Source order is preserved and unmet rows are never regrouped to the top —
+ * the handoff locks that, and the reasoning holds: the list reads as the
+ * posting's own sequence, not as a scorecard sorted to flatter or alarm.
+ *
+ * Only rows with a real basis appear. A posting silent on education produces
+ * no education row, because "no degree required" and "did not say" are
+ * different claims and only one of them is true. `unknown` is reserved for
+ * asks the posting DID state that the résumé cannot answer.
+ *
+ * TODO(data): skill-level requirements ("Vendor management", "SQL") need
+ * phrases extracted from the description, which nothing stores yet. When that
+ * lands it appends rows here; the shape is already what the card renders.
+ */
+export function requirementRows(
+  facts: StatedFacts | null,
+  candidate: CandidateProfile,
+): RequirementRow[] {
+  if (!facts) return [];
+  const rows: RequirementRow[] = [];
+
+  if (facts.yearsExperienceMin !== null && facts.yearsExperienceMin > 0) {
+    const asked = facts.yearsExperienceMin;
+    const has = candidate.yearsExperience;
+    rows.push({
+      label: `${asked}+ years experience`,
+      status: has === null ? 'unknown' : has >= asked ? 'met' : 'unmet',
+      reason:
+        has === null
+          ? 'we could not read years of experience from your résumé'
+          : `your résumé shows ${has}`,
+    });
+  }
+
+  if (facts.educationLevel) {
+    const asked = EDUCATION_RANK[facts.educationLevel] ?? 0;
+    const has = candidate.educationLevel ? (EDUCATION_RANK[candidate.educationLevel] ?? 0) : 0;
+    const label = EDUCATION_LABEL[facts.educationLevel] ?? facts.educationLevel;
+    // "or equivalent experience" means the degree is stated but not a gate, so
+    // falling short of it is not a miss.
+    const met = has >= asked || facts.educationEquivalentOk;
+    rows.push({
+      label: facts.educationEquivalentOk ? `${label} or equivalent` : label,
+      status: has === 0 ? 'unknown' : met ? 'met' : 'unmet',
+      reason:
+        has === 0
+          ? 'no degree found on your résumé'
+          : facts.educationEquivalentOk && has < asked
+            ? 'the posting accepts equivalent experience'
+            : `your résumé shows ${EDUCATION_LABEL[candidate.educationLevel ?? ''] ?? 'a degree'}`,
+    });
+  }
+
+  if (facts.employmentType && facts.employmentType !== 'unstated') {
+    rows.push({
+      label: EMPLOYMENT_LABEL[facts.employmentType] ?? facts.employmentType,
+      status: 'met',
+    });
+  }
+
+  if (facts.sponsorship === 'none') {
+    rows.push({
+      label: 'Must already be authorised to work here',
+      status: 'unknown',
+      reason: 'the posting does not sponsor visas',
+    });
+  }
+
+  return rows;
+}
+
+/** Met count for the section aside. Derived, never stored. */
+export function metCount(rows: RequirementRow[]): { met: number; total: number } {
+  return { met: rows.filter((r) => r.status === 'met').length, total: rows.length };
+}
+
+// --------------------------------------------------------------- dimensions
+
+export interface Dimension {
+  label: string;
+  value: number;
+  weakest: boolean;
+}
+
+const DIMENSION_LABEL: Partial<Record<FeatureName, string>> = {
+  title_match: 'Title',
+  skills_match: 'Skills',
+  experience_match: 'Experience',
+  seniority_match: 'Seniority',
+  salary_match: 'Salary',
+  remote_match: 'Remote fit',
+  location_match: 'Location',
+  education_match: 'Education',
+  industry_match: 'Industry',
+};
+
+/** Always shown: the two the score leans on hardest. */
+const ANCHOR_DIMENSIONS: FeatureName[] = ['title_match', 'skills_match'];
+
+/**
+ * Four dimensions: the two anchors, then the two most extreme of the rest.
+ *
+ * Not a fixed four. The reference's own states disagree about which four they
+ * are — one shows Experience and Seniority, another Salary and Remote fit —
+ * and a fixed set would spend two of four slots on dimensions sitting at a
+ * neutral 0.5 for this job while the one that actually explains the ranking
+ * goes unshown. "Most extreme" means furthest from neutral in either
+ * direction, so a standout strength earns a slot as readily as a weakness.
+ *
+ * The weakest of the four is flagged for the warning treatment.
+ */
+export function pickDimensions(features: FeatureVector | null): Dimension[] {
+  if (!features) return [];
+
+  const named = (name: FeatureName) => DIMENSION_LABEL[name];
+  const rest = (Object.keys(features) as FeatureName[])
+    .filter((n) => named(n) && !ANCHOR_DIMENSIONS.includes(n))
+    .sort((a, b) => Math.abs(features[b] - 0.5) - Math.abs(features[a] - 0.5))
+    .slice(0, 2);
+
+  const chosen = [...ANCHOR_DIMENSIONS.filter(named), ...rest];
+  const values = chosen.map((name) => ({
+    label: named(name) as string,
+    value: Math.round((features[name] ?? 0) * 100),
+    weakest: false,
+  }));
+
+  if (values.length > 0) {
+    const min = Math.min(...values.map((v) => v.value));
+    // Only one row carries the warning colour, even on a tie.
+    const first = values.findIndex((v) => v.value === min);
+    values[first].weakest = true;
+  }
+
+  return values;
+}
