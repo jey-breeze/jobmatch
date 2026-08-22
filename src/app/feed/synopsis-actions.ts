@@ -6,6 +6,27 @@ import { claimLlmCalls, DESCRIPTION_DAILY_CALL_CAP } from '@/lib/matching/llmBud
 import { readPosting, type PostingRequirement } from '@/lib/jobs/read-posting';
 
 /**
+ * Why a warm-up produced nothing. Reported rather than inferred: a page with
+ * every job already read and a page whose every claim was denied both end at
+ * `read: 0`, and only one of them is fine.
+ */
+export type WarmSkip =
+  | 'nothing-to-read'
+  | 'signed-out'
+  | 'no-service-role'
+  | 'query-failed'
+  | 'claim-failed'
+  | 'daily-cap-reached'
+  | 'all-reads-failed';
+
+export interface WarmResult {
+  read: number;
+  skipped: WarmSkip | null;
+  /** Set only when something is actually wrong, never when merely capped. */
+  error: string | null;
+}
+
+/**
  * Reads any of the given jobs we have not read yet, and caches the result.
  *
  * Called from the feed once its page has rendered, so the twelve roles on
@@ -17,36 +38,47 @@ import { readPosting, type PostingRequirement } from '@/lib/jobs/read-posting';
  * The result is per JOB, so one user's page view warms the cache for everyone.
  * Whether they meet the requirements is decided per user, in code, at render.
  */
-export async function warmPostings(jobIds: string[]): Promise<{ read: number }> {
-  if (jobIds.length === 0) return { read: 0 };
+export async function warmPostings(jobIds: string[]): Promise<WarmResult> {
+  if (jobIds.length === 0) return { read: 0, skipped: 'nothing-to-read', error: null };
 
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { read: 0 };
-  if (!hasServiceRole()) return { read: 0 };
+  if (!user) return { read: 0, skipped: 'signed-out', error: null };
+  if (!hasServiceRole()) {
+    // A deployment without the service key cannot write to the global table.
+    // That is a broken environment, not an empty page.
+    return { read: 0, skipped: 'no-service-role', error: 'SUPABASE_SERVICE_ROLE_KEY is not set' };
+  }
 
   // Only what is missing — a revisit costs nothing.
-  const { data: pending } = await supabase
+  const { data: pending, error: pendingError } = await supabase
     .from('jobs')
     .select('id, title, company, description')
     .in('id', jobIds.slice(0, 24))
     .is('synopsis', null);
 
+  if (pendingError) {
+    console.error(`[synopsis] could not list unread jobs: ${pendingError.message}`);
+    return { read: 0, skipped: 'query-failed', error: pendingError.message };
+  }
+
   const jobs = (pending ?? []).filter((j) => (j.description?.length ?? 0) >= 200);
-  if (jobs.length === 0) return { read: 0 };
+  if (jobs.length === 0) return { read: 0, skipped: 'nothing-to-read', error: null };
 
   // One claim for the batch, so a user who pages hard cannot outrun the cap.
-  const granted = await claimLlmCalls(supabase, user.id, jobs.length, DESCRIPTION_DAILY_CALL_CAP);
-  if (granted === 0) return { read: 0 };
+  const claim = await claimLlmCalls(supabase, user.id, jobs.length, DESCRIPTION_DAILY_CALL_CAP);
+  if (claim.error) return { read: 0, skipped: 'claim-failed', error: claim.error };
+  if (claim.granted === 0) return { read: 0, skipped: 'daily-cap-reached', error: null };
 
   // Service role: `jobs` is the global table and is not user-writable. The
   // rows written are the posting's own words, not anything about this user.
   const service = createServiceClient();
   let read = 0;
 
-  for (const job of jobs.slice(0, granted)) {
+  let writeError: string | null = null;
+  for (const job of jobs.slice(0, claim.granted)) {
     const result = await readPosting(job.title, job.company, job.description ?? '');
     if (!result) continue;
 
@@ -60,10 +92,12 @@ export async function warmPostings(jobIds: string[]): Promise<{ read: number }> 
 
     if (error) {
       console.error(`[synopsis] write failed for ${job.id}: ${error.message}`);
+      writeError = error.message;
       continue;
     }
     read++;
   }
 
-  return { read };
+  if (read === 0) return { read: 0, skipped: 'all-reads-failed', error: writeError };
+  return { read, skipped: null, error: writeError };
 }
