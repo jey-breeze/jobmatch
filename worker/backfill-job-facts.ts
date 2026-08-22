@@ -75,7 +75,7 @@ async function readPage(supabase: SupabaseClient<Database>, after: string) {
   for (let attempt = 1; attempt <= READ_ATTEMPTS; attempt++) {
     const { data, error } = await supabase
       .from('jobs')
-      .select('id, title, description, location, remote_mode, dealbreaker_flags, education_level, years_experience_min, sponsorship, travel_required, employment_type')
+      .select('id, title, description, location, remote_mode, dealbreaker_flags, education_level, education_equivalent_ok, years_experience_min, seniority_level, sponsorship, travel_required, employment_type')
       .gt('id', after)
       .order('id', { ascending: true })
       .limit(PAGE_SIZE);
@@ -157,10 +157,18 @@ async function main(): Promise<void> {
 
       // Skip rows already carrying these exact values, so a re-run after a
       // pattern change only writes what actually moved.
+      //
+      // Every field in `row` must appear here. `seniority_level` and
+      // `education_equivalent_ok` were written but not compared, so a row
+      // differing only in one of them counted as unchanged and was skipped —
+      // and the run reported "0 needed updating" while leaving them wrong.
+      // That hid ~6,400 stale seniority values behind a clean-looking pass.
       const unchanged =
         sameFlags(job.dealbreaker_flags ?? [], flags) &&
         job.education_level === facts.educationLevel &&
+        job.education_equivalent_ok === facts.educationEquivalentOk &&
         job.years_experience_min === facts.yearsExperienceMin &&
+        job.seniority_level === facts.seniorityLevel &&
         job.sponsorship === facts.sponsorship &&
         job.travel_required === facts.travelRequired &&
         job.employment_type === facts.employmentType;
