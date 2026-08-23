@@ -141,10 +141,7 @@ export interface ValidationResult {
  * thoroughly than a bad parse — there is no "the model got it wrong" to fall
  * back on.
  */
-export function validateOverrides(
-  o: ResumeOverrides,
-  parsed?: Partial<ResumeSignal> | null,
-): ValidationResult {
+export function validateOverrides(o: ResumeOverrides): ValidationResult {
   const errors: ValidationResult['errors'] = {};
 
   const years = o.years_experience;
@@ -162,18 +159,14 @@ export function validateOverrides(
       errors.experience_areas = 'Each area needs a number between 0 and 60.';
     } else if (new Set(areas.map((a) => a.area)).size !== areas.length) {
       errors.experience_areas = 'Each area can only appear once.';
-    } else {
-      // The sum may not exceed the career total. A hand edit gets this wrong
-      // easily, and it would quietly overstate every scoped requirement.
-      // The effective total, not just an overridden one: editing areas alone
-      // still has to stay under whatever total the profile actually carries.
-      const total =
-        o.years_experience !== undefined ? o.years_experience : (parsed?.years_experience ?? null);
-      const sum = areas.reduce((n, a) => n + a.years, 0);
-      if (total !== null && sum > total) {
-        errors.experience_areas = `Your areas add up to ${sum} years, more than the ${total} total.`;
-      }
     }
+    // A sum that exceeds the career total is NOT an error and never blocks a
+    // save. Someone raising one field before lowering another is mid-edit, not
+    // wrong, and refusing the save punishes them for the order they typed in.
+    // The form shows the mismatch in the group header instead, in amber, where
+    // it can be read and ignored. Overstating a field costs a slightly
+    // generous experience score on jobs in that field, which is a smaller harm
+    // than a form that will not save.
   }
 
   if (o.education_level !== undefined && o.education_level !== null) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addChip, chipHint, removeChip } from '../chipbox';
+import { addChip, chipHint, removeChip } from '../chip-rules';
 
 describe('addChip', () => {
   it('adds a trimmed value', () => {

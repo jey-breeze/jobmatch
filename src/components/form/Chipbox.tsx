@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { cx } from '@/components/ui';
 import { Chip } from './Chip';
-import { addChip, chipHint, removeChip } from './chipbox';
+import { addChip, chipHint, removeChip } from './chip-rules';
 
 /**
  * A capped list of short strings, entered one at a time.
