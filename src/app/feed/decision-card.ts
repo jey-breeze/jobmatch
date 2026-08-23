@@ -9,7 +9,7 @@
 
 import type { FeatureName, FeatureVector, SeniorityLevel } from '@/lib/types';
 import { DEFAULT_WEIGHTS } from '@/lib/matching/heuristic';
-import { AREA_LABELS, areasRelated } from '@/lib/experience-areas';
+import { AREA_LABELS, yearsToward } from '@/lib/experience-areas';
 import type { PostingRequirement } from '@/lib/jobs/read-posting';
 import { formatAge } from './format';
 import type { StatedFacts } from './actions';
@@ -185,20 +185,9 @@ export function yearsInArea(
   candidate: CandidateProfile,
   area: string | null,
 ): { years: number; exact: boolean } | null {
-  if (!area) {
-    return candidate.yearsExperience === null
-      ? null
-      : { years: candidate.yearsExperience, exact: true };
-  }
-  const areas = candidate.experienceAreas ?? [];
-  if (areas.length === 0) return null;
-
-  const direct = areas.find((a) => a.area === area);
-  if (direct) return { years: direct.years, exact: true };
-
-  // Adjacent areas count, but the row says so rather than claiming a match.
-  const near = areas.find((a) => areasRelated(a.area, area));
-  return near ? { years: near.years, exact: false } : { years: 0, exact: true };
+  // Shared with the scorer (scopedExperienceFit) so the card and the score
+  // cannot disagree about how many years count toward an ask.
+  return yearsToward(candidate.experienceAreas, candidate.yearsExperience, area);
 }
 
 const EDUCATION_RANK: Record<string, number> = {

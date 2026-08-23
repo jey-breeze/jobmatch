@@ -244,6 +244,11 @@ export interface Job extends IngestedJob {
   /** Posting accepts "or equivalent experience" in place of the degree. */
   education_equivalent_ok?: boolean;
   dealbreaker_flags?: Dealbreaker[];
+  /**
+   * The posting's asks as read by `readPosting` (jsonb in the DB, so untyped
+   * here — narrow before use). Null until the job's feed page is first opened.
+   */
+  requirements?: unknown;
 }
 
 // ---------------------------------------------------------------- sources

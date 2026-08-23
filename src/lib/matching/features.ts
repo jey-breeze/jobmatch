@@ -7,6 +7,7 @@
  */
 
 import { EDUCATION_RANK, type EducationLevel } from '@/lib/education';
+import { areaFromTitle, yearsToward } from '@/lib/experience-areas';
 import {
   DEALBREAKERS,
   SENIORITY_RANK,
@@ -36,6 +37,8 @@ type ScorableJob = Pick<
   education_level?: EducationLevel | null;
   education_equivalent_ok?: boolean;
   dealbreaker_flags?: readonly Dealbreaker[];
+  /** jsonb from `readPosting`, when the job has been read. Narrowed here. */
+  requirements?: unknown;
 };
 
 const STOPWORDS = new Set([
@@ -197,6 +200,62 @@ export function detectDealbreakers(
  * is not. Over the bar tapers only gently: being more experienced than asked is
  * a mild signal that the role may be junior, never a reason to bury it.
  */
+/**
+ * A years ask scoped to a field, from the posting's own read.
+ *
+ * jsonb, so narrowed structurally rather than trusted. Only an ask that names
+ * both a number and an area is useful here; the card handles the rest.
+ */
+function scopedAskFrom(requirements: unknown): { years: number; area: string } | null {
+  if (!Array.isArray(requirements)) return null;
+  for (const entry of requirements) {
+    if (!entry || typeof entry !== 'object') continue;
+    const { kind, years, area } = entry as Record<string, unknown>;
+    if (kind === 'credential' && typeof years === 'number' && typeof area === 'string') {
+      return { years, area };
+    }
+  }
+  return null;
+}
+
+/**
+ * Experience fit, scoped to the field the posting is actually asking about.
+ *
+ * "5+ years" on a Supply Chain Specialist posting means five years of supply
+ * chain, not five years of anything. The unscoped comparison handed a 0.98 to
+ * a résumé with 2 of the asked 5 years in the field, because its career total
+ * was 6 — measured live, 11.5 of that job's 89 points. The card learned to
+ * scope in the years-of-experience fix; this brings the scorer to the same
+ * answer, through the same `yearsToward`, so the two cannot diverge again.
+ *
+ * The field comes from the posting's LLM read when the job has one, else from
+ * the title when it names exactly one area (`areaFromTitle`), else the ask
+ * stays unscoped. Every fallback lands on the old behaviour — career years —
+ * so a job we cannot scope scores exactly as before, never worse.
+ *
+ * Years from an ADJACENT area are dampened toward neutral rather than taken
+ * at face value: accounting years count toward a finance ask, but as weaker
+ * evidence, in either direction.
+ */
+export function scopedExperienceFit(
+  job: Pick<ScorableJob, 'title' | 'years_experience_min' | 'requirements'>,
+  resume: { years_experience: number | null; experience_areas?: { area: string; years: number }[] } | null,
+): number {
+  const scoped = scopedAskFrom(job.requirements);
+  const required = scoped ? scoped.years : (job.years_experience_min ?? null);
+  const area = scoped ? scoped.area : areaFromTitle(job.title);
+
+  const toward = yearsToward(resume?.experience_areas, resume?.years_experience ?? null, area);
+  if (toward === null) {
+    // The résumé carries no per-area split — the old comparison is the best
+    // one available, and a missing split must never read worse than before.
+    return experienceFit(required, resume?.years_experience);
+  }
+
+  const fit = experienceFit(required, toward.years);
+  return toward.exact ? fit : 0.5 + (fit - 0.5) * 0.7;
+}
+
 export function experienceFit(
   required: number | null | undefined,
   candidate: number | null | undefined,
@@ -393,7 +452,7 @@ export function extractFeatures(
   }
 
   // --- experience_match
-  const experience_match = experienceFit(job.years_experience_min, resume?.years_experience);
+  const experience_match = scopedExperienceFit(job, resume);
 
   // --- education_match
   const education_match = educationFit(
