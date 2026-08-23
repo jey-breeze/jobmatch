@@ -27,6 +27,12 @@ export type SalaryPeriod = (typeof SALARY_PERIODS)[number];
 export const REMOTE_MODES = ['remote', 'hybrid', 'onsite'] as const;
 export type RemoteMode = (typeof REMOTE_MODES)[number];
 
+export const REMOTE_MODE_LABELS: Record<RemoteMode, string> = {
+  remote: 'Remote',
+  hybrid: 'Hybrid',
+  onsite: 'Onsite',
+};
+
 export const SENIORITY_LEVELS = [
   'intern',
   'junior',
@@ -77,6 +83,15 @@ export const COMPANY_SIZES = [
 ] as const;
 export type CompanySize = (typeof COMPANY_SIZES)[number];
 
+export const COMPANY_SIZE_LABELS: Record<CompanySize, string> = {
+  seed: 'Seed',
+  early: 'Early stage',
+  growth: 'Growth',
+  midmarket: 'Mid-market',
+  large: 'Large',
+  enterprise: 'Enterprise',
+};
+
 export const DEALBREAKERS = [
   'travel',
   'on_call',
@@ -87,6 +102,16 @@ export const DEALBREAKERS = [
   'unpaid_equity_only',
 ] as const;
 export type Dealbreaker = (typeof DEALBREAKERS)[number];
+
+export const DEALBREAKER_LABELS: Record<Dealbreaker, string> = {
+  travel: 'Travel required',
+  on_call: 'On-call',
+  onsite_required: 'Onsite required',
+  no_sponsorship: 'No visa sponsorship',
+  contract_only: 'Contract only',
+  security_clearance: 'Security clearance',
+  unpaid_equity_only: 'Unpaid / equity-only',
+};
 
 export const DECISION_ACTIONS = ['approve', 'deny', 'save', 'applied'] as const;
 export type DecisionAction = (typeof DECISION_ACTIONS)[number];

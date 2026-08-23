@@ -1,8 +1,10 @@
 import { redirect } from 'next/navigation';
-import { Alert, Card } from '@/components/ui';
+import { Alert } from '@/components/ui';
 import { createClient } from '@/lib/supabase/server';
 import { loadScoringState } from '@/lib/matching/score';
 import type { Profile } from '@/lib/types';
+import { ZoneBubble } from '@/components/ZoneBubble';
+import { TrackView } from '@/lib/analytics/TrackView';
 import { ProfileForm } from './ProfileForm';
 import { StartFreshButton } from './StartFreshButton';
 
@@ -32,23 +34,27 @@ export default async function ProfileSettingsPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <p className="mb-4 text-sm text-muted">
-          Every onboarding answer, editable in one place. This drives your match scoring
-          directly.
-        </p>
-        <ProfileForm profile={profile as Profile} />
-      </Card>
+    <div className="space-y-3.5">
+      <TrackView event="settings_viewed" props={{ tab: 'profile' }} />
 
-      <Card>
-        <h2 className="text-sm font-semibold">Start fresh</h2>
-        <p className="mt-1 mb-3 text-sm text-muted">
-          Weave learns what you like from every approve, deny, and apply. If your search has
-          changed direction, reset that memory. Your decisions and applications are kept.
-        </p>
-        <StartFreshButton decisionCount={state.decision_count} />
-      </Card>
+      <p className="m-0 px-[3px] text-[12.5px] text-muted">
+        What you&rsquo;re looking for. This filters and ranks every job in your feed.
+      </p>
+
+      <ProfileForm profile={profile as Profile} />
+
+      {/* Quiet, and last: this is the destructive one, and it is not what
+          anyone came to Settings to do. Same relationship as the Tracker's
+          Closed column. */}
+      <ZoneBubble label="Start fresh" quiet>
+        <div className="rounded-[11px] border border-border bg-surface px-[15px] py-[13px]">
+          <p className="m-0 mb-3 text-[12.5px] text-muted">
+            Weave learns what you like from every approve, deny, and apply. If your search has
+            changed direction, reset that memory. Your decisions and applications are kept.
+          </p>
+          <StartFreshButton decisionCount={state.decision_count} />
+        </div>
+      </ZoneBubble>
     </div>
   );
 }

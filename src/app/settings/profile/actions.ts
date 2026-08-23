@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { resetLearning } from '@/lib/matching/learning';
+import { rescoreExistingMatches } from '@/lib/matching/score';
 import {
   COMPANY_SIZES,
   DEALBREAKERS,
@@ -11,7 +12,6 @@ import {
   SENIORITY_LEVELS,
 } from '@/lib/types';
 
-import type { ProfileFormState } from './form-state';
 
 const profileSchema = z.object({
   full_name: z
@@ -25,9 +25,8 @@ const profileSchema = z.object({
   locations: z.array(z.string().trim().min(1)).max(20),
   remote_modes: z.array(z.enum(REMOTE_MODES)),
   min_salary: z
-    .string()
-    .trim()
-    .transform((v) => (v.length > 0 ? Number(v) : null))
+    .number()
+    .nullable()
     .refine((v) => v === null || (Number.isFinite(v) && v >= 0 && v <= 10_000_000), {
       message: 'Minimum salary must be a non-negative number.',
     }),
@@ -40,48 +39,36 @@ const profileSchema = z.object({
   dealbreakers: z.array(z.enum(DEALBREAKERS)),
 });
 
-/** Splits a comma-separated free-text field into a trimmed, deduped list. */
-function splitList(value: FormDataEntryValue | null): string[] {
-  if (typeof value !== 'string') return [];
-  return [
-    ...new Set(
-      value
-        .split(',')
-        .map((v) => v.trim())
-        .filter((v) => v.length > 0),
-    ),
-  ];
+export type ProfileValues = z.infer<typeof profileSchema>;
+
+export interface SaveProfileResult {
+  error: string | null;
+  /** Matches rescored. Zero on failure. */
+  rescored: number;
 }
 
-export async function updateProfile(
-  _prevState: ProfileFormState,
-  formData: FormData,
-): Promise<ProfileFormState> {
+/**
+ * Saves the profile and rescores every stored match.
+ *
+ * The rescore is not optional. Every field here feeds the feature vector —
+ * target titles carry the heaviest weight in the whole model — and without it
+ * a profile edit would only affect jobs scored after it. Existing matches
+ * would keep scores computed against the old answers, so widening your titles
+ * would appear to do nothing to the 1,800 jobs already in your feed. The save
+ * bar says saving rescores every match; this is what makes that true.
+ */
+export async function saveProfile(values: unknown): Promise<SaveProfileResult> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  if (!user) return { error: 'You must be signed in to do that.', rescored: 0 };
 
-  if (!user) {
-    return { error: 'You must be signed in to do that.', notice: null };
-  }
-
-  const parsed = profileSchema.safeParse({
-    full_name: formData.get('full_name') ?? '',
-    target_titles: splitList(formData.get('target_titles')),
-    seniority: formData.getAll('seniority'),
-    industries: splitList(formData.get('industries')),
-    locations: splitList(formData.get('locations')),
-    remote_modes: formData.getAll('remote_modes'),
-    min_salary: formData.get('min_salary') ?? '',
-    salary_currency: formData.get('salary_currency') || 'USD',
-    company_sizes: formData.getAll('company_sizes'),
-    dealbreakers: formData.getAll('dealbreakers'),
-  });
-
+  // Re-validated here even though the form is typed: a Server Action is a
+  // public endpoint and the types are gone by the time the request lands.
+  const parsed = profileSchema.safeParse(values);
   if (!parsed.success) {
-    const message = parsed.error.issues[0]?.message ?? 'Invalid profile data.';
-    return { error: message, notice: null };
+    return { error: parsed.error.issues[0]?.message ?? 'Invalid profile data.', rescored: 0 };
   }
 
   const { error } = await supabase
@@ -100,13 +87,31 @@ export async function updateProfile(
     })
     .eq('id', user.id);
 
-  if (error) {
-    return { error: `Failed to save profile: ${error.message}`, notice: null };
+  if (error) return { error: `Failed to save profile: ${error.message}`, rescored: 0 };
+
+  let rescored = 0;
+  let rescoreError: string | null = null;
+  try {
+    rescored = await rescoreExistingMatches(supabase, user.id);
+  } catch (err) {
+    rescoreError = err instanceof Error ? err.message : 'unknown error';
+    console.error(`[profile] rescore after save failed: ${rescoreError}`);
   }
 
   revalidatePath('/settings/profile');
   revalidatePath('/feed');
-  return { error: null, notice: 'Profile saved.' };
+  revalidatePath('/home');
+
+  // A saved profile whose rescore failed is the dangerous middle state: the
+  // answers changed and every score still reflects the old ones.
+  if (rescoreError) {
+    return {
+      error: `Saved, but rescoring failed (${rescoreError}). Your scores still reflect the old profile — save again to retry.`,
+      rescored: 0,
+    };
+  }
+
+  return { error: null, rescored };
 }
 
 /**
