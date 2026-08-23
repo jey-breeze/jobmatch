@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { Alert, Card } from '@/components/ui';
 import { createClient } from '@/lib/supabase/server';
+import { loadScoringState } from '@/lib/matching/score';
 import type { Profile } from '@/lib/types';
 import { ProfileForm } from './ProfileForm';
 import { StartFreshButton } from './StartFreshButton';
@@ -12,6 +13,10 @@ export default async function ProfileSettingsPage() {
   } = await supabase.auth.getUser();
 
   if (!user) redirect('/login');
+
+  // The dialog names the number of decisions at stake — "57 decisions" lands
+  // where "your preferences" does not.
+  const state = await loadScoringState(supabase, user.id);
 
   const { data: profile, error } = await supabase
     .from('profiles')
@@ -42,7 +47,7 @@ export default async function ProfileSettingsPage() {
           Weave learns what you like from every approve, deny, and apply. If your search has
           changed direction, reset that memory. Your decisions and applications are kept.
         </p>
-        <StartFreshButton />
+        <StartFreshButton decisionCount={state.decision_count} />
       </Card>
     </div>
   );
