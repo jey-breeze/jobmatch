@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
-import { rescoreExistingMatches } from '../score';
+import { rescoreExistingMatches, sameSignals, stableStringify } from '../score';
 
 /**
  * Paging contract for `rescoreExistingMatches`.
@@ -50,9 +50,14 @@ interface FakeJob {
 }
 
 /** Chainable stand-in for the handful of PostgREST calls the rescore makes. */
-function fakeClient(matchIds: string[], pageCap = 1000) {
+function fakeClient(
+  matchIds: string[],
+  pageCap = 1000,
+  seed = new Map<string, { score: number; signals: unknown }>(),
+) {
   const reads: { after: string | null; limit: number }[] = [];
   const upserted: string[] = [];
+  const upsertedRows: { job_id: string; score: number; signals: unknown }[] = [];
 
   function matchQuery() {
     let after: string | null = null;
@@ -74,7 +79,10 @@ function fakeClient(matchIds: string[], pageCap = 1000) {
         const start = after === null ? 0 : matchIds.indexOf(after) + 1;
         const page = matchIds.slice(start, start + limit).map((id) => ({
           job_id: id,
-          signals: null,
+          score: seed.get(id)?.score,
+          // Round-tripped through JSON the way Postgres would return it, so a
+          // key-order difference shows up here if the comparison is naive.
+          signals: seed.has(id) ? reorderKeys(seed.get(id)!.signals) : null,
           jobs: {
             id,
             title: 'Program Manager',
@@ -130,15 +138,29 @@ function fakeClient(matchIds: string[], pageCap = 1000) {
       // job_matches
       return {
         select: () => matchQuery(),
-        upsert: async (rows: { job_id: string }[]) => {
-          for (const r of rows) upserted.push(r.job_id);
+        upsert: async (rows: { job_id: string; score: number; signals: unknown }[]) => {
+          for (const r of rows) {
+            upserted.push(r.job_id);
+            upsertedRows.push(r);
+          }
           return { error: null };
         },
       };
     },
   };
 
-  return { client: client as unknown as SupabaseClient<Database>, reads, upserted };
+  return { client: client as unknown as SupabaseClient<Database>, reads, upserted, upsertedRows };
+}
+
+/** Rebuilds an object with its keys reversed, mimicking jsonb's reordering. */
+function reorderKeys(value: unknown): unknown {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map(reorderKeys);
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .reverse()
+      .map(([k, v]) => [k, reorderKeys(v)]),
+  );
 }
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `job-${String(i).padStart(4, '0')}`);
@@ -187,5 +209,67 @@ describe('rescoreExistingMatches paging', () => {
 
     expect(count).toBe(300);
     expect(upserted).toHaveLength(300);
+  });
+});
+
+describe('rescoreExistingMatches skips unchanged rows', () => {
+  // Writing back rows that did not change was most of the cost: at 400
+  // matches, reads took ~2s and the writes ~3.5s.
+  it('writes nothing on a second pass over identical data', async () => {
+    const all = ids(30);
+    const first = fakeClient(all);
+    const count = await rescoreExistingMatches(first.client, 'u1');
+    expect(count).toBe(30);
+    expect(first.upserted).toHaveLength(30);
+
+    const seed = new Map(
+      first.upsertedRows.map((r) => [r.job_id, { score: r.score, signals: r.signals }]),
+    );
+    const second = fakeClient(all, 1000, seed);
+    const recount = await rescoreExistingMatches(second.client, 'u1');
+
+    expect(second.upserted).toEqual([]);
+    // Still reports every match: they were all rescored, they just came out
+    // the same. Reporting the write count would read as a failed save.
+    expect(recount).toBe(30);
+  });
+
+  it('writes only the rows whose score moved', async () => {
+    const all = ids(10);
+    const first = fakeClient(all);
+    await rescoreExistingMatches(first.client, 'u1');
+
+    const seed = new Map(
+      first.upsertedRows.map((r) => [r.job_id, { score: r.score, signals: r.signals }]),
+    );
+    // One row remembered with the wrong score has to be rewritten.
+    seed.set(all[3], { score: 1, signals: seed.get(all[3])!.signals });
+
+    const second = fakeClient(all, 1000, seed);
+    await rescoreExistingMatches(second.client, 'u1');
+
+    expect(second.upserted).toEqual([all[3]]);
+  });
+});
+
+describe('stableStringify', () => {
+  // The reason the skip needs it: Postgres normalises jsonb key order, so the
+  // stored blob and the freshly computed one differ textually while meaning
+  // the same thing. A plain JSON.stringify would call every row changed.
+  it('is blind to key order at every depth', () => {
+    const a = { z: 1, a: { y: 2, b: [3, { d: 4, c: 5 }] } };
+    const b = { a: { b: [3, { c: 5, d: 4 }], y: 2 }, z: 1 };
+    expect(stableStringify(a)).toBe(stableStringify(b));
+    expect(sameSignals(a, b)).toBe(true);
+  });
+
+  it('still sees a real difference', () => {
+    expect(sameSignals({ a: 1 }, { a: 2 })).toBe(false);
+    expect(sameSignals({ a: 1 }, { a: 1, b: 2 })).toBe(false);
+    expect(sameSignals(null, { a: 1 })).toBe(false);
+  });
+
+  it('does not confuse array order with key order', () => {
+    expect(sameSignals({ a: [1, 2] }, { a: [2, 1] })).toBe(false);
   });
 });

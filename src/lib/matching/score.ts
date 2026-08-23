@@ -305,6 +305,35 @@ export async function scoreNewJobsForUser(
 const RESCORE_PAGE = 250;
 
 /**
+ * JSON with keys in a fixed order, at every depth.
+ *
+ * Needed because the stored signals come back from Postgres, which normalises
+ * jsonb key order, while a freshly computed one carries insertion order. A
+ * plain JSON.stringify comparison would call every row changed and skip
+ * nothing.
+ */
+export function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
+  return `{${Object.entries(value as Record<string, unknown>)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => `${JSON.stringify(k)}:${stableStringify(v)}`)
+    .join(',')}}`;
+}
+
+/**
+ * Whether a recomputed signal blob matches the stored one.
+ *
+ * Deliberately strict. A false "same" skips a write that was needed and
+ * leaves a stale score on screen; a false "different" only writes a row that
+ * did not need writing, which is exactly what happened before this existed.
+ * When in doubt this must say different.
+ */
+export function sameSignals(stored: unknown, fresh: unknown): boolean {
+  return stableStringify(stored) === stableStringify(fresh);
+}
+
+/**
  * Recompute every stored match for a user against the current profile, résumé
  * signal and learned weights.
  *
@@ -328,15 +357,18 @@ export async function rescoreExistingMatches(
   const state = await loadScoringState(supabase, userId);
 
   let after: string | null = null;
-  let total = 0;
+  // Rows looked at, which is what the caller reports and what `limit` bounds.
+  let examined = 0;
+  // Rows actually written. Only interesting in the log.
+  let written = 0;
 
   for (;;) {
-    const room = limit === null ? RESCORE_PAGE : Math.min(RESCORE_PAGE, limit - total);
+    const room = limit === null ? RESCORE_PAGE : Math.min(RESCORE_PAGE, limit - examined);
     if (room <= 0) break;
 
     let query = supabase
       .from('job_matches')
-      .select('job_id, signals, jobs(*)')
+      .select('job_id, score, signals, jobs(*)')
       .eq('user_id', userId)
       .order('job_id', { ascending: true })
       .limit(room);
@@ -360,6 +392,15 @@ export async function rescoreExistingMatches(
           : null;
 
       const result = computeMatch(job, matchProfile, state, coldStart);
+
+      // Writing back a row that did not change is most of the cost of a
+      // rescore: measured at 400 matches, reads took ~2s and writing the
+      // signals blobs took ~3.5s. Most edits move a subset — a currency
+      // change moves nothing — and the old row is already in hand, so the
+      // comparison is free.
+      examined++;
+      if (m.score === result.score && sameSignals(m.signals, result.signals)) continue;
+
       rows.push({
         user_id: userId,
         job_id: job.id,
@@ -375,7 +416,7 @@ export async function rescoreExistingMatches(
         .from('job_matches')
         .upsert(rows, { onConflict: 'user_id,job_id' });
       if (error) throw new Error(`Failed to rescore matches: ${error.message}`);
-      total += rows.length;
+      written += rows.length;
     }
 
     // No cursor to advance on means we would refetch the same page forever.
@@ -383,5 +424,12 @@ export async function rescoreExistingMatches(
     after = lastId;
   }
 
-  return total;
+  if (examined > written) {
+    console.info(`[score] rescored ${examined} for ${userId}, wrote ${written} that changed`);
+  }
+
+  // Examined, not written. Every one of them WAS rescored; most simply came
+  // out the same. Returning the written count would make a no-op edit report
+  // "rescored 0 matches", which reads as a failure.
+  return examined;
 }

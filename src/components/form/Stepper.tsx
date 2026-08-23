@@ -30,8 +30,10 @@ export function Stepper({
   /** What is being counted, for the screen-reader labels on each button. */
   label: string;
 }) {
+  // 44px on touch, 30px from `sm` up. A 30px target is under every
+  // recommended minimum for a finger, and this control is a column of them.
   const button =
-    'grid h-[30px] w-[30px] shrink-0 place-items-center bg-background text-[15px] leading-none text-foreground transition ' +
+    'grid h-11 w-11 sm:h-[30px] sm:w-[30px] shrink-0 place-items-center bg-background text-[15px] leading-none text-foreground transition ' +
     'hover:bg-accent-soft hover:text-accent-dark ' +
     'disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-background disabled:hover:text-foreground ' +
     'focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent';
@@ -53,7 +55,7 @@ export function Stepper({
       <span
         aria-live="polite"
         aria-atomic="true"
-        className="grid w-10 place-items-center bg-surface text-[13px] font-bold tabular-nums"
+        className="grid w-12 sm:w-10 place-items-center bg-surface text-[13px] font-bold tabular-nums"
       >
         {value}
         <span className="sr-only"> {label}</span>
