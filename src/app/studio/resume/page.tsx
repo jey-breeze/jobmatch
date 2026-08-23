@@ -5,11 +5,11 @@ export default function ResumeBuilderPage() {
     <StudioPlaceholder
       tool="resume_builder"
       title="Resume Builder"
-      lede="Tailor your résumé to a specific role — starting from what you already have, aimed at what the posting actually asks."
+      lede="Tailor your resume to the job you're applying for."
       points={[
-        'Starts from your uploaded résumé and your corrections, never from a blank page.',
-        'Reads the posting’s requirements and shows you which ones your draft answers.',
-        'Your candidate profile stays yours — a tailored résumé never changes how jobs are scored for you.',
+        'Starts from the resume you already uploaded.',
+        'Shows what the posting asks for and what your draft covers.',
+        'Tailoring a resume never changes your match scores.',
       ]}
     />
   );

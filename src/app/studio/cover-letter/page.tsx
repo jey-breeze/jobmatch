@@ -5,11 +5,11 @@ export default function CoverLetterBuilderPage() {
     <StudioPlaceholder
       tool="cover_letter_builder"
       title="Cover Letter Builder"
-      lede="A letter written for one posting — addressing what it asks for, in its own terms."
+      lede="Write a cover letter for the job in front of you, not a template."
       points={[
-        'Drafts from the role’s actual requirements and your record against them.',
-        'Leads with your strengths for this job, and addresses the gaps instead of hoping nobody notices.',
-        'Saved per role, so the letter is there when the interview request lands.',
+        'Works from the posting and your background.',
+        'Leads with your strengths and doesn\'t dodge the gaps.',
+        'Saved with the job, so it\'s there when you need it.',
       ]}
     />
   );

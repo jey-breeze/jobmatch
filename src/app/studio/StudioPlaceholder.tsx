@@ -43,11 +43,11 @@ export function StudioPlaceholder({
       </ul>
 
       <p className="mt-6 text-sm text-muted">
-        Until then, the{' '}
+        Until then, head back to your{' '}
         <Link href="/feed" className="font-medium text-accent hover:underline">
           feed
-        </Link>{' '}
-        is where the work is.
+        </Link>
+        .
       </p>
     </div>
   );

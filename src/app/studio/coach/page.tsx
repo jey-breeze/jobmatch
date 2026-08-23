@@ -5,11 +5,11 @@ export default function InterviewCoachPage() {
     <StudioPlaceholder
       tool="interview_coach"
       title="Interview Coach"
-      lede="Practice for a specific interview — the role, the company, and the questions your background invites."
+      lede="Practice for the interview you actually have."
       points={[
-        'Preps you against the posting you’re interviewing for, not generic question lists.',
-        'Knows your résumé, so it pushes on the answers an interviewer would push on.',
-        'Works from your tracker — when a card moves to Interview, the prep is one click away.',
+        'Questions built from the role and your resume.',
+        'Real follow-ups, like a real interviewer.',
+        'Ready when an application moves to Interview.',
       ]}
     />
   );
