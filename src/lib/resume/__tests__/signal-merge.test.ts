@@ -58,8 +58,10 @@ describe('validateOverrides', () => {
     expect(validateOverrides({ years_experience: 99 }).errors.years_experience).toBeDefined();
   });
 
-  // The edit that would quietly overstate every scoped requirement.
-  it('rejects areas summing past the career total', () => {
+  // Deliberately allowed. The overshoot is surfaced in the form's group
+  // header in amber and left there: the validator refusing it would block a
+  // save for somebody who is halfway through redistributing their years.
+  it('allows areas summing past the career total', () => {
     const result = validateOverrides({
       years_experience: 5,
       experience_areas: [
@@ -67,8 +69,7 @@ describe('validateOverrides', () => {
         { area: 'operations', years: 4 },
       ],
     });
-    expect(result.ok).toBe(false);
-    expect(result.errors.experience_areas).toContain('8 years');
+    expect(result.ok).toBe(true);
   });
 
   it('allows areas that sum to exactly the total', () => {
@@ -160,22 +161,24 @@ describe('readOverrides', () => {
   });
 });
 
-describe('validateOverrides against the stored parse', () => {
-  it('catches areas exceeding a total the edit did not touch', () => {
-    const result = validateOverrides(
-      { experience_areas: [{ area: 'finance', years: 9 }] },
-      parsed,
-    );
-    expect(result.ok).toBe(false);
-    expect(result.errors.experience_areas).toContain('9 years');
+describe('validateOverrides and the sum rule', () => {
+  it('does not block a save when the areas exceed the total', () => {
+    // Mid-edit is the normal way to reach this: raise one field before
+    // lowering another. The form shows an amber note in the group header; the
+    // validator has no opinion, because refusing the save would punish
+    // somebody for the order they typed in.
+    const result = validateOverrides({ experience_areas: [{ area: 'finance', years: 9 }] });
+    expect(result.ok).toBe(true);
+    expect(result.errors.experience_areas).toBeUndefined();
   });
 
-  it('measures against the edited total when both change together', () => {
-    expect(
-      validateOverrides(
-        { years_experience: 12, experience_areas: [{ area: 'finance', years: 9 }] },
-        parsed,
-      ).ok,
-    ).toBe(true);
+  it('still rejects an area the vocabulary does not contain', () => {
+    // Dropping the sum rule does not drop the rules that keep the data
+    // matchable: an invented field could never match a posting.
+    const result = validateOverrides({
+      experience_areas: [{ area: 'underwater_basketry', years: 2 }],
+    });
+    expect(result.ok).toBe(false);
+    expect(result.errors.experience_areas).toContain('list');
   });
 });

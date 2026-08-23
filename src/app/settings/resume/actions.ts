@@ -11,7 +11,6 @@ import {
   type ResumeOverrides,
   type ValidationResult,
 } from '@/lib/resume/signal-merge';
-import { EMPTY_RESUME_SIGNAL, type ResumeSignal } from '@/lib/types';
 import type { Json } from '@/lib/db';
 
 import type { ResumeUploadState } from './form-state';
@@ -75,26 +74,10 @@ export async function saveResumeOverrides(
     if (field in overrides) Object.assign(clean, { [field]: overrides[field] });
   }
 
-  // The area-sum check needs the total this profile actually carries, which
-  // may come from the parse rather than from this edit.
-  const { data: resume } = await supabase
-    .from('resumes')
-    .select('parsed')
-    .eq('user_id', user.id)
-    .eq('is_active', true)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  const parsed: ResumeSignal =
-    resume?.parsed && typeof resume.parsed === 'object'
-      ? { ...EMPTY_RESUME_SIGNAL, ...(resume.parsed as Partial<ResumeSignal>) }
-      : EMPTY_RESUME_SIGNAL;
-
   // Validated server-side regardless of what the form checked: once a number
   // is typed by hand the app treats it as fact, so a bad value corrupts
   // matching more thoroughly than a bad parse ever did.
-  const { ok, errors } = validateOverrides(clean, parsed);
+  const { ok, errors } = validateOverrides(clean);
   if (!ok) {
     return { error: 'Some fields need fixing.', fieldErrors: errors, rescored: 0 };
   }

@@ -1,5 +1,9 @@
 /**
- * Pure rules for a chip list. Kept out of the component so the awkward parts
+ * Pure rules for a chip list. Named `chip-rules` rather than `chipbox` because
+ * a `chipbox.ts` beside `Chipbox.tsx` differs only in casing, which resolves
+ * to whichever the case-insensitive filesystem feels like. `CompanyMark.ts`
+ * shadowed `CompanyMark.tsx` here once already.
+ * Kept out of the component so the awkward parts
  * (duplicates, whitespace, the cap) are testable without a DOM.
  */
 
