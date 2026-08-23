@@ -9,6 +9,10 @@
   --background: #faf6f0; /* cream page */
   --surface: #ffffff; /* white cards */
   --border: #ebe1d6; /* soft warm hairline */
+  /* A visible edge where --border disappears: the stepper pill, whose two
+     internal dividers have to read as separate buttons at 30px. Not a
+     replacement for --border, which stays the default hairline. */
+  --border-strong: #dbcfc0;
   --foreground: #2a2320; /* ink */
   /* Text token. #8a7f74 was 3.9:1 on white and 3.6:1 on the page — below AA
      for normal text, and it is used as text in 108 places. Darkened once here
@@ -64,6 +68,7 @@
   --background: #1a1613;
   --surface: #241e1a;
   --border: #3a302a;
+  --border-strong: #4a3f37;
   --foreground: #f5ede6;
   --muted: #b0a398;
   --accent: #e7714b;
@@ -106,6 +111,7 @@
   --color-background: var(--background);
   --color-surface: var(--surface);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
@@ -456,5 +462,17 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .wpulse {
     animation: none;
+  }
+}
+
+/* The save bar's entrance. Declared here because Tailwind's arbitrary
+   animation utility needs a real keyframes rule to reference, and this is the
+   only keyframe in the app: nothing else on any page moves. */
+@keyframes savebar {
+  from {
+    transform: translateY(90px);
+  }
+  to {
+    transform: translateY(0);
   }
 }
