@@ -1,37 +1,194 @@
-# Roadmap — deferred ideas
+# Roadmap
 
-Things intentionally not built yet, with the reasoning and the trigger for
-revisiting. Keep this short — an item earns a real spec once it's picked up.
+The single to-do list for Weave. Anything deferred, blocked, or decided lives
+here, with the reasoning and the trigger for revisiting.
 
-## Periodic learning refinement (batch retrain / LLM decision analysis)
+Keep it short. An item earns a real spec once it is picked up, and a finished
+item leaves. This replaced `PLAN-Aug25.md` and `PROJECT-STATE 8-17.md`, both
+deleted on 2026-08-22 for being stale in ways nobody could tell from reading
+them. `CLAUDE.md` carries the durable architecture; this file carries intent.
 
-**Idea:** on a cadence (e.g. every N decisions per user), run a heavier learning
-pass beyond the current per-decision online updates.
+---
 
-Two flavors:
-- **Batch retrain (deterministic, no LLM):** recompute a user's scoring weights
-  from their full `decisions` history instead of only the incremental online
-  updates. Cleans up online-SGD drift → more stable weights. Cheap.
-- **LLM decision analysis (Haiku, ~a penny/run):** review a user's decisions vs
-  their stated profile and surface "revealed vs stated preference" patterns
-  ("you keep denying remote-only roles despite saying remote is fine"). Ties to
-  the "see and correct your score" differentiator. Needs a defined output —
-  either feed back into weights, or surface as an insight (Insights section).
+## Now
 
-**Why deferred:** learning already runs online on every decision, so this is a
-refinement, not a gap. With one user at ~55 decisions, there isn't the volume to
-justify batch-vs-online work, and it's core matching-engine code (highest-stakes)
-— it deserves real decision data behind it.
+**Frontend pass.** Ironing out the existing screens. Feed, Home, Tracker,
+Network, Settings.
 
-**Revisit when:** (a) decision volume is high enough that online-weight stability
-actually matters, or (b) the "revealed vs stated" insight is wanted as a user
-feature. An every-N-decisions trigger is the clean way to schedule it then.
+**Resume and cover letter builder, then interview coach.** Beta moved out about
+two weeks from 2026-08-22 to build them. They live inside the app with their
+own workflow, not as a separate site, matching how competitors do it. Routes
+are `/studio/resume`, `/studio/cover-letter`, `/studio/coach`, currently
+placeholder pages that each fire a `studio_viewed` event so build order can be
+settled by which one people actually open.
 
-## LLM cold-start scoring (currently off)
+Groundwork already landed: the `documents` table (builder output, deliberately
+separate from `resumes` so a tailored document can never re-enter the parse
+path and drift the candidate profile) and `src/lib/documents/brief.ts` (the
+payload the builder consumes, reusing `requirementRows` so the builder and the
+decision card cannot disagree about whether a requirement is met).
 
-Scoring runs on the deterministic heuristic + learned model. The LLM cold-start
-is wired but disabled (`useLlm: false` in `refreshFeed`) — it's a marginal nudge
-that fades as the learned model takes over. Revisit only if a new user's *first
-session* (before any decisions, when cold-start is the whole score) needs better
-first-impression polish; flip the flag to A/B it. The LLM budget goes to
-description reformatting and resume parsing instead.
+---
+
+## Operational watch
+
+**Database size.** About 393 MB of 500 MB, growing 9 to 23 MB a day. `jobs` is
+371 MB of it, mostly descriptions averaging 3 KB.
+
+`ALTER DATABASE postgres SET default_transaction_read_only = 'off'` is still
+active from the 2026-08-21 incident, so Supabase's own full-disk guard is
+switched off and nothing will stop the database going over quota. Reset it once
+there is comfortable headroom.
+
+Deleting old postings is **rejected**: with 53 decisions there is no evidence
+about what age of posting stops mattering, and deletion cannot be undone. The
+non-destructive options are archiving descriptions to Supabase Storage (a
+separate 1 GB quota, nothing lost) or paying for disk.
+
+---
+
+## Deferred, with triggers
+
+### Batch retrain from decision history (`replayLearning`)
+
+Fold the pure `applyDecision(state, features, tokens, action)` over a user's
+`decisions` log in order, starting from `DEFAULT_WEIGHTS`, rebuilding
+`scoring_weights` from history instead of from accumulated incremental nudges.
+
+**Admin only.** Users never see or trigger it. Build it as a worker script
+(`npm run replay-learning [--user=<id>]`) alongside `backfill-job-facts` and
+`backfill-salary`, not as a page under `/admin`. It is rare bulk maintenance,
+not a review workflow.
+
+**Why it matters.** Learning is applied once per decision and nothing ever
+re-reads the log, so changing a default weight or the learning rate strands
+every existing user on weights baked under the old rules. Replay is the only
+way to recompute them. Weight tuning as data arrives is blocked on this.
+Secondary benefit: it makes "Start fresh" recoverable, which today it is not.
+
+**Two things to get right.** Incremental and replay must produce identical
+results, or replay silently moves users to weights they would never have
+reached by using the app; that needs a property test asserting a replayed
+sequence equals the same sequence applied incrementally. And run it for
+everybody at once on an algorithm change, not per user ad hoc, or users end up
+on different scoring generations with no record of which.
+
+**Cost:** re-extracts features per decision. Cheap at a few hundred per user.
+
+### LLM decision analysis
+
+Review a user's decisions against their stated profile and surface revealed
+versus stated preference ("you keep denying remote-only roles despite saying
+remote is fine"). Haiku, about a penny a run. Needs a defined output: either
+feed back into weights, or surface as an insight.
+
+**Revisit when** there is enough decision volume for a pattern to be real, and
+when the insight is wanted as a user feature.
+
+### LLM cold-start scoring (wired, off)
+
+Scoring runs on the deterministic heuristic plus the learned model. The LLM
+cold-start is wired but disabled (`useLlm: false` in `refreshFeed`). It is a
+marginal nudge that fades as the learned model takes over.
+
+**Revisit when** a new user's *first* session, before any decisions exist and
+cold-start is the whole score, needs better first-impression polish. Flip the
+flag to A/B it. Budget currently goes to posting reads and resume parsing.
+
+### Company enrichment (industry, headcount, logos)
+
+Priced 2026-08-22. Worth doing, not worth paying for before traction.
+
+The blocker was domain resolution, and it is solved: logo.dev's Search API
+(`GET api.logo.dev/search?q=<name>`) returns ranked `{name, domain, logo_url}`
+over 50M companies, and the free tier covers 500,000 requests a month against
+the roughly 11,500 needed for every company. Use the `match` strategy, not
+`typeahead`, and accept a result only when the returned canonical name
+normalises equal to ours and exactly one candidate does. Generic names like
+"Pillar" stay ambiguous and should fall back to the monogram.
+
+Free tier catches: commercial use needs a visible "Logos provided by Logo.dev"
+link, and self-hosting logo bytes is Pro only at $150/month, which rules out
+caching images into Supabase Storage until it is worth that.
+
+Firmographics still need a paid provider. CompanyEnrich is about $0.010 a
+record ($49/month for 5,000, 500 free trial credits); Abstract is about $0.002
+($99/month for 60,000, 100 free a month). People Data Labs and Clearbit are an
+order of magnitude worse for this. The whole estate is a sub-$100 one-off.
+Match quality is untested; both have free trials worth piloting on a known
+sample.
+
+Do not enrich everything. Open jobs concentrate: 358 companies cover 25% of the
+feed, 945 cover 50%, 1,993 cover 75%, out of 5,744. Enrich by open-job count
+descending and let the tail keep the monogram.
+
+**What it buys.** `industry_match` (weight 1.0) is currently token overlap
+between stated industries and the company name plus description text.
+`company_size_match` (weight 0.5) is a proxy on `source_type` that returns one
+of two constants across the whole index, so it discriminates nothing. Together
+that is about 10% of the score running on proxies. Real, not transformative.
+
+Storage is not a constraint: the columns are roughly 1.5 MB across 6,800 rows.
+
+### PostHog
+
+Deferred until closer to beta. `public.events` is live and collecting now, so
+there will be real data to reason about when the conversation resumes.
+
+The useful framing: two systems of record is bad, one record plus one analytics
+projection is normal, so a split is not wrong in principle. But the
+`card_opened` to decision funnel straddles the seam, so if PostHog goes in, the
+decision has to be mirrored there too rather than living only in Postgres.
+Costs to weigh: count reconciliation between the two, 10% to 30% event loss to
+ad blockers without a server-side proxy, and identity stitching via
+`identify()`.
+
+The argument for keeping anything in Postgres is **score at decision**. It
+needs a join to `job_matches` and no external tool can do it.
+
+### Archive descriptions to object storage
+
+Move `jobs.description` for older postings into Supabase Storage, leaving the
+row and the metadata. Not deletion, nothing lost, and Storage is a separate
+1 GB quota. This is the non-destructive answer to the disk ceiling.
+
+**Revisit when** disk headroom gets uncomfortable, which on current growth is
+weeks not months.
+
+---
+
+## Settled, do not relitigate
+
+**Seniority is never guessed.** The Level tile shows what the posting stated:
+the title's level word, else "N+ yrs" from `years_experience_min`, else "Not
+stated". A years to level mapping was considered and rejected. The proposed
+bands were contradicted by the data (3 to 5 years is 71% *senior* titled, not
+mid), and deriving seniority from years would double count, since
+`experience_match` already reads that column alongside `seniority_match`.
+
+**The score is a blend and stays one.** It answers "how much does this job
+deserve your attention", which is want and can together, weighted increasingly
+by what the user actually acts on. A qualification-only score would surface
+jobs people are overqualified for and no longer want, and it would orphan the
+learning layer, which trains on preference. The fix for a confusing score is
+honest features, not a narrower definition. `experience_match` was scoped by
+field on 2026-08-22 for exactly this reason.
+
+**One candidate identity, many resume documents.** Matching is against who
+someone is, not which document they last edited. If tailoring a resume moved
+scores, the feed would reshuffle for no informational reason. Per-resume
+identities were rejected: they would multiply `job_matches`, make every score
+in the UI ambiguous, and split the learning corpus so each identity learns
+several times slower.
+
+**Company mapping needs no fuzzy matching.** 99.9% of jobs come from
+Greenhouse, Ashby and Lever boards where the source is one company, and
+`jobs.source_name` resolves to `companies.ats_slug`. The id is stamped at
+ingest.
+
+**The learning corpus is object storage, not a second database.** Append-only
+gzipped JSONL or Parquet in Supabase Storage. Job text compresses 4x to 5x. A
+second Postgres was rejected as doubling ops surface for batch queries.
+
+**Company size in onboarding is code only.** `profiles.company_sizes` already
+exists and `company_size_match` already scores on it.
