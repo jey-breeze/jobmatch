@@ -72,6 +72,11 @@ export const ANALYTICS_EVENTS = [
   'job_url_opened',
   'feed_refreshed',
 
+  /** A click into a coming-soon studio tool — the demand signal that decides
+   *  build order. Which placeholder gets opened most is prioritisation data
+   *  no survey would give us honestly. */
+  'studio_viewed',
+
   // --- home, tracker, network, settings
   'home_viewed',
   'home_queue_started',
@@ -130,6 +135,7 @@ export interface EventProps {
   job_url_opened: { job_id: string; score: number };
   feed_refreshed: Record<string, never>;
 
+  studio_viewed: { tool: 'resume_builder' | 'cover_letter_builder' | 'interview_coach' };
   home_viewed: { needs_you_count: number; queue_count: number };
   home_queue_started: Record<string, never>;
   needs_you_item_actioned: { kind: string };
