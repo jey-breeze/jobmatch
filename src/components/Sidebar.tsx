@@ -12,9 +12,17 @@ import { WeaveMark } from '@/components/WeaveMark';
  * SidebarInner content. Server Component — reads the theme cookie for the
  * toggle; sign-out is a plain form POST.
  */
-const LINKS: { key: NavKey; href: string; label: string }[] = [
+const LINKS: { key: NavKey; href: string; label: string; soon?: boolean }[] = [
   { key: 'home', href: '/home', label: 'Home' },
   { key: 'feed', href: '/feed', label: 'Feed' },
+  // The studio block sits between Feed and Tracker deliberately: it mirrors
+  // the workflow (find a role -> build the application -> track it), and the
+  // middle of a menu is the low-salience zone anyway — serial-position
+  // research says the first and last slots carry the attention, and those
+  // stay Home and Settings. Order within the block is application order.
+  { key: 'resume-builder', href: '/studio/resume', label: 'Resume Builder', soon: true },
+  { key: 'cover-letter-builder', href: '/studio/cover-letter', label: 'Cover Letter Builder', soon: true },
+  { key: 'interview-coach', href: '/studio/coach', label: 'Interview Coach', soon: true },
   { key: 'tracker', href: '/tracker', label: 'Tracker' },
   { key: 'network', href: '/network', label: 'Network' },
   { key: 'settings', href: '/settings', label: 'Settings' },
@@ -100,7 +108,16 @@ function SidebarInner({
       <nav className="flex flex-col gap-1">
         {LINKS.map((l) => (
           <Link key={l.key} href={l.href} className={linkClass(l.key)}>
-            {l.label}
+            <span className="min-w-0 flex-1 truncate">{l.label}</span>
+            {l.soon ? (
+              // A live link, not a grayed stub: the pages behind these say
+              // what is coming, and a click on one is a demand signal we
+              // record. Dead-looking nav erodes trust; an honest teaser
+              // does not.
+              <span className="ml-2 shrink-0 rounded-full bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent">
+                soon
+              </span>
+            ) : null}
           </Link>
         ))}
         {isAdmin ? (
