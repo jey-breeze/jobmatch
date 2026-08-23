@@ -93,23 +93,28 @@ export function TrackerBoard({ cards, today }: { cards: ApplicationCard[]; today
                 'min-w-0 transition-colors duration-140',
                 isTarget && 'border-accent bg-accent-soft',
               )}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDropTarget(stage);
+              }}
+              onDragLeave={(e) => {
+                // dragleave also fires when the pointer crosses onto a child,
+                // which would clear the target and flicker the affordance on
+                // every card the cursor passes over. Only a leave that exits
+                // the column counts.
+                if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                setDropTarget((current) => (current === stage ? null : current));
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const id = e.dataTransfer.getData('text/plain');
+                const card = optimisticCards.find((c) => c.id === id);
+                if (card) move(card, stage);
+                setDropTarget(null);
+                setDragging(null);
+              }}
             >
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDropTarget(stage);
-                }}
-                onDragLeave={() => setDropTarget((s) => (s === stage ? null : s))}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  const id = e.dataTransfer.getData('text/plain');
-                  const card = optimisticCards.find((c) => c.id === id);
-                  if (card) move(card, stage);
-                  setDropTarget(null);
-                  setDragging(null);
-                }}
-                className="flex min-h-[64px] flex-col gap-[9px]"
-              >
+              <div className="flex min-h-[64px] flex-col gap-[9px]">
                 {isTarget ? (
                   <>
                     <span aria-hidden="true" className="h-[3px] rounded-full bg-accent" />
@@ -119,38 +124,35 @@ export function TrackerBoard({ cards, today }: { cards: ApplicationCard[]; today
                   </>
                 ) : null}
 
-                {columnCards.map((card) =>
-                  dragging === card.id ? (
-                    // The source slot stays as a dashed block the same height,
-                    // so the column does not collapse mid-drag.
-                    <div
-                      key={card.id}
-                      aria-hidden="true"
-                      className="h-[104px] rounded-[11px] border border-dashed border-border bg-surface/40"
-                    />
-                  ) : (
-                    <TrackerCard
-                      key={card.id}
-                      card={card}
-                      today={today}
-                      tabIndex={0}
-                      role="button"
-                      aria-label={`${card.title} at ${card.company}, in ${STAGE_LABELS[card.stage]}. Hold Alt and press left or right arrow to move.`}
-                      draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData('text/plain', card.id);
-                        e.dataTransfer.effectAllowed = 'move';
-                        setDragging(card.id);
-                      }}
-                      onDragEnd={() => {
-                        setDragging(null);
-                        setDropTarget(null);
-                      }}
-                      onKeyDown={(e) => onCardKeyDown(e, card)}
-                      className="cursor-grab active:cursor-grabbing"
-                    />
-                  ),
-                )}
+                {columnCards.map((card) => (
+                  // The dragged card stays mounted and is styled as lifted,
+                  // rather than being swapped for a placeholder. Replacing it
+                  // removed the drag source from the DOM the instant the drag
+                  // began, which aborts the drag in the browser AND destroys
+                  // the element `onDragEnd` was attached to, so `dragging`
+                  // never cleared and the slot stayed blank and inert.
+                  <TrackerCard
+                    key={card.id}
+                    card={card}
+                    today={today}
+                    dragging={dragging === card.id}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`${card.title} at ${card.company}, in ${STAGE_LABELS[card.stage]}. Hold Alt and press left or right arrow to move.`}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData('text/plain', card.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                      setDragging(card.id);
+                    }}
+                    onDragEnd={() => {
+                      setDragging(null);
+                      setDropTarget(null);
+                    }}
+                    onKeyDown={(e) => onCardKeyDown(e, card)}
+                    className="cursor-grab active:cursor-grabbing"
+                  />
+                ))}
 
                 {columnCards.length === 0 && !isTarget ? (
                   <div className="rounded-[10px] border border-dashed border-border bg-surface/40 px-3 py-5 text-center text-[12px] leading-[1.45] text-muted">

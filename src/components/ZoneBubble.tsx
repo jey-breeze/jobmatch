@@ -19,6 +19,7 @@ export function ZoneBubble({
   quiet = false,
   children,
   className,
+  ...rest
 }: {
   label: string;
   /** Rendered right-aligned in the header. Omit for a zone with no count. */
@@ -28,9 +29,12 @@ export function ZoneBubble({
   quiet?: boolean;
   children: ReactNode;
   className?: string;
-}) {
+  /** Forwarded to the section. The Tracker attaches its drop handlers here so
+   *  the area that accepts a drop is the same area that highlights. */
+} & React.HTMLAttributes<HTMLElement>) {
   return (
     <section
+      {...rest}
       className={cx(
         'flex flex-col gap-[9px] rounded-[14px] border p-[10px] md:p-[11px]',
         quiet ? 'border-dim-line bg-surface/60' : 'border-border bg-surface/55',
