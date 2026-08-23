@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
+import { resetLearning } from '@/lib/matching/learning';
 import {
   COMPANY_SIZES,
   DEALBREAKERS,
@@ -106,4 +107,26 @@ export async function updateProfile(
   revalidatePath('/settings/profile');
   revalidatePath('/feed');
   return { error: null, notice: 'Profile saved.' };
+}
+
+/**
+ * Clears the learned weights and token affinities back to defaults. Decision
+ * history is untouched — the model relearns from the user's next decisions.
+ */
+export async function startFreshAction(): Promise<{ error: string | null }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'You must be signed in to do that.' };
+
+  try {
+    await resetLearning(supabase, user.id);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : 'Failed to reset.' };
+  }
+
+  revalidatePath('/settings/profile');
+  revalidatePath('/feed');
+  return { error: null };
 }
