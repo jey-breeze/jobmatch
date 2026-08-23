@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectDealbreakers, experienceFit } from '../features';
+import { detectDealbreakers, experienceFit, scopedExperienceFit } from '../features';
 import type { MatchProfile } from '@/lib/types';
 
 describe('experienceFit', () => {
@@ -117,5 +117,94 @@ describe('detectDealbreakers with stored flags', () => {
       profileWith([]),
     );
     expect(hits).toEqual([]);
+  });
+});
+
+describe('scopedExperienceFit', () => {
+  // The résumé that exposed the bug: 6 career years, but split as
+  // customer_success 1 / accounting 3 / supply_chain 2.
+  const resume = {
+    years_experience: 6,
+    experience_areas: [
+      { area: 'customer_success', years: 1 },
+      { area: 'accounting', years: 3 },
+      { area: 'supply_chain', years: 2 },
+    ],
+  };
+
+  it('scores the field the posting asked about, not the career total', () => {
+    // The live case: "5+ years in supply chain" against 2 supply-chain years
+    // scored 0.98 unscoped (6 career years vs 5) and paid 11.5 of the job's
+    // 89 points. Scoped, it is 2 of 5 — a real gap.
+    const job = {
+      title: 'Senior Supply Chain Specialist',
+      years_experience_min: 5,
+      requirements: [
+        { label: '5+ years in supply chain', kind: 'credential', area: 'supply_chain', years: 5 },
+      ],
+    };
+    expect(scopedExperienceFit(job, resume)).toBe(experienceFit(5, 2));
+    expect(scopedExperienceFit(job, resume)).toBeLessThan(0.3);
+  });
+
+  it('scopes from the title when the job has never been read', () => {
+    // Most jobs have no LLM read at scoring time. The title names the field.
+    const job = { title: 'Senior Supply Chain Specialist', years_experience_min: 5, requirements: null };
+    expect(scopedExperienceFit(job, resume)).toBe(experienceFit(5, 2));
+  });
+
+  it('counts adjacent-area years, dampened toward neutral', () => {
+    // accounting years toward a finance ask: evidence, but weaker — the
+    // damping pulls the value toward 0.5 rather than crediting it in full.
+    const job = { title: 'Financial Analyst', years_experience_min: 3, requirements: null };
+    const exact = experienceFit(3, 3); // 1.0 if the years were the asked field
+    expect(scopedExperienceFit(job, resume)).toBeCloseTo(0.5 + (exact - 0.5) * 0.7, 5);
+  });
+
+  it('falls back to career years when the title is ambiguous', () => {
+    // "Sales Operations" names two areas; guessing either would be wrong half
+    // the time. Unscoped is the status quo, never worse.
+    const job = { title: 'Sales Operations Analyst', years_experience_min: 5, requirements: null };
+    expect(scopedExperienceFit(job, resume)).toBe(experienceFit(5, 6));
+  });
+
+  it('falls back to career years when the résumé has no per-area split', () => {
+    const job = { title: 'Senior Supply Chain Specialist', years_experience_min: 5, requirements: null };
+    expect(scopedExperienceFit(job, { years_experience: 6 })).toBe(experienceFit(5, 6));
+  });
+
+  it('is evidence of absence when the split exists and the field is not in it', () => {
+    // A healthcare ask against a résumé whose split has no healthcare and no
+    // adjacent area: zero years, scored as such — not unknown-neutral.
+    const job = { title: 'Registered Nurse', years_experience_min: 3, requirements: null };
+    expect(scopedExperienceFit(job, resume)).toBe(experienceFit(3, 0));
+  });
+
+  it('stays neutral when the posting states no bar', () => {
+    const job = { title: 'Senior Supply Chain Specialist', years_experience_min: null, requirements: null };
+    expect(scopedExperienceFit(job, resume)).toBe(0.5);
+  });
+
+  it('ignores malformed requirements jsonb rather than trusting it', () => {
+    const job = {
+      title: 'Data Analyst',
+      years_experience_min: 4,
+      requirements: [{ kind: 'credential', years: '5', area: 42 }, 'junk', null],
+    };
+    // Nothing narrowable -> title scoping -> data has no direct or adjacent
+    // years in this résumé's split -> zero.
+    expect(scopedExperienceFit(job, resume)).toBe(experienceFit(4, 0));
+  });
+
+  it('prefers the posting-stated scope over title inference', () => {
+    // Title says supply chain, but the read ask says finance 3y. The posting
+    // own words win; accounting 3y is adjacent to finance -> dampened.
+    const job = {
+      title: 'Senior Supply Chain Specialist',
+      years_experience_min: 5,
+      requirements: [{ label: '3+ years finance', kind: 'credential', area: 'finance', years: 3 }],
+    };
+    const exact = experienceFit(3, 3);
+    expect(scopedExperienceFit(job, resume)).toBeCloseTo(0.5 + (exact - 0.5) * 0.7, 5);
   });
 });
