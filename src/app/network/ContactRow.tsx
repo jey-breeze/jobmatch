@@ -4,30 +4,40 @@ import { useRef, useState, useTransition } from 'react';
 import { cx } from '@/components/ui';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import type { Contact, ContactInteraction } from '@/lib/types';
-import { addInteraction, deleteContact, setFollowUp } from './actions';
 import { ContactAvatar } from './ContactAvatar';
 import { FollowUpChip } from './FollowUpChip';
-import { LogTouchForm } from './LogTouchForm';
-import { EditDetails } from './EditDetails';
-import { followUpChip, lastTouchLabel, nextFollowUpDate } from './follow-up';
+import { LogTouchForm, type TouchKind } from './LogTouchForm';
+import { EditDetails, type ContactEdits } from './EditDetails';
+import { followUpChip, lastTouchLabel, type NextFollowUpKey } from './follow-up';
 import { formatInteractionDate } from './interactions';
 
 /**
- * One person, as a row that expands in place.
+ * One person, as a row that expands in place. Presentational and controlled:
+ * it owns its open/log/edit/menu UI state, but every data change is handed up
+ * to NetworkView, which owns the list and can move the row between groups.
  *
- * A row, not a card: the design is firm that this must scan at 30 contacts
- * with no inner scroll, and cards at that count are a wall. The whole row face
- * is the expand target; the detail (goal, timeline, log form, actions) opens
- * beneath it, indented under the name.
+ * `justMoved` plays a one-shot entrance when the row lands in a new group after
+ * a save. The chip is keyed by its state so React swaps it, and a CSS
+ * transition crossfades the change. Both are skipped under reduced motion.
  */
 export function ContactRow({
   contact,
   interactions,
   today,
+  justMoved,
+  onLog,
+  onSetFollowUp,
+  onEdit,
+  onDelete,
 }: {
   contact: Contact;
   interactions: ContactInteraction[];
   today: string;
+  justMoved: boolean;
+  onLog: (input: { kind: TouchKind; note: string; next: NextFollowUpKey }) => Promise<string | null>;
+  onSetFollowUp: (date: string | null) => Promise<string | null>;
+  onEdit: (edits: ContactEdits) => Promise<string | null>;
+  onDelete: () => Promise<string | null>;
 }) {
   const [open, setOpen] = useState(false);
   const [logging, setLogging] = useState(false);
@@ -41,37 +51,13 @@ export function ContactRow({
   const chip = followUpChip(contact.follow_up_date, today);
   const overdue = chip.state === 'overdue';
 
-  function saveLog(input: Parameters<Parameters<typeof LogTouchForm>[0]['onSave']>[0]) {
+  /** Runs an async row action, surfacing its error and closing on success. */
+  function run(fn: () => Promise<string | null>, onOk?: () => void) {
     setError(null);
     startTransition(async () => {
-      const res = await addInteraction(
-        contact.id,
-        { kind: input.kind, note: input.note },
-        nextFollowUpDate(input.next, today),
-      );
-      if (res.error) setError(res.error);
-      else setLogging(false);
-    });
-  }
-
-  function pickFollowUp(value: string) {
-    if (!value) return;
-    setError(null);
-    startTransition(async () => {
-      const res = await setFollowUp(contact.id, value);
-      if (res.error) setError(res.error);
-    });
-  }
-
-  function remove() {
-    setError(null);
-    startTransition(async () => {
-      const res = await deleteContact(contact.id);
-      if (res.error) {
-        setError(res.error);
-        setConfirmDelete(false);
-      }
-      // On success the row vanishes when the list revalidates.
+      const err = await fn();
+      if (err) setError(err);
+      else onOk?.();
     });
   }
 
@@ -83,9 +69,10 @@ export function ContactRow({
           ? 'border-bad-line shadow-[0_2px_8px_-4px_rgba(180,71,47,.35)]'
           : 'border-border shadow-[0_1px_2px_rgba(60,40,20,.05)]',
         open ? '' : 'hover:border-border-strong hover:shadow-[0_4px_12px_-6px_rgba(60,40,20,.3)]',
+        // Entrance when the row lands in a new group after a save.
+        justMoved && 'motion-safe:animate-[wv-row-in_260ms_ease-out]',
       )}
     >
-      {/* Row face — the whole thing toggles the detail. */}
       <button
         type="button"
         aria-expanded={open}
@@ -106,27 +93,29 @@ export function ContactRow({
         <span className="hidden shrink-0 text-[11.5px] tabular-nums text-muted sm:block">
           {lastTouchLabel(interactions, today)}
         </span>
-        {/* The chip's none-state is a button; nested buttons are invalid, so in
-            that one case it sits outside the row-toggle button below. */}
         {chip.state === 'none' ? null : (
-          <FollowUpChip state={chip.state} label={chip.label} />
+          // Keyed by state so the crossfade plays when it changes on a save.
+          <span
+            key={chip.state}
+            className="motion-safe:animate-[wv-fade-in_220ms_ease-out]"
+          >
+            <FollowUpChip state={chip.state} label={chip.label} />
+          </span>
         )}
       </button>
 
       {chip.state === 'none' && !open ? (
-        <div className="flex justify-end px-[13px] pb-2.5 -mt-1">
+        <div className="-mt-1 flex justify-end px-[13px] pb-2.5">
           <FollowUpChip state="none" label="" onSetFollowUp={() => dateInput.current?.showPicker()} />
         </div>
       ) : null}
 
-      {/* Native date input drives "+ set follow-up" and lives here so both the
-          collapsed and expanded chips can trigger it. */}
       <input
         ref={dateInput}
         type="date"
         className="sr-only"
         min={today}
-        onChange={(e) => pickFollowUp(e.target.value)}
+        onChange={(e) => e.target.value && run(() => onSetFollowUp(e.target.value))}
       />
 
       {open ? (
@@ -137,7 +126,6 @@ export function ContactRow({
             </p>
           ) : null}
 
-          {/* Timeline */}
           {interactions.length === 0 ? (
             <p className="m-0 mb-2.5 text-[12.5px] text-muted">No touches logged yet.</p>
           ) : (
@@ -161,17 +149,26 @@ export function ContactRow({
             </ul>
           )}
 
-          {editing ? <EditDetails contact={contact} onDone={() => setEditing(false)} /> : null}
+          {editing ? (
+            <EditDetails
+              contact={contact}
+              saving={isPending}
+              onCancel={() => setEditing(false)}
+              onSave={(edits) => run(() => onEdit(edits), () => setEditing(false))}
+            />
+          ) : null}
 
           {logging ? (
             <div className="mb-2.5">
-              <LogTouchForm onSave={saveLog} saving={isPending} />
+              <LogTouchForm
+                saving={isPending}
+                onSave={(input) => run(() => onLog(input), () => setLogging(false))}
+              />
             </div>
           ) : null}
 
           {error ? <p className="m-0 mb-2 text-[11.5px] text-danger">{error}</p> : null}
 
-          {/* Action row */}
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -218,9 +215,10 @@ export function ContactRow({
                   <button
                     type="button"
                     role="menuitem"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
                       setEditing(true);
-                      setOpen(true);
+                      setMenuOpen(false);
                     }}
                     className="block w-full px-3.5 py-2 text-left text-[13px] text-muted hover:bg-background"
                   >
@@ -229,7 +227,11 @@ export function ContactRow({
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => dateInput.current?.showPicker()}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      dateInput.current?.showPicker();
+                    }}
                     className="block w-full px-3.5 py-2 text-left text-[13px] text-muted hover:bg-background"
                   >
                     Change follow-up
@@ -237,7 +239,11 @@ export function ContactRow({
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => setConfirmDelete(true)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setConfirmDelete(true);
+                    }}
                     className="block w-full px-3.5 py-2 text-left text-[13px] text-danger hover:bg-background"
                   >
                     Delete…
@@ -255,7 +261,7 @@ export function ContactRow({
         body="Their interaction log goes too. This can't be undone."
         confirmLabel="Delete"
         pending={isPending}
-        onConfirm={remove}
+        onConfirm={() => run(onDelete, () => setConfirmDelete(false))}
         onCancel={() => setConfirmDelete(false)}
       />
     </div>
