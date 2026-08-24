@@ -492,3 +492,10 @@ body {
   from { opacity: 0; transform: translateY(90px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+/* Landing load stagger — the product's only page-load motion. 6px rise, kept
+   subtle. Off under reduced motion (motion-safe: at the call site). */
+@keyframes wv-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
