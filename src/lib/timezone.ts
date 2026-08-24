@@ -39,3 +39,4 @@ export async function getUserTimeZone(): Promise<string> {
 export async function getLocalToday(): Promise<string> {
   return localDate(new Date(), await getUserTimeZone());
 }
+

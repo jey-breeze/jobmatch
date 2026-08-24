@@ -1,0 +1,263 @@
+'use client';
+
+import { useRef, useState, useTransition } from 'react';
+import { cx } from '@/components/ui';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import type { Contact, ContactInteraction } from '@/lib/types';
+import { addInteraction, deleteContact, setFollowUp } from './actions';
+import { ContactAvatar } from './ContactAvatar';
+import { FollowUpChip } from './FollowUpChip';
+import { LogTouchForm } from './LogTouchForm';
+import { EditDetails } from './EditDetails';
+import { followUpChip, lastTouchLabel, nextFollowUpDate } from './follow-up';
+import { formatInteractionDate } from './interactions';
+
+/**
+ * One person, as a row that expands in place.
+ *
+ * A row, not a card: the design is firm that this must scan at 30 contacts
+ * with no inner scroll, and cards at that count are a wall. The whole row face
+ * is the expand target; the detail (goal, timeline, log form, actions) opens
+ * beneath it, indented under the name.
+ */
+export function ContactRow({
+  contact,
+  interactions,
+  today,
+}: {
+  contact: Contact;
+  interactions: ContactInteraction[];
+  today: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [logging, setLogging] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const dateInput = useRef<HTMLInputElement>(null);
+
+  const chip = followUpChip(contact.follow_up_date, today);
+  const overdue = chip.state === 'overdue';
+
+  function saveLog(input: Parameters<Parameters<typeof LogTouchForm>[0]['onSave']>[0]) {
+    setError(null);
+    startTransition(async () => {
+      const res = await addInteraction(
+        contact.id,
+        { kind: input.kind, note: input.note },
+        nextFollowUpDate(input.next, today),
+      );
+      if (res.error) setError(res.error);
+      else setLogging(false);
+    });
+  }
+
+  function pickFollowUp(value: string) {
+    if (!value) return;
+    setError(null);
+    startTransition(async () => {
+      const res = await setFollowUp(contact.id, value);
+      if (res.error) setError(res.error);
+    });
+  }
+
+  function remove() {
+    setError(null);
+    startTransition(async () => {
+      const res = await deleteContact(contact.id);
+      if (res.error) {
+        setError(res.error);
+        setConfirmDelete(false);
+      }
+      // On success the row vanishes when the list revalidates.
+    });
+  }
+
+  return (
+    <div
+      className={cx(
+        'overflow-hidden rounded-[11px] border bg-surface transition',
+        overdue
+          ? 'border-bad-line shadow-[0_2px_8px_-4px_rgba(180,71,47,.35)]'
+          : 'border-border shadow-[0_1px_2px_rgba(60,40,20,.05)]',
+        open ? '' : 'hover:border-border-strong hover:shadow-[0_4px_12px_-6px_rgba(60,40,20,.3)]',
+      )}
+    >
+      {/* Row face — the whole thing toggles the detail. */}
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center gap-3 px-[13px] py-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+      >
+        <ContactAvatar name={contact.name} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[14px] font-semibold">{contact.name}</span>
+          <span className="block truncate text-[12.5px] text-muted">
+            {[contact.role, contact.company].filter(Boolean).join(' · ') || 'No role or company yet'}
+            <span className="sm:hidden">
+              {' · '}
+              {lastTouchLabel(interactions, today)}
+            </span>
+          </span>
+        </span>
+        <span className="hidden shrink-0 text-[11.5px] tabular-nums text-muted sm:block">
+          {lastTouchLabel(interactions, today)}
+        </span>
+        {/* The chip's none-state is a button; nested buttons are invalid, so in
+            that one case it sits outside the row-toggle button below. */}
+        {chip.state === 'none' ? null : (
+          <FollowUpChip state={chip.state} label={chip.label} />
+        )}
+      </button>
+
+      {chip.state === 'none' && !open ? (
+        <div className="flex justify-end px-[13px] pb-2.5 -mt-1">
+          <FollowUpChip state="none" label="" onSetFollowUp={() => dateInput.current?.showPicker()} />
+        </div>
+      ) : null}
+
+      {/* Native date input drives "+ set follow-up" and lives here so both the
+          collapsed and expanded chips can trigger it. */}
+      <input
+        ref={dateInput}
+        type="date"
+        className="sr-only"
+        min={today}
+        onChange={(e) => pickFollowUp(e.target.value)}
+      />
+
+      {open ? (
+        <div className="px-[15px] pb-[15px] pl-[15px] sm:pl-[61px]">
+          {contact.goal ? (
+            <p className="m-0 mb-2.5 rounded-[9px] bg-background px-3 py-2 text-[12.5px] text-muted">
+              <span className="font-semibold text-foreground">Goal:</span> {contact.goal}
+            </p>
+          ) : null}
+
+          {/* Timeline */}
+          {interactions.length === 0 ? (
+            <p className="m-0 mb-2.5 text-[12.5px] text-muted">No touches logged yet.</p>
+          ) : (
+            <ul className="m-0 mb-2.5 list-none p-0">
+              {interactions.map((it) => (
+                <li
+                  key={it.id}
+                  className="flex items-baseline gap-2.5 border-t border-border py-1.5 text-[12.5px] first:border-t-0"
+                >
+                  {it.kind ? (
+                    <span className="shrink-0 rounded-md border border-border bg-background px-2 py-0.5 text-[10.5px] font-bold text-muted">
+                      {it.kind}
+                    </span>
+                  ) : null}
+                  <span className="min-w-0 flex-1 text-muted">{it.note ?? '—'}</span>
+                  <span className="shrink-0 text-[11.5px] tabular-nums text-muted">
+                    {formatInteractionDate(it.occurred_on)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {editing ? <EditDetails contact={contact} onDone={() => setEditing(false)} /> : null}
+
+          {logging ? (
+            <div className="mb-2.5">
+              <LogTouchForm onSave={saveLog} saving={isPending} />
+            </div>
+          ) : null}
+
+          {error ? <p className="m-0 mb-2 text-[11.5px] text-danger">{error}</p> : null}
+
+          {/* Action row */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setLogging((v) => !v)}
+              className="rounded-[9px] border border-border-strong bg-surface px-3 py-1.5 text-[12.5px] font-semibold transition hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+            >
+              {logging ? 'Close' : 'Log a touch'}
+            </button>
+            {contact.email ? (
+              <a
+                href={`mailto:${contact.email}`}
+                className="rounded px-1.5 py-1 text-[12.5px] font-medium text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+              >
+                Email
+              </a>
+            ) : null}
+            {contact.linkedin ? (
+              <a
+                href={contact.linkedin}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded px-1.5 py-1 text-[12.5px] font-medium text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+              >
+                LinkedIn
+              </a>
+            ) : null}
+
+            <div className="relative ml-auto">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((v) => !v)}
+                onBlur={() => setTimeout(() => setMenuOpen(false), 120)}
+                className="rounded-lg px-2.5 py-1.5 text-[12.5px] font-semibold text-muted transition hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+              >
+                More
+              </button>
+              {menuOpen ? (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-[calc(100%+4px)] z-10 min-w-[160px] overflow-hidden rounded-[10px] border border-border-strong bg-surface shadow-[0_10px_26px_rgba(60,40,20,.14)]"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setEditing(true);
+                      setOpen(true);
+                    }}
+                    className="block w-full px-3.5 py-2 text-left text-[13px] text-muted hover:bg-background"
+                  >
+                    Edit details
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => dateInput.current?.showPicker()}
+                    className="block w-full px-3.5 py-2 text-left text-[13px] text-muted hover:bg-background"
+                  >
+                    Change follow-up
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => setConfirmDelete(true)}
+                    className="block w-full px-3.5 py-2 text-left text-[13px] text-danger hover:bg-background"
+                  >
+                    Delete…
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title={`Delete ${contact.name}?`}
+        body="Their interaction log goes too. This can't be undone."
+        confirmLabel="Delete"
+        pending={isPending}
+        onConfirm={remove}
+        onCancel={() => setConfirmDelete(false)}
+      />
+    </div>
+  );
+}

@@ -2,6 +2,7 @@ import 'server-only';
 
 import { createClient } from '@/lib/supabase/server';
 import { getLocalToday, getUserTimeZone, localDate } from '@/lib/timezone';
+import { daysBetweenDates } from '@/lib/dates';
 import { QUEUE_SIZE, PREVIEW_ROWS, lifecycleFor, sortNeedsYou, type Lifecycle, type NeedsYouItem } from './home-data';
 
 /**
@@ -41,12 +42,6 @@ function daysSince(iso: string, today: string): number {
   const thenDay = Date.UTC(then.getUTCFullYear(), then.getUTCMonth(), then.getUTCDate());
   const [y, m, d] = today.split('-').map(Number);
   return Math.max(0, Math.round((Date.UTC(y, m - 1, d) - thenDay) / 86_400_000));
-}
-
-function daysBetweenDates(from: string, to: string): number {
-  const [fy, fm, fd] = from.split('-').map(Number);
-  const [ty, tm, td] = to.split('-').map(Number);
-  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000);
 }
 
 export async function loadHome(): Promise<HomeData | null> {
