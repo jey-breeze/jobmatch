@@ -1,4 +1,7 @@
-import { Card } from '@/components/ui';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { createClient } from '@/lib/supabase/server';
+import { AuthShell } from '../auth/AuthShell';
 import { SignupForm } from './SignupForm';
 import { sanitizeNext } from '../auth/resolve-redirect';
 
@@ -7,15 +10,30 @@ export default async function SignupPage({
 }: {
   searchParams: Promise<{ next?: string }>;
 }) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (user) redirect('/home');
+
   const params = await searchParams;
-  const next = sanitizeNext(params.next) ?? '/onboarding';
+  const next = sanitizeNext(params.next) ?? undefined;
 
   return (
-    <div className="flex flex-1 items-center justify-center p-6">
-      <Card className="w-full max-w-sm">
-        <h1 className="mb-6 text-lg font-semibold">Create your Weave account</h1>
-        <SignupForm next={next} />
-      </Card>
-    </div>
+    <AuthShell
+      swap={
+        <>
+          Already have an account?{' '}
+          <Link href="/login" className="font-semibold text-accent-dark hover:underline">
+            Log in
+          </Link>
+        </>
+      }
+    >
+      <SignupForm next={next} />
+      <p className="mt-4 text-center text-[12.5px] text-muted">
+        Free while in beta. Your résumé stays yours.
+      </p>
+    </AuthShell>
   );
 }
