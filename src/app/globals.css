@@ -499,3 +499,6 @@ body {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+/* Auth pending spinner. */
+@keyframes wspin { to { transform: rotate(360deg); } }

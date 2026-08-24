@@ -4,64 +4,48 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { getSiteUrl } from '@/lib/site-url';
 import { resolvePostAuthRedirect, sanitizeNext } from '../auth/resolve-redirect';
-import type { AuthFormState } from './form-state';
+import { mapAuthError, type AuthError } from '../auth/errors';
 
-function readField(formData: FormData, name: string): string {
-  const value = formData.get(name);
-  return typeof value === 'string' ? value.trim() : '';
+export interface AuthActionResult {
+  error: AuthError | null;
 }
 
-/** Email + password sign-in. Redirects on success, returns an error otherwise. */
-export async function signInWithPassword(
-  _prevState: AuthFormState,
-  formData: FormData,
-): Promise<AuthFormState> {
-  const email = readField(formData, 'email');
-  const password = formData.get('password');
-  const next = sanitizeNext(readField(formData, 'next'));
-
-  if (!email || typeof password !== 'string' || password.length === 0) {
-    return { error: 'Enter your email and password.' };
+/** Email + password sign-in. Redirects on success; returns a mapped error
+ *  otherwise. Redirect throws, so a caller in a transition unmounts cleanly. */
+export async function loginWithPassword(
+  email: string,
+  password: string,
+  nextRaw?: string,
+): Promise<AuthActionResult> {
+  const trimmed = email.trim();
+  if (!trimmed || password.length === 0) {
+    return { error: { code: 'generic', message: 'Enter your email and password.' } };
   }
+  const next = sanitizeNext(nextRaw ?? '');
 
   const supabase = await createClient();
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await supabase.auth.signInWithPassword({ email: trimmed, password });
+  if (error) return { error: mapAuthError(error) };
+  if (!data.user) return { error: mapAuthError(null) };
 
-  if (error) {
-    return { error: error.message };
-  }
-  if (!data.user) {
-    return { error: 'Sign-in failed. Please try again.' };
-  }
-
-  const destination = await resolvePostAuthRedirect(supabase, data.user.id, next);
-  redirect(destination);
+  redirect(await resolvePostAuthRedirect(supabase, data.user.id, next));
 }
 
-/** Sends a magic sign-in link to the given email. */
-export async function sendMagicLink(
-  _prevState: AuthFormState,
-  formData: FormData,
-): Promise<AuthFormState> {
-  const email = readField(formData, 'email');
-  const next = sanitizeNext(readField(formData, 'next'));
-
-  if (!email) {
-    return { error: 'Enter your email first.' };
-  }
+/** Sends a magic sign-in link (also creates the account if new — signInWithOtp
+ *  defaults to shouldCreateUser). Both the login and signup link paths use it. */
+export async function sendSignInLink(email: string, nextRaw?: string): Promise<AuthActionResult> {
+  const trimmed = email.trim();
+  if (!trimmed) return { error: { code: 'generic', message: 'Enter your email first.' } };
+  const next = sanitizeNext(nextRaw ?? '');
 
   const supabase = await createClient();
   const callbackUrl = new URL('/auth/callback', getSiteUrl());
   if (next) callbackUrl.searchParams.set('next', next);
 
   const { error } = await supabase.auth.signInWithOtp({
-    email,
+    email: trimmed,
     options: { emailRedirectTo: callbackUrl.toString() },
   });
-
-  if (error) {
-    return { error: error.message };
-  }
-
-  return { error: null, notice: `We sent a sign-in link to ${email}. Check your inbox.` };
+  if (error) return { error: mapAuthError(error) };
+  return { error: null };
 }
