@@ -117,12 +117,43 @@ const POSTGREST_PAGE_SIZE = 1000;
 export async function reconcileOpenJobs(
   supabase: SupabaseClient<Database>,
   staleDays: number = DEFAULT_STALE_DAYS,
+  now: Date = new Date(),
 ): Promise<number> {
-  const { data, error } = await supabase.rpc('reconcile_open_jobs', {
-    p_stale_days: staleDays,
-  });
-  if (error) throw new Error(`reconcile_open_jobs failed: ${error.message}`);
-  return typeof data === 'number' ? data : 0;
+  const cutoff = staleCutoff(now, staleDays);
+  let closed = 0;
+
+  // No cursor: closing a batch flips is_open false on exactly the rows just
+  // read, so they drop out of the next page's filter and the loop advances on
+  // its own — the same trick pruneExpiredJobs uses with its delete. Ordering
+  // by last_seen_at lets the read ride jobs_last_seen_idx without a sort.
+  for (;;) {
+    const { data: candidates, error: readError } = await supabase
+      .from('jobs')
+      .select('id')
+      .eq('is_open', true)
+      .not('last_seen_at', 'is', null)
+      .lt('last_seen_at', cutoff)
+      .order('last_seen_at', { ascending: true })
+      .limit(RECONCILE_BATCH);
+
+    if (readError) throw new Error(`reconcile read failed: ${readError.message}`);
+    if (!candidates || candidates.length === 0) break;
+
+    const ids = candidates.map((c) => c.id);
+    const { error: updateError } = await supabase
+      .from('jobs')
+      .update({ is_open: false })
+      .in('id', ids);
+
+    if (updateError) throw new Error(`reconcile update failed: ${updateError.message}`);
+    closed += ids.length;
+
+    // A short page means the last of the stale jobs; stop rather than issue an
+    // empty read.
+    if (candidates.length < RECONCILE_BATCH) break;
+  }
+
+  return closed;
 }
 
 /** Narrows the DB's `Json` config column to the string map adapters expect. */
@@ -297,6 +328,18 @@ export const DEFAULT_RETENTION_DAYS = 90;
 
 /** Rows deleted per pass, to keep any single statement well inside the timeout. */
 const PRUNE_BATCH = 5_000;
+
+// Reconcile updates a bounded page per statement so it can never hit the 8s
+// statement_timeout PostgREST enforces (authenticator carries it and the SET
+// ROLE keeps it). The single-statement RPC timed out not because the update
+// was slow — it's a 3ms index scan on a clean table — but because a 26-minute
+// ingest had just bloated jobs_last_seen_idx with ~80k non-HOT updates right
+// before it ran. A page cap makes the statement's cost independent of that.
+const RECONCILE_BATCH = 2_000;
+
+export function staleCutoff(now: Date, days: number = DEFAULT_STALE_DAYS): string {
+  return new Date(now.getTime() - days * 86_400_000).toISOString();
+}
 
 export function retentionCutoff(now: Date, days: number = DEFAULT_RETENTION_DAYS): string {
   const cutoff = new Date(now);
