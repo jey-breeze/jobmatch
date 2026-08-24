@@ -10,7 +10,7 @@ import type { Database } from '@/lib/db';
  * by RLS in Postgres and by per-page `getUser()` checks.
  */
 
-const PUBLIC_PREFIXES = ['/login', '/signup', '/auth', '/api/cron'];
+const PUBLIC_PREFIXES = ['/login', '/signup', '/reset', '/auth', '/api/cron'];
 
 // `/` is the marketing landing page: it shows a signed-out pitch and redirects
 // signed-in users itself. It must be matched EXACTLY — every pathname starts

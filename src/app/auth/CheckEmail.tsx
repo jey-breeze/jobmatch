@@ -12,12 +12,15 @@ import { cx } from '@/components/ui';
 export function CheckEmail({
   email,
   validityLabel,
+  linkLabel = 'sign-in link',
   onBack,
   onResend,
 }: {
   email: string;
   /** e.g. "valid for one hour" (magic link) or "valid for 24 hours" (confirm). */
   validityLabel: string;
+  /** The noun for what we sent: "sign-in link", "reset link", etc. */
+  linkLabel?: string;
   onBack: () => void;
   onResend: () => void;
 }) {
@@ -43,7 +46,7 @@ export function CheckEmail({
         Check your email
       </h2>
       <p className="mx-auto mt-1 mb-4 text-[13px] leading-[1.55] text-muted">
-        We sent a sign-in link to <span className="font-semibold text-foreground">{email}</span>.
+        We sent a {linkLabel} to <span className="font-semibold text-foreground">{email}</span>.
         <br />
         It&rsquo;s {validityLabel}.
       </p>
