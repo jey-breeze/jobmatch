@@ -540,6 +540,11 @@ export type Database = {
         Args: { p_stale_days: number };
         Returns: number;
       };
+      // Closes up to p_batch stale jobs per call; the worker loops on it.
+      reconcile_open_jobs_batch: {
+        Args: { p_stale_days: number; p_batch: number };
+        Returns: number;
+      };
     };
     Enums: {
       application_stage: 'saved' | 'applied' | 'interview' | 'offer' | 'closed';
