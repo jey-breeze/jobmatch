@@ -117,40 +117,25 @@ const POSTGREST_PAGE_SIZE = 1000;
 export async function reconcileOpenJobs(
   supabase: SupabaseClient<Database>,
   staleDays: number = DEFAULT_STALE_DAYS,
-  now: Date = new Date(),
 ): Promise<number> {
-  const cutoff = staleCutoff(now, staleDays);
   let closed = 0;
 
-  // No cursor: closing a batch flips is_open false on exactly the rows just
-  // read, so they drop out of the next page's filter and the loop advances on
-  // its own — the same trick pruneExpiredJobs uses with its delete. Ordering
-  // by last_seen_at lets the read ride jobs_last_seen_idx without a sort.
-  for (;;) {
-    const { data: candidates, error: readError } = await supabase
-      .from('jobs')
-      .select('id')
-      .eq('is_open', true)
-      .not('last_seen_at', 'is', null)
-      .lt('last_seen_at', cutoff)
-      .order('last_seen_at', { ascending: true })
-      .limit(RECONCILE_BATCH);
+  // Each call closes up to RECONCILE_BATCH rows entirely inside the database:
+  // the ids never reach the request URL (a client-side .in() of 2000 UUIDs got
+  // a 400 for an over-long URL), and the statement is bounded so it cannot
+  // reach the timeout. Loop until a call closes a short page, meaning the
+  // stale set is drained. A hard cap on iterations guards against a bug making
+  // this never converge — at 500 a batch, it covers a million stale jobs.
+  for (let i = 0; i < 2_000; i++) {
+    const { data, error } = await supabase.rpc('reconcile_open_jobs_batch', {
+      p_stale_days: staleDays,
+      p_batch: RECONCILE_BATCH,
+    });
+    if (error) throw new Error(`reconcile batch failed: ${error.message}`);
 
-    if (readError) throw new Error(`reconcile read failed: ${readError.message}`);
-    if (!candidates || candidates.length === 0) break;
-
-    const ids = candidates.map((c) => c.id);
-    const { error: updateError } = await supabase
-      .from('jobs')
-      .update({ is_open: false })
-      .in('id', ids);
-
-    if (updateError) throw new Error(`reconcile update failed: ${updateError.message}`);
-    closed += ids.length;
-
-    // A short page means the last of the stale jobs; stop rather than issue an
-    // empty read.
-    if (candidates.length < RECONCILE_BATCH) break;
+    const n = typeof data === 'number' ? data : 0;
+    closed += n;
+    if (n < RECONCILE_BATCH) break;
   }
 
   return closed;
@@ -329,13 +314,13 @@ export const DEFAULT_RETENTION_DAYS = 90;
 /** Rows deleted per pass, to keep any single statement well inside the timeout. */
 const PRUNE_BATCH = 5_000;
 
-// Reconcile updates a bounded page per statement so it can never hit the 8s
-// statement_timeout PostgREST enforces (authenticator carries it and the SET
-// ROLE keeps it). The single-statement RPC timed out not because the update
-// was slow — it's a 3ms index scan on a clean table — but because a 26-minute
-// ingest had just bloated jobs_last_seen_idx with ~80k non-HOT updates right
-// before it ran. A page cap makes the statement's cost independent of that.
-const RECONCILE_BATCH = 2_000;
+// How many stale jobs each reconcile statement closes. Kept low on purpose:
+// jobs carries ~14 indexes, several partial on is_open, so flipping that flag
+// rewrites many index entries per row, and on a bloated cold table a 2000-row
+// batch measured 7.7s — dangerously near the 8s statement_timeout PostgREST
+// enforces. 500 lands around 2s with margin. The backlog clears in more,
+// cheaper statements rather than one that risks the ceiling.
+const RECONCILE_BATCH = 500;
 
 export function staleCutoff(now: Date, days: number = DEFAULT_STALE_DAYS): string {
   return new Date(now.getTime() - days * 86_400_000).toISOString();
