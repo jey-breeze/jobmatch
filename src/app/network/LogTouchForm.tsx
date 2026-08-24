@@ -82,7 +82,7 @@ export function LogTouchForm({
           disabled={saving}
           onClick={() => onSave({ kind, note: note.trim(), next })}
           className={cx(
-            'ml-auto rounded-[9px] bg-accent-dark px-3 py-1.5 text-[12.5px] font-semibold text-accent-fg transition',
+            'ml-auto min-h-11 rounded-[9px] bg-accent-dark px-4 py-1.5 text-[12.5px] font-semibold text-accent-fg transition sm:min-h-0',
             'hover:brightness-105 disabled:opacity-60',
             'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground',
           )}

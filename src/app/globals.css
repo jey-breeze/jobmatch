@@ -476,3 +476,19 @@ body {
     transform: translateY(0);
   }
 }
+
+/* Network page motion. Row entrance on a group-move, chip crossfade, toast
+   slide-up. All gated by motion-safe: at the call site, so reduced motion
+   gets the state change with no movement. */
+@keyframes wv-row-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes wv-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes wv-toast-in {
+  from { opacity: 0; transform: translateY(90px); }
+  to { opacity: 1; transform: translateY(0); }
+}
