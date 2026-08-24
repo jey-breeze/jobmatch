@@ -24,11 +24,23 @@ async function main(): Promise<void> {
 
   for (const r of errored) console.error(`[ingest] ${r.name}: ${r.error}`);
 
-  const closed = await reconcileOpenJobs(supabase);
+  // Reconcile is idempotent and runs daily, so one skipped pass is harmless —
+  // but a failure here used to exit non-zero and paint a 26-minute successful
+  // ingest as a red X, which just trains us to ignore the signal. Report it
+  // and keep the run green; the next cron reconciles what this one missed.
+  let closed = 0;
+  let reconcileError: string | null = null;
+  try {
+    closed = await reconcileOpenJobs(supabase);
+  } catch (err) {
+    reconcileError = err instanceof Error ? err.message : String(err);
+    console.error(`[ingest] reconcile failed (non-fatal): ${reconcileError}`);
+  }
 
   console.log(
     `[ingest] done — ${results.length} sources, fetched ${fetched}, inserted ${inserted} new, ` +
-      `${errored.length} errored; closed ${closed} stale jobs`,
+      `${errored.length} errored; ` +
+      (reconcileError ? 'reconcile skipped this run' : `closed ${closed} stale jobs`),
   );
 }
 
