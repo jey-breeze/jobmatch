@@ -8,6 +8,7 @@
 
 import { EDUCATION_RANK, type EducationLevel } from '@/lib/education';
 import { areaFromTitle, yearsToward } from '@/lib/experience-areas';
+import { namedSkills, skillsCoverageScore } from './skills';
 import {
   DEALBREAKERS,
   SENIORITY_RANK,
@@ -338,9 +339,21 @@ export function dealbreakerFlags(
 
 // ---------------------------------------------------------------- features
 
+/** Tool/domain requirement labels from a read posting, for skill matching. */
+function skillRequirementLabels(requirements: unknown): string[] | null {
+  if (!Array.isArray(requirements)) return null;
+  const labels: string[] = [];
+  for (const entry of requirements) {
+    if (!entry || typeof entry !== 'object') continue;
+    const { kind, label } = entry as Record<string, unknown>;
+    if ((kind === 'tool' || kind === 'domain') && typeof label === 'string') labels.push(label);
+  }
+  return labels.length > 0 ? labels : null;
+}
+
 export function extractFeatures(
   job: ScorableJob,
-  { profile, resume }: MatchProfile,
+  { profile, resume, resumeText }: MatchProfile,
 ): FeatureVector {
   const titleTokens = tokenSet(job.title);
   const descTokens = tokenSet((job.description ?? '').slice(0, 6000));
@@ -432,17 +445,14 @@ export function extractFeatures(
   }
 
   // --- skills_match
-  let skills_match = 0.5;
-  const skills = resume?.skills ?? [];
-  if (skills.length > 0) {
-    const haystack = new Set([...descTokens, ...titleTokens]);
-    let hits = 0;
-    for (const skill of skills) {
-      if (coverage(tokenSet(skill), haystack) >= 0.999) hits++;
-    }
-    // Saturate: matching ~40% of listed skills is already a strong signal.
-    skills_match = clamp01(hits / Math.max(1, Math.min(skills.length, 12)) / 0.4);
-  }
+  // Of the skills THIS posting names, the share the résumé evidences — read
+  // from its extracted requirements when present, else from its description via
+  // the vocabulary, and searched against the full résumé text rather than the
+  // 15-skill parse. Directional on purpose: measuring the posting's asks, not
+  // résumé breadth, is what stops a skill-stuffed résumé matching everything.
+  const requirementLabels = skillRequirementLabels(job.requirements);
+  const named = namedSkills(job.description, requirementLabels);
+  const skills_match = skillsCoverageScore(named, resumeText);
 
   // --- recency: half-life of about two weeks
   let recency = 0.5;

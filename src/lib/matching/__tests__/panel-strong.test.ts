@@ -54,23 +54,25 @@ function score(j: Job, r: typeof resume) {
 }
 
 describe('scoring without a description', () => {
-  it('withholding skills gives the neutral value, not zero', () => {
-    // The trap: pass the skills but drop the description and every job looks
-    // like a total skills mismatch, deflating the whole count.
-    const neutral = score(withoutDescription, { ...resume, skills: [] });
-    const naive = score(withoutDescription, resume);
+  it('gives skills the neutral value when there is no description to read', () => {
+    // With no description and no requirements the posting names nothing, so
+    // skills is neutral either way. The old trap — deflating to 0 and dragging
+    // the whole score down — is structurally gone.
+    const withSkills = score(withoutDescription, resume);
+    const withoutSkills = score(withoutDescription, { ...resume, skills: [] });
 
-    expect(neutral.features.skills_match).toBe(0.5);
-    expect(naive.features.skills_match).toBe(0);
-    expect(neutral.score).toBeGreaterThan(naive.score);
+    expect(withSkills.features.skills_match).toBe(0.5);
+    expect(withoutSkills.features.skills_match).toBe(0.5);
   });
 
-  it('costs only the skills feature, not the rest', () => {
+  it('changes only skills between description and no-description', () => {
     const full = score(withDescription, resume);
     const panel = score(withoutDescription, { ...resume, skills: [] });
 
     for (const key of Object.keys(full.features) as (keyof typeof full.features)[]) {
-      if (key === 'skills_match') continue;
+      // recency reads Date.now(), so two calls differ microscopically — not a
+      // description effect. skills is the feature under test.
+      if (key === 'skills_match' || key === 'recency') continue;
       expect(panel.features[key]).toBe(full.features[key]);
     }
   });

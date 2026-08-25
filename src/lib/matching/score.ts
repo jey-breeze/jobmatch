@@ -134,7 +134,7 @@ export async function loadMatchProfile(
     supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
     supabase
       .from('resumes')
-      .select('parsed, parse_status')
+      .select('parsed, parse_status, raw_text')
       .eq('user_id', userId)
       .eq('is_active', true)
       .order('created_at', { ascending: false })
@@ -160,7 +160,10 @@ export async function loadMatchProfile(
   const signal: ResumeSignal | null =
     parsed || corrected ? mergeSignal(parsed, overrides) : null;
 
-  return { profile: profile as Profile, resume: signal };
+  const resumeText =
+    typeof resume?.raw_text === 'string' ? resume.raw_text.toLowerCase() : null;
+
+  return { profile: profile as Profile, resume: signal, resumeText };
 }
 
 export async function loadScoringState(
