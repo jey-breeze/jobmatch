@@ -38,7 +38,7 @@ export default async function LandingPage() {
     },
     {
       title: 'It learns your taste',
-      body: 'Approve, save, deny — your decisions retrain the ranking, so the feed sharpens with use.',
+      body: 'Save, apply, deny — your decisions retrain the ranking, so the feed sharpens with use.',
     },
   ];
 

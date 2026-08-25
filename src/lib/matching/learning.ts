@@ -7,7 +7,7 @@
  *
  * `applied` is the strongest positive signal by a wide margin — clicking through
  * to apply costs the user real effort, so it moves the model ~2.5x harder than a
- * simple approve.
+ * a simple save.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -34,7 +34,6 @@ import { loadMatchProfile, loadScoringState, rescoreExistingMatches } from './sc
 /** Target score (0-1) each action implies, and how hard it pulls. */
 export const DECISION_SIGNALS: Record<DecisionAction, { target: number; rate: number }> = {
   applied: { target: 1.0, rate: 2.5 },
-  approve: { target: 0.8, rate: 1.0 },
   save: { target: 0.65, rate: 0.6 },
   deny: { target: 0.05, rate: 1.0 },
 };

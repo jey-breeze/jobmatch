@@ -70,20 +70,19 @@ describe('applyDecision', () => {
   const tokens = learningTokens(job());
 
   it('increments the decision count', () => {
-    expect(applyDecision(freshState(), features, tokens, 'approve').decision_count).toBe(1);
+    expect(applyDecision(freshState(), features, tokens, 'save').decision_count).toBe(1);
   });
 
-  it('weights `applied` more heavily than `approve`, and `approve` more than `save`', () => {
-    expect(DECISION_SIGNALS.applied.rate).toBeGreaterThan(DECISION_SIGNALS.approve.rate);
-    expect(DECISION_SIGNALS.approve.rate).toBeGreaterThan(DECISION_SIGNALS.save.rate);
-    expect(DECISION_SIGNALS.applied.target).toBeGreaterThan(DECISION_SIGNALS.approve.target);
+  it('weights `applied` more heavily than `save`', () => {
+    expect(DECISION_SIGNALS.applied.rate).toBeGreaterThan(DECISION_SIGNALS.save.rate);
+    expect(DECISION_SIGNALS.applied.target).toBeGreaterThan(DECISION_SIGNALS.save.target);
   });
 
-  it('moves token affinity further on `applied` than on `approve`', () => {
+  it('moves token affinity further on `applied` than on `save`', () => {
     const applied = applyDecision(freshState(), features, tokens, 'applied');
-    const approved = applyDecision(freshState(), features, tokens, 'approve');
+    const saved = applyDecision(freshState(), features, tokens, 'save');
     expect(applied.token_affinities['company:acme']).toBeGreaterThan(
-      approved.token_affinities['company:acme'],
+      saved.token_affinities['company:acme'],
     );
   });
 
@@ -169,7 +168,7 @@ describe('decisions visibly nudge future scores', () => {
         state,
         extractFeatures(j, matchProfile),
         learningTokens(j),
-        'approve',
+        'save',
       );
     }
     expect(computeMatch(j, matchProfile, state).scored_by).toBe('learned');

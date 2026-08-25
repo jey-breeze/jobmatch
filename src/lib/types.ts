@@ -113,13 +113,13 @@ export const DEALBREAKER_LABELS: Record<Dealbreaker, string> = {
   unpaid_equity_only: 'Unpaid / equity-only',
 };
 
-export const DECISION_ACTIONS = ['approve', 'deny', 'save', 'applied'] as const;
+export const DECISION_ACTIONS = ['save', 'applied', 'deny'] as const;
 export type DecisionAction = (typeof DECISION_ACTIONS)[number];
 
 export type ScoreSource = 'llm' | 'heuristic' | 'learned';
 
 /** Derived feed status (see the `job_feed` view). */
-export type FeedStatus = 'pending' | 'approve' | 'deny' | 'save' | 'applied';
+export type FeedStatus = 'pending' | 'save' | 'applied' | 'deny';
 
 /**
  * Application-tracker pipeline stage. Order is meaningful — it mirrors the

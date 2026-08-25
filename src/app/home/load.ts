@@ -67,7 +67,7 @@ export async function loadHome(): Promise<HomeData | null> {
       .select('job_id, title, company, score, status')
       .eq('user_id', user.id)
       .order('score', { ascending: false }),
-    supabase.from('decisions').select('action, created_at').eq('user_id', user.id),
+    supabase.from('decisions').select('created_at').eq('user_id', user.id),
     supabase
       .from('applications')
       .select('id, job_id, stage, next_action_date, next_action_note')
@@ -147,9 +147,9 @@ export async function loadHome(): Promise<HomeData | null> {
     });
   }
 
-  // Saved or approved roles whose posting has since closed. `job_feed` keeps a
-  // closed job visible once the user has decided on it, which is exactly this.
-  const decidedJobIds = rows.filter((r) => r.status === 'save' || r.status === 'approve');
+  // Saved roles whose posting has since closed. `job_feed` keeps a closed job
+  // visible once the user has decided on it, which is exactly this.
+  const decidedJobIds = rows.filter((r) => r.status === 'save');
   if (decidedJobIds.length > 0) {
     const { data: closed } = await supabase
       .from('jobs')

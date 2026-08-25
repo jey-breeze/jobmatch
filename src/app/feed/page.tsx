@@ -114,7 +114,7 @@ export default async function FeedPage({
     .map(mapFeedRow)
     .filter((item) => item !== null);
 
-  // Per-status tallies, folded into the four tab counts (Saved = save+approve).
+  // Per-status tallies, folded into the four tab counts.
   const byStatus: Record<string, number> = {};
   for (const item of allItems) byStatus[item.status] = (byStatus[item.status] ?? 0) + 1;
   const tabCounts: Record<string, number> = {};

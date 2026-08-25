@@ -6,7 +6,7 @@
  * `coldStart` is the LLM score when a key is configured, otherwise the
  * deterministic heuristic. `blend` ramps from 0 to 0.8 as the user makes
  * decisions, so early scores are trustworthy and later ones reflect what the
- * user has actually approved, saved, and applied to.
+ * user has actually saved and applied to.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
