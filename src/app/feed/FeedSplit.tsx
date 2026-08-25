@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useTrack } from '@/lib/analytics/useTrack';
 import { cx, scoreBand } from '@/components/ui';
-import { formatSalary } from './format';
+import { formatSalary, formatAgeShort, isNewToday } from './format';
 import type { FeedGroup } from './group';
 import type { CandidateProfile } from './decision-card';
 import { DecisionCard } from './DecisionCard';
@@ -34,8 +34,11 @@ export function FeedSplit({
   groups,
   candidate,
   initialJobId,
+  today,
 }: {
   groups: FeedGroup[];
+  /** Local YYYY-MM-DD, for the row's "New today" flag. */
+  today: string;
   /**
    * Job to open on arrival, from `/feed?job=<id>`. Home's queue preview links
    * straight to a role, and without this the link landed on the list with
@@ -93,6 +96,8 @@ export function FeedSplit({
           <FeedRow
             key={group.job_id}
             group={group}
+            today={today}
+            compact={open}
             selected={group.job_id === selectedId}
             onSelect={() => openCard(group, index)}
           />
@@ -131,15 +136,26 @@ export function FeedSplit({
 
 function FeedRow({
   group,
+  today,
+  compact,
   selected,
   onSelect,
 }: {
   group: FeedGroup;
+  today: string;
+  /** Split view: drop the age column and shorten the meta beside the card. */
+  compact: boolean;
   selected: boolean;
   onSelect: () => void;
 }) {
   const band = scoreBand(group.score);
   const salary = formatSalary(group.salary_min, group.salary_max, group.salary_currency, group.salary_period);
+  const pay = salary === 'Not listed' ? 'No pay posted' : salary;
+  const isNew = isNewToday(group.first_seen_at, today);
+
+  // One meta line: company · pay · location. "No pay posted" is first-class,
+  // not a gap. Location drops in the compact split view.
+  const meta = [group.company, pay, compact ? null : group.location].filter(Boolean).join(' · ');
 
   return (
     <button
@@ -147,27 +163,41 @@ function FeedRow({
       onClick={onSelect}
       aria-pressed={selected}
       className={cx(
-        'flex w-full items-center gap-3 rounded-2xl border bg-surface p-3 text-left transition',
-        'shadow-[0_8px_24px_-18px_rgba(42,35,32,0.2)]',
+        'flex w-full items-center gap-3 rounded-[12px] border bg-surface px-[15px] py-3 text-left transition',
+        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
         selected
-          ? 'border-accent ring-2 ring-accent/25'
-          : 'border-border/70 hover:border-[#e39a6e] hover:-translate-y-px',
+          // Tint, not a heavy outline — the card beside it carries the emphasis.
+          ? 'border-[#e6b898] bg-[#fdf5ef]'
+          : 'border-border hover:border-border-strong hover:shadow-[0_1px_3px_rgba(60,40,20,.10)]',
       )}
     >
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-base font-bold text-accent">
+      <span
+        aria-hidden="true"
+        className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full bg-accent-soft text-[14px] font-bold text-accent-dark"
+      >
         {group.company.charAt(0).toUpperCase()}
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold">{group.title}</p>
-        <p className="truncate text-xs text-muted">
-          {group.company}
-          {salary !== 'Not listed' ? ` · ${salary}` : ''}
-        </p>
-      </div>
-      <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold', band.className)}>
+      </span>
+
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[14px] font-semibold">{group.title}</span>
+        <span className="block truncate text-[12px] text-muted">{meta}</span>
+      </span>
+
+      {compact ? null : (
+        <span className="w-[86px] shrink-0 text-right">
+          {isNew ? (
+            <span className="block text-[11px] font-bold uppercase tracking-wide text-accent-dark">New</span>
+          ) : null}
+          <span className="block text-[11.5px] tabular-nums text-muted">
+            {formatAgeShort(group.posted_at)}
+          </span>
+        </span>
+      )}
+
+      <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold', band.className)}>
         {band.label}
       </span>
-      <span className="shrink-0 text-base font-bold tabular-nums">{group.score}</span>
+      <span className="w-[30px] shrink-0 text-right text-[17px] font-bold tabular-nums">{group.score}</span>
     </button>
   );
 }

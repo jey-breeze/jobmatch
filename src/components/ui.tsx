@@ -127,12 +127,15 @@ export function MatchBadge({ score }: { score: number }) {
  * then disagrees with.
  */
 export const STRONG_SCORE = 75;
+export const GOOD_SCORE = 60;
 
 /** Match strength label + pill classes: Strong ≥75, Partial 50–74, Low below. */
 export function scoreBand(score: number): { label: string; className: string } {
+  // Three honest tiers. Median is ~40 and the max is 89, so most rows land in
+  // Low — that is the true shape of the feed, not a bug. Never relabel upward.
   if (score >= STRONG_SCORE) return { label: 'Strong', className: 'bg-success/15 text-success' };
-  if (score >= 50) return { label: 'Partial', className: 'bg-warning/15 text-warning-ink' };
-  return { label: 'Low', className: 'bg-muted/15 text-muted' };
+  if (score >= GOOD_SCORE) return { label: 'Good', className: 'bg-background text-muted border border-border' };
+  return { label: 'Low', className: 'bg-warning/15 text-warning-ink' };
 }
 
 /**

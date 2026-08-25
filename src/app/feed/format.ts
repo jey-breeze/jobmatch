@@ -69,3 +69,31 @@ export function formatAge(iso: string | null): string {
   const years = Math.floor(days / 365);
   return years === 1 ? '1 year ago' : `${years} years ago`;
 }
+
+/**
+ * Compact posted-age for the row's fixed age column: "3d", "2w", "5mo", "1y",
+ * or "Today". The long `formatAge` reads well in a sentence; a fixed 86px
+ * column needs the terse form.
+ */
+export function formatAgeShort(iso: string | null): string {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  const days = Math.floor((Date.now() - date.getTime()) / 86_400_000);
+  if (days <= 0) return 'Today';
+  if (days < 7) return `${days}d`;
+  if (days < 30) return `${Math.floor(days / 7)}w`;
+  if (days < 365) return `${Math.floor(days / 30)}mo`;
+  return `${Math.floor(days / 365)}y`;
+}
+
+/**
+ * Whether a listing arrived today, for the row's "New" flag. Keyed on
+ * `first_seen_at` (when ingestion first saw it) rather than `posted_at` (what
+ * the board claims), because "new to your feed" is the honest reading and it
+ * matches the header's "N new today", which counts the same field.
+ */
+export function isNewToday(firstSeenAt: string | null, todayLocal: string): boolean {
+  if (!firstSeenAt) return false;
+  return firstSeenAt.slice(0, 10) === todayLocal;
+}

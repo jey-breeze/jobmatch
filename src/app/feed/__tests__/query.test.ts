@@ -15,26 +15,26 @@ describe('parseFeedQuery — page', () => {
 });
 
 describe('feedHref — paging', () => {
-  const base: FeedQuery = { ...DEFAULT_FEED_QUERY, tab: 'approve', q: 'eng', page: 4 };
+  const base: FeedQuery = { ...DEFAULT_FEED_QUERY, tab: 'saved', q: 'eng', page: 4 };
 
   it('paging preserves the other query params', () => {
-    expect(feedHref(base, { page: 5 })).toBe('/feed?tab=approve&q=eng&page=5');
+    expect(feedHref(base, { page: 5 })).toBe('/feed?tab=saved&q=eng&page=5');
   });
 
   it('omits page=1 from the URL', () => {
-    expect(feedHref(base, { page: 1 })).toBe('/feed?tab=approve&q=eng');
+    expect(feedHref(base, { page: 1 })).toBe('/feed?tab=saved&q=eng');
   });
 
   it('resets to page 1 when any non-page filter changes', () => {
     // Changing the tab from page 4 must not keep the user on page 4 of a
     // different, possibly-shorter result set.
-    expect(feedHref(base, { tab: 'save' })).toBe('/feed?tab=save&q=eng');
-    expect(feedHref(base, { q: 'design' })).toBe('/feed?tab=approve&q=design');
+    expect(feedHref(base, { tab: 'applied' })).toBe('/feed?tab=applied&q=eng');
+    expect(feedHref(base, { q: 'design' })).toBe('/feed?tab=saved&q=design');
   });
 
   it('clear-filters resets page too', () => {
     expect(
       feedHref(base, { q: '', minScore: 0, remote: '', source: '', country: '' }),
-    ).toBe('/feed?tab=approve');
+    ).toBe('/feed?tab=saved');
   });
 });

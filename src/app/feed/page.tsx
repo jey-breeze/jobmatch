@@ -4,9 +4,9 @@ import { Alert } from '@/components/ui';
 import { createClient } from '@/lib/supabase/server';
 import { mergeSignal, readOverrides } from '@/lib/resume/signal-merge';
 import type { ResumeSignal } from '@/lib/types';
-import { ADAPTERS } from '@/lib/ingestion/registry';
 import { parseCountry } from './country';
-import { FeedFilters, type CountryOption, type SourceOption } from './FeedFilters';
+import { FeedToolbar } from './FeedToolbar';
+import { FeedCountLine } from './FeedCountLine';
 import { FeedTabs } from './FeedTabs';
 import { groupFeedItems } from './group';
 import { FeedSplit } from './FeedSplit';
@@ -14,7 +14,9 @@ import { WarmPostings } from './WarmPostings';
 import { TrackView } from '@/lib/analytics/TrackView';
 import { mapFeedRow, type FeedListRow } from './map-row';
 import { Pagination } from './Pagination';
-import { activeFilterNames, feedHref, parseFeedQuery, type FeedQuery } from './query';
+import { activeFilterNames, FEED_TABS, feedHref, parseFeedQuery, statusesForTab, type FeedQuery } from './query';
+import { getLocalToday } from '@/lib/timezone';
+import { isNewToday } from './format';
 import { RefreshFeedButton } from './RefreshFeedButton';
 
 /** Grouped job cards per feed page. */
@@ -110,12 +112,16 @@ export default async function FeedPage({
     .map(mapFeedRow)
     .filter((item) => item !== null);
 
+  // Per-status tallies, folded into the four tab counts (Saved = save+approve).
+  const byStatus: Record<string, number> = {};
+  for (const item of allItems) byStatus[item.status] = (byStatus[item.status] ?? 0) + 1;
   const counts: Record<string, number> = {};
-  for (const item of allItems) {
-    counts[item.status] = (counts[item.status] ?? 0) + 1;
+  for (const t of FEED_TABS) {
+    counts[t.key] = t.statuses.reduce((n, st) => n + (byStatus[st] ?? 0), 0);
   }
 
-  const statusItems = allItems.filter((item) => item.status === query.tab);
+  const tabStatuses = statusesForTab(query.tab);
+  const statusItems = allItems.filter((item) => tabStatuses.includes(item.status));
 
   const searchLower = query.q.toLowerCase();
   const filteredItems = statusItems.filter((item) => {
@@ -133,9 +139,29 @@ export default async function FeedPage({
     return true;
   });
 
-  // Collapse same-role-different-city duplicates AFTER filtering, so a search or
-  // filter still reaches every individual listing.
-  const groups = groupFeedItems(filteredItems);
+  // Sort before grouping so the representative of each group is chosen from the
+  // sorted order. Best match is the default; Newest and Pay are explicit picks.
+  const sorted = [...filteredItems].sort((a, b) => {
+    if (query.sort === 'newest') {
+      return (b.posted_at ?? '').localeCompare(a.posted_at ?? '');
+    }
+    if (query.sort === 'pay') {
+      const pay = (i: typeof a) => i.salary_max ?? i.salary_min ?? -1;
+      return pay(b) - pay(a);
+    }
+    return b.score - a.score || (b.posted_at ?? '').localeCompare(a.posted_at ?? '');
+  });
+
+  // Collapse same-role-different-city duplicates AFTER sorting/filtering, so a
+  // search or filter still reaches every individual listing.
+  const groups = groupFeedItems(sorted);
+
+  const today = await getLocalToday();
+  const newToday = allItems.filter((i) => isNewToday(i.first_seen_at, today)).length;
+  const scores = statusItems.map((i) => i.score);
+  const scoreLo = scores.length ? Math.min(...scores) : 0;
+  const scoreHi = scores.length ? Math.max(...scores) : 0;
+  const filtersActive = activeFilterNames(query).length > 0;
 
   // Paginate the grouped cards. Clamp the requested page so a stale/too-high
   // ?page= (e.g. after switching to a smaller tab) lands on the last real page.
@@ -143,32 +169,32 @@ export default async function FeedPage({
   const page = Math.min(query.page, totalPages);
   const pageGroups = groups.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  const sourceOptions: SourceOption[] = [
-    ...new Set(allItems.map((item) => item.source_type)),
-  ]
-    .sort()
-    .map((type) => ({ value: type, label: ADAPTERS[type]?.label ?? type }));
-
-  const countryOptions: CountryOption[] = [
-    ...new Set(
-      allItems.map((item) => parseCountry(item.location)).filter((c): c is string => c !== null),
-    ),
-  ]
-    .sort()
-    .map((value) => ({ value }));
-
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Job feed</h1>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="m-0 text-[22px] font-[650] tracking-[-0.01em]">Feed</h1>
+          <span className="text-[12.5px] text-muted">
+            {newToday > 0 ? `${newToday} new today` : 'No new roles today'}
+          </span>
+        </div>
         <RefreshFeedButton />
       </div>
 
       <FeedTabs query={query} counts={counts} />
 
-      <div className="mt-4">
-        <FeedFilters query={query} sourceOptions={sourceOptions} countryOptions={countryOptions} />
-      </div>
+      <FeedToolbar query={query} />
+
+      {statusItems.length > 0 ? (
+        <FeedCountLine
+          total={statusItems.length}
+          shown={filteredItems.length}
+          filtersActive={filtersActive}
+          sort={query.sort}
+          scoreLo={scoreLo}
+          scoreHi={scoreHi}
+        />
+      ) : null}
 
       {allItems.length === 0 ? (
         <NoJobsIngestedYet />
@@ -192,7 +218,7 @@ export default async function FeedPage({
             }}
           />
           <WarmPostings jobIds={pageGroups.map((g) => g.job_id)} />
-          <FeedSplit groups={pageGroups} candidate={candidate} initialJobId={openJobId} />
+          <FeedSplit groups={pageGroups} candidate={candidate} initialJobId={openJobId} today={today} />
         </>
           <Pagination query={{ ...query, page }} totalPages={totalPages} />
         </>
@@ -215,11 +241,10 @@ function NoJobsIngestedYet() {
 }
 
 const TAB_EMPTY_LABEL: Record<string, string> = {
-  pending: 'No pending jobs right now — check back after your next ingestion run.',
-  approve: "You haven't approved any jobs yet.",
-  save: "You haven't saved any jobs yet.",
-  applied: "You haven't applied to any jobs yet.",
-  deny: "You haven't denied any jobs yet.",
+  inbox: 'Your inbox is clear — check back after the next ingestion run.',
+  saved: "You haven't saved any roles yet.",
+  applied: "You haven't applied to any roles yet.",
+  denied: "You haven't denied any roles yet.",
 };
 
 function EmptyTabState({ tab }: { tab: string }) {
