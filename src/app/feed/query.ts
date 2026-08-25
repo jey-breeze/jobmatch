@@ -1,35 +1,56 @@
 import type { FeedStatus } from '@/lib/types';
 
+/**
+ * Four tabs, not five. Approve and Save are one tab ("Saved") because a saved
+ * role IS one you approve of — a second "keep" verb only confused people. The
+ * merge is at the display level: the decision log still records `approve` and
+ * `save` separately (the learning layer weights approve higher), and Saved
+ * shows both. Removing the approve action entirely is a separate change.
+ */
+export type FeedTab = 'inbox' | 'saved' | 'applied' | 'denied';
+
+export const FEED_TABS: { key: FeedTab; label: string; statuses: FeedStatus[] }[] = [
+  { key: 'inbox', label: 'Inbox', statuses: ['pending'] },
+  { key: 'saved', label: 'Saved', statuses: ['save', 'approve'] },
+  { key: 'applied', label: 'Applied', statuses: ['applied'] },
+  { key: 'denied', label: 'Denied', statuses: ['deny'] },
+];
+
+/** The decision statuses a tab collects. */
+export function statusesForTab(tab: FeedTab): FeedStatus[] {
+  return FEED_TABS.find((t) => t.key === tab)?.statuses ?? ['pending'];
+}
+
+export type FeedSort = 'match' | 'newest' | 'pay';
+
 export interface FeedQuery {
-  tab: FeedStatus;
+  tab: FeedTab;
   q: string;
   minScore: number;
   remote: string;
   source: string;
   country: string;
+  sort: FeedSort;
   page: number;
 }
 
 export const DEFAULT_FEED_QUERY: FeedQuery = {
-  tab: 'pending',
+  tab: 'inbox',
   q: '',
   minScore: 0,
   remote: '',
   source: '',
   country: '',
+  sort: 'match',
   page: 1,
 };
 
-export const FEED_TABS: { key: FeedStatus; label: string }[] = [
-  { key: 'pending', label: 'Pending' },
-  { key: 'approve', label: 'Approved' },
-  { key: 'save', label: 'Saved' },
-  { key: 'applied', label: 'Applied' },
-  { key: 'deny', label: 'Denied' },
-];
-
-function isFeedStatus(value: string): value is FeedStatus {
+function isFeedTab(value: string): value is FeedTab {
   return FEED_TABS.some((t) => t.key === value);
+}
+
+function isFeedSort(value: string): value is FeedSort {
+  return value === 'match' || value === 'newest' || value === 'pay';
 }
 
 /** Parses the raw Next.js searchParams object into a typed, defaulted query. */
@@ -40,7 +61,10 @@ export function parseFeedQuery(
     Array.isArray(v) ? (v[0] ?? '') : (v ?? '');
 
   const tabRaw = one(raw.tab);
-  const tab = isFeedStatus(tabRaw) ? tabRaw : DEFAULT_FEED_QUERY.tab;
+  const tab = isFeedTab(tabRaw) ? tabRaw : DEFAULT_FEED_QUERY.tab;
+
+  const sortRaw = one(raw.sort);
+  const sort = isFeedSort(sortRaw) ? sortRaw : DEFAULT_FEED_QUERY.sort;
 
   const minScoreRaw = Number.parseInt(one(raw.minScore), 10);
   const minScore = Number.isFinite(minScoreRaw) ? Math.max(0, Math.min(100, minScoreRaw)) : 0;
@@ -55,6 +79,7 @@ export function parseFeedQuery(
     remote: one(raw.remote),
     source: one(raw.source),
     country: one(raw.country),
+    sort,
     page,
   };
 }
@@ -79,6 +104,7 @@ export function feedHref(current: FeedQuery, overrides: Partial<FeedQuery>): str
   if (next.remote) params.set('remote', next.remote);
   if (next.source) params.set('source', next.source);
   if (next.country) params.set('country', next.country);
+  if (next.sort !== DEFAULT_FEED_QUERY.sort) params.set('sort', next.sort);
   if (next.page > 1) params.set('page', String(next.page));
   const qs = params.toString();
   return qs ? `/feed?${qs}` : '/feed';
