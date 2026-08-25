@@ -226,6 +226,9 @@ export const EMPTY_RESUME_SIGNAL: ResumeSignal = {
 export interface MatchProfile {
   profile: Profile;
   resume: ResumeSignal | null;
+  /** The résumé's full lowercased text, for skill coverage — the parsed
+   *  15-skill array is too small to score against. Optional; absent = no text. */
+  resumeText?: string | null;
 }
 
 // ---------------------------------------------------------------- jobs
