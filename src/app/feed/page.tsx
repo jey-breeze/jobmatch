@@ -1,12 +1,14 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { Alert } from '@/components/ui';
+import { Alert, cx, scoreBand } from '@/components/ui';
 import { createClient } from '@/lib/supabase/server';
 import { mergeSignal, readOverrides } from '@/lib/resume/signal-merge';
-import type { ResumeSignal } from '@/lib/types';
+import type { FeedItem, ResumeSignal } from '@/lib/types';
 import { parseCountry } from './country';
 import { FeedToolbar } from './FeedToolbar';
 import { FeedCountLine } from './FeedCountLine';
+import { FeedFilterBar } from './FeedFilterBar';
+import { applyFilters, facetCounts, removableFilters } from './filters';
 import { FeedTabs } from './FeedTabs';
 import { groupFeedItems } from './group';
 import { FeedSplit } from './FeedSplit';
@@ -16,7 +18,7 @@ import { mapFeedRow, type FeedListRow } from './map-row';
 import { Pagination } from './Pagination';
 import { activeFilterNames, FEED_TABS, feedHref, parseFeedQuery, statusesForTab, type FeedQuery } from './query';
 import { getLocalToday } from '@/lib/timezone';
-import { isNewToday } from './format';
+import { formatAgeShort, formatSalary, isNewToday } from './format';
 import { RefreshFeedButton } from './RefreshFeedButton';
 
 /** Grouped job cards per feed page. */
@@ -115,29 +117,23 @@ export default async function FeedPage({
   // Per-status tallies, folded into the four tab counts (Saved = save+approve).
   const byStatus: Record<string, number> = {};
   for (const item of allItems) byStatus[item.status] = (byStatus[item.status] ?? 0) + 1;
-  const counts: Record<string, number> = {};
+  const tabCounts: Record<string, number> = {};
   for (const t of FEED_TABS) {
-    counts[t.key] = t.statuses.reduce((n, st) => n + (byStatus[st] ?? 0), 0);
+    tabCounts[t.key] = t.statuses.reduce((n, st) => n + (byStatus[st] ?? 0), 0);
   }
 
   const tabStatuses = statusesForTab(query.tab);
   const statusItems = allItems.filter((item) => tabStatuses.includes(item.status));
 
-  const searchLower = query.q.toLowerCase();
-  const filteredItems = statusItems.filter((item) => {
-    if (query.minScore > 0 && item.score < query.minScore) return false;
-    if (query.remote && item.remote_mode !== query.remote) return false;
+  // Legacy source/country params still apply if hand-typed; the pill filters
+  // (pay/remote/score) and search run through the shared applyFilters.
+  const legacyFiltered = statusItems.filter((item) => {
     if (query.source && item.source_type !== query.source) return false;
     if (query.country && parseCountry(item.location) !== query.country) return false;
-    if (
-      searchLower &&
-      !item.title.toLowerCase().includes(searchLower) &&
-      !item.company.toLowerCase().includes(searchLower)
-    ) {
-      return false;
-    }
     return true;
   });
+  const filteredItems = applyFilters(legacyFiltered, query);
+  const counts = facetCounts(legacyFiltered, query);
 
   // Sort before grouping so the representative of each group is chosen from the
   // sorted order. Best match is the default; Newest and Pay are explicit picks.
@@ -181,9 +177,11 @@ export default async function FeedPage({
         <RefreshFeedButton />
       </div>
 
-      <FeedTabs query={query} counts={counts} />
+      <FeedTabs query={query} counts={tabCounts} />
 
       <FeedToolbar query={query} />
+
+      {statusItems.length > 0 ? <FeedFilterBar query={query} counts={counts} /> : null}
 
       {statusItems.length > 0 ? (
         <FeedCountLine
@@ -201,7 +199,7 @@ export default async function FeedPage({
       ) : statusItems.length === 0 ? (
         <EmptyTabState tab={query.tab} />
       ) : filteredItems.length === 0 ? (
-        <NoFilterMatches query={query} />
+        <NoFilterMatches query={query} baseItems={legacyFiltered} today={today} />
       ) : (
         <>
           <>
@@ -255,16 +253,87 @@ function EmptyTabState({ tab }: { tab: string }) {
   );
 }
 
-function NoFilterMatches({ query }: { query: FeedQuery }) {
+/**
+ * Zero results with a way forward, not a dead end. Names which single filter is
+ * doing the excluding and how many roles removing it brings back, then shows a
+ * few near-misses — rows that fail exactly one filter — dimmed, so the user can
+ * see what they're trading away.
+ */
+function NoFilterMatches({
+  query,
+  baseItems,
+  today,
+}: {
+  query: FeedQuery;
+  baseItems: FeedItem[];
+  today: string;
+}) {
+  const removals = removableFilters(baseItems, query);
+
+  // The top removable filter's near-misses: since the full filter yields zero,
+  // every row that passes all filters EXCEPT that one fails only that one.
+  const topRemoval = removals.find((r) => r.restored > 0) ?? null;
+  const missedFilterLabel = topRemoval?.label ?? '';
+  const nearMisses = topRemoval ? applyFilters(baseItems, query, topRemoval.key).slice(0, 3) : [];
+
   return (
-    <div className="rounded-xl border border-dashed border-border p-8 text-center">
-      <p className="text-sm text-muted">No jobs match these filters.</p>
-      <Link
-        href={feedHref(query, { q: '', minScore: 0, remote: '', source: '', country: '' })}
-        className="mt-1 inline-block text-sm font-medium text-accent hover:underline"
-      >
-        Clear filters
-      </Link>
+    <div className="mt-3">
+      <div className="rounded-[12px] border border-dashed border-border-strong bg-surface p-6 text-center">
+        <p className="m-0 text-[14px] font-bold">Nothing matches that combination.</p>
+        <p className="mx-auto mt-1 mb-3 max-w-md text-[12.5px] text-muted">
+          Your filters are narrower than the current results. Loosen one:
+        </p>
+        <div className="flex flex-wrap justify-center gap-2">
+          {removals.map((r) => (
+            <Link
+              key={r.key}
+              href={feedHref(query, r.key === 'score' ? { minScore: 0 } : ({ [r.key]: '' } as Partial<FeedQuery>))}
+              className="rounded-full border border-border-strong bg-background px-3.5 py-1.5 text-[12.5px] font-semibold transition hover:border-accent"
+            >
+              Remove {r.label} → {r.restored} {r.restored === 1 ? 'role' : 'roles'}
+            </Link>
+          ))}
+        </div>
+      </div>
+
+      {nearMisses.length > 0 ? (
+        <div className="mt-4">
+          <p className="m-0 mb-2 text-[12px] text-muted">
+            These {nearMisses.length} near-{nearMisses.length === 1 ? 'miss' : 'misses'} only fail your{' '}
+            {missedFilterLabel} filter:
+          </p>
+          <div className="flex flex-col gap-2 opacity-[.62]">
+            {groupFeedItems(nearMisses).map((g) => (
+              <NearMissRow key={g.job_id} group={g} today={today} />
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** A static, non-interactive preview row for the near-miss list. */
+function NearMissRow({ group, today }: { group: ReturnType<typeof groupFeedItems>[number]; today: string }) {
+  const band = scoreBand(group.score);
+  const salary = formatSalary(group.salary_min, group.salary_max, group.salary_currency, group.salary_period);
+  const pay = salary === 'Not listed' ? 'No pay posted' : salary;
+  const isNew = isNewToday(group.first_seen_at, today);
+  return (
+    <div className="flex items-center gap-3 rounded-[12px] border border-border bg-surface px-[15px] py-3">
+      <span aria-hidden="true" className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full bg-accent-soft text-[14px] font-bold text-accent-dark">
+        {group.company.charAt(0).toUpperCase()}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[14px] font-semibold">{group.title}</span>
+        <span className="block truncate text-[12px] text-muted">{group.company} · {pay}</span>
+      </span>
+      <span className="w-[86px] shrink-0 text-right">
+        {isNew ? <span className="block text-[11px] font-bold uppercase tracking-wide text-accent-dark">New</span> : null}
+        <span className="block text-[11.5px] tabular-nums text-muted">{formatAgeShort(group.posted_at)}</span>
+      </span>
+      <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold', band.className)}>{band.label}</span>
+      <span className="w-[30px] shrink-0 text-right text-[17px] font-bold tabular-nums">{group.score}</span>
     </div>
   );
 }

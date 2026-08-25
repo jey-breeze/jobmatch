@@ -27,6 +27,7 @@ export interface FeedQuery {
   tab: FeedTab;
   q: string;
   minScore: number;
+  pay: string;
   remote: string;
   source: string;
   country: string;
@@ -38,6 +39,7 @@ export const DEFAULT_FEED_QUERY: FeedQuery = {
   tab: 'inbox',
   q: '',
   minScore: 0,
+  pay: '',
   remote: '',
   source: '',
   country: '',
@@ -76,6 +78,7 @@ export function parseFeedQuery(
     tab,
     q: one(raw.q).trim(),
     minScore,
+    pay: one(raw.pay),
     remote: one(raw.remote),
     source: one(raw.source),
     country: one(raw.country),
@@ -101,6 +104,7 @@ export function feedHref(current: FeedQuery, overrides: Partial<FeedQuery>): str
   if (next.tab !== DEFAULT_FEED_QUERY.tab) params.set('tab', next.tab);
   if (next.q) params.set('q', next.q);
   if (next.minScore > 0) params.set('minScore', String(next.minScore));
+  if (next.pay) params.set('pay', next.pay);
   if (next.remote) params.set('remote', next.remote);
   if (next.source) params.set('source', next.source);
   if (next.country) params.set('country', next.country);
@@ -121,6 +125,7 @@ export function activeFilterNames(query: FeedQuery): string[] {
   const active: string[] = [];
   if (query.q.trim() !== '') active.push('q');
   if (query.minScore > 0) active.push('minScore');
+  if (query.pay !== '') active.push('pay');
   if (query.remote !== '') active.push('remote');
   if (query.source !== '') active.push('source');
   if (query.country !== '') active.push('country');
