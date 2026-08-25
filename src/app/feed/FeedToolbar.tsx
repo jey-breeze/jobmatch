@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { cx } from '@/components/ui';
 import { feedHref, type FeedQuery, type FeedSort } from './query';
@@ -36,8 +36,20 @@ export function FeedToolbar({ query }: { query: FeedQuery }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // Controlled, but reconciled to the URL when it changes from outside this
+  // input — removing the search chip, or a back-button. React's supported
+  // "adjust state during render" pattern: no effect, so no focus loss on our
+  // own debounced pushes (query.q lands equal to what's typed).
+  const [search, setSearch] = useState(query.q);
+  const [urlQ, setUrlQ] = useState(query.q);
+  if (query.q !== urlQ) {
+    setUrlQ(query.q);
+    setSearch(query.q);
+  }
+
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   function onSearch(value: string) {
+    setSearch(value);
     if (debounce.current) clearTimeout(debounce.current);
     debounce.current = setTimeout(() => {
       router.replace(feedHref(query, { q: value.trim() }));
@@ -50,7 +62,7 @@ export function FeedToolbar({ query }: { query: FeedQuery }) {
         <input
           ref={searchRef}
           type="search"
-          defaultValue={query.q}
+          value={search}
           onChange={(e) => onSearch(e.target.value)}
           placeholder="Search titles and companies"
           className="w-full rounded-[10px] border border-border-strong bg-surface px-3 py-2 pr-9 text-[13.5px] outline-none transition focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
