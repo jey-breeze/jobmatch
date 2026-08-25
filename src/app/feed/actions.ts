@@ -70,7 +70,7 @@ export async function recordDecision(
  * Auto-seeds the application tracker from a save/apply decision (advance-only).
  * See docs/STRUCTURE-BUILD-SPEC.md §8. Best-effort: a failure here is logged but
  * never fails the decision itself — the decision is the primary effect, and the
- * card self-heals on the next save/apply. `approve`/`deny` don't seed.
+ * card self-heals on the next save/apply. `deny` doesn't seed.
  */
 async function seedTrackerFromDecision(
   supabase: Awaited<ReturnType<typeof createClient>>,

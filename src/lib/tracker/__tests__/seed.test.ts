@@ -6,9 +6,8 @@ describe('stageForDecision', () => {
     expect(stageForDecision('applied')).toBe('applied');
   });
 
-  it('seeds a card at "saved" when the user saves or approves', () => {
+  it('seeds a card at "saved" when the user saves', () => {
     expect(stageForDecision('save')).toBe('saved');
-    expect(stageForDecision('approve')).toBe('saved');
   });
 
   it('does not touch the tracker for a deny', () => {

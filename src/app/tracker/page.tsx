@@ -112,7 +112,7 @@ export default async function TrackerPage({
         {cards.length > 0 ? <ViewToggle view={view} /> : null}
       </div>
       <p className="mb-5 text-xs text-muted">
-        Cards appear automatically when you save or approve a job from your feed. Drag between
+        Cards appear automatically when you save or apply to a job from your feed. Drag between
         columns to move them.
       </p>
 

@@ -1,17 +1,16 @@
 import type { FeedStatus } from '@/lib/types';
 
 /**
- * Four tabs, not five. Approve and Save are one tab ("Saved") because a saved
- * role IS one you approve of — a second "keep" verb only confused people. The
- * merge is at the display level: the decision log still records `approve` and
- * `save` separately (the learning layer weights approve higher), and Saved
- * shows both. Removing the approve action entirely is a separate change.
+ * Four tabs. Approve was retired — a saved role is one you approve of, and a
+ * second "keep" verb only confused people. The five legacy `approve` rows in
+ * the append-only log are mapped to `save` by the job_feed view, so Saved
+ * collects `save` alone.
  */
 export type FeedTab = 'inbox' | 'saved' | 'applied' | 'denied';
 
 export const FEED_TABS: { key: FeedTab; label: string; statuses: FeedStatus[] }[] = [
   { key: 'inbox', label: 'Inbox', statuses: ['pending'] },
-  { key: 'saved', label: 'Saved', statuses: ['save', 'approve'] },
+  { key: 'saved', label: 'Saved', statuses: ['save'] },
   { key: 'applied', label: 'Applied', statuses: ['applied'] },
   { key: 'denied', label: 'Denied', statuses: ['deny'] },
 ];
