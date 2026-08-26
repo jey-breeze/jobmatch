@@ -211,7 +211,10 @@ export async function tailorResume(
     model: SONNET_MODEL,
     system,
     prompt,
-    maxTokens: 4096,
+    // A full résumé as structured JSON (summary + several roles × bullets +
+    // education + skills) overruns 4096 and truncates mid-object, which then
+    // fails to parse. Give it room to close the object.
+    maxTokens: 8192,
     label: 'resume-tailor',
   });
 
@@ -222,9 +225,7 @@ export async function tailorResume(
   // ── Parse JSON output ─────────────────────────────────────────────────────
   let content: TailorContent;
   try {
-    const jsonMatch = raw.match(/```json\s*([\s\S]+?)\s*```/) ?? raw.match(/(\{[\s\S]+\})/);
-    const jsonStr = jsonMatch ? jsonMatch[1] : raw;
-    content = JSON.parse(jsonStr) as TailorContent;
+    content = JSON.parse(extractJsonObject(raw)) as TailorContent;
 
     // Clamp scores to valid range
     content.ats_score = Math.max(0, Math.min(100, Math.round(content.ats_score ?? 0)));
@@ -334,6 +335,24 @@ export async function renderTailoredDoc(input: {
     console.error('[renderTailoredDoc] render failed', err);
     return { error: 'Could not build the document. Please try again.' };
   }
+}
+
+/**
+ * Pull the JSON object out of a model response. Handles a ```json fence
+ * (closed or, if the output truncated, unclosed) and trims to the outermost
+ * braces so trailing prose can't break the parse.
+ */
+function extractJsonObject(raw: string): string {
+  let s = raw.trim();
+  const fenced = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced) {
+    s = fenced[1];
+  } else {
+    s = s.replace(/^```(?:json)?\s*/i, '');
+  }
+  const first = s.indexOf('{');
+  const last = s.lastIndexOf('}');
+  return first !== -1 && last > first ? s.slice(first, last + 1) : s;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
