@@ -20,7 +20,7 @@ const LINKS: { key: NavKey; href: string; label: string; soon?: boolean }[] = [
   // middle of a menu is the low-salience zone anyway — serial-position
   // research says the first and last slots carry the attention, and those
   // stay Home and Settings. Order within the block is application order.
-  { key: 'resume-builder', href: '/studio/resume', label: 'Resume Builder', soon: true },
+  { key: 'resume-builder', href: '/studio/resume', label: 'Resume Builder' },
   { key: 'cover-letter-builder', href: '/studio/cover-letter', label: 'Cover Letter Builder', soon: true },
   { key: 'interview-coach', href: '/studio/coach', label: 'Interview Coach', soon: true },
   { key: 'tracker', href: '/tracker', label: 'Tracker' },
