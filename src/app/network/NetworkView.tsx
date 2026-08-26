@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { ZoneBubble } from '@/components/ZoneBubble';
 import type { Contact, ContactInteraction } from '@/lib/types';
 import { addInteraction, deleteContact, setFollowUp, updateContact } from './actions';
@@ -35,6 +35,20 @@ export function NetworkView({
   const [movedId, setMovedId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; nonce: number } | null>(null);
   const [, startTransition] = useTransition();
+
+  // Quick-add lives as a sibling and creates contacts through a server action
+  // that revalidates this route. That refreshes the `initial` prop but not this
+  // component's local list (useState snapshots only its first value), so a
+  // newly added contact would otherwise not appear until a full reload. Merge
+  // in any contact the server now knows about that the local list does not,
+  // newest-first, without disturbing the optimistic state of rows already here.
+  useEffect(() => {
+    setList((cur) => {
+      const known = new Set(cur.map((e) => e.contact.id));
+      const added = initial.filter((e) => !known.has(e.contact.id));
+      return added.length > 0 ? [...added, ...cur] : cur;
+    });
+  }, [initial]);
 
   function showToast(message: string) {
     const nonce = (toast?.nonce ?? 0) + 1;
