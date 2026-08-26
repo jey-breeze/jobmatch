@@ -1,16 +1,132 @@
-import { StudioPlaceholder } from '../StudioPlaceholder';
+import { redirect } from 'next/navigation';
+import Link from 'next/link';
 
-export default function ResumeBuilderPage() {
+import { createClient } from '@/lib/supabase/server';
+import { TailorClient } from './TailorClient';
+
+interface PageProps {
+  searchParams: Promise<{ job_id?: string }>;
+}
+
+function EmptyState({
+  title,
+  body,
+  href,
+  cta,
+}: {
+  title: string;
+  body: string;
+  href: string;
+  cta: string;
+}) {
   return (
-    <StudioPlaceholder
-      tool="resume_builder"
-      title="Resume Builder"
-      lede="Tailor your resume to the job you're applying for."
-      points={[
-        'Starts from the resume you already uploaded.',
-        'Shows what the posting asks for and what your draft covers.',
-        'Tailoring a resume never changes your match scores.',
-      ]}
+    <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
+      <p className="text-lg font-semibold text-foreground">{title}</p>
+      <p className="max-w-xs text-sm text-muted">{body}</p>
+      <Link
+        href={href}
+        className="rounded-md bg-accent px-4 py-2 text-sm font-semibold text-accent-fg hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+      >
+        {cta}
+      </Link>
+    </div>
+  );
+}
+
+export default async function ResumeBuilderPage({ searchParams }: PageProps) {
+  const { job_id: jobId } = await searchParams;
+
+  // No job selected — show a prompt to pick one from the feed
+  if (!jobId) {
+    return (
+      <EmptyState
+        title="No job selected"
+        body="Open a job from your feed and click Tailor resume to get started."
+        href="/feed"
+        cta="Go to feed"
+      />
+    );
+  }
+
+  // Auth + data fetch
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect('/login');
+  }
+
+  // Parallel fetch: job details + this user's match score + their active résumé.
+  const [jobRow, matchRow, resumeRow] = await Promise.all([
+    supabase.from('jobs').select('title, company, location, synopsis').eq('id', jobId).maybeSingle(),
+
+    supabase
+      .from('job_matches')
+      .select('score')
+      .eq('user_id', user.id)
+      .eq('job_id', jobId)
+      .maybeSingle(),
+
+    // The active résumé, matching how the feed and scorer select it.
+    supabase
+      .from('resumes')
+      .select('parse_status')
+      .eq('user_id', user.id)
+      .eq('is_active', true)
+      .maybeSingle(),
+  ]);
+
+  if (!jobRow.data) {
+    return (
+      <EmptyState
+        title="Job not found"
+        body="This job may have been removed. Return to the feed to pick another."
+        href="/feed"
+        cta="Back to feed"
+      />
+    );
+  }
+
+  if (!resumeRow.data) {
+    return (
+      <EmptyState
+        title="No resume on file"
+        body="Upload a resume in Settings → Resume before tailoring."
+        href="/settings/resume"
+        cta="Go to settings"
+      />
+    );
+  }
+
+  if (resumeRow.data.parse_status !== 'parsed') {
+    return (
+      <EmptyState
+        title={resumeRow.data.parse_status === 'pending' ? 'Reading your resume' : 'Resume not readable'}
+        body={
+          resumeRow.data.parse_status === 'pending'
+            ? 'We are still reading your uploaded resume. Try again in a moment.'
+            : 'We could not read your resume. Re-upload it in Settings → Resume.'
+        }
+        href="/settings/resume"
+        cta="Go to settings"
+      />
+    );
+  }
+
+  const job = jobRow.data;
+
+  return (
+    <TailorClient
+      job={{
+        jobId,
+        title: job.title,
+        company: job.company,
+        location: job.location ?? null,
+        score: matchRow.data?.score ?? null,
+        synopsis: job.synopsis ?? null,
+      }}
     />
   );
 }
