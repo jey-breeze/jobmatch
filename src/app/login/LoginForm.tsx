@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { cx } from '@/components/ui';
 import { PasswordField } from '../auth/PasswordField';
 import { CheckEmail } from '../auth/CheckEmail';
+import { GoogleButton } from '../auth/GoogleButton';
 import { loginWithPassword, sendSignInLink } from './actions';
 import type { AuthError } from '../auth/errors';
 
@@ -63,6 +64,13 @@ export function LoginForm({ next, initialError }: { next?: string; initialError?
       <p className="mt-1 mb-5 text-[13px] text-muted">
         {mode === 'link' ? "We'll email you a link — no password needed." : 'Welcome back.'}
       </p>
+
+      <GoogleButton next={next} label="Continue with Google" />
+      <div className="my-4 flex items-center gap-3 text-[12px] text-muted" aria-hidden="true">
+        <span className="h-px flex-1 bg-border" />
+        or
+        <span className="h-px flex-1 bg-border" />
+      </div>
 
       {error ? (
         <div
