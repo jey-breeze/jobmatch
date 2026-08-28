@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from 'react';
 import { cx } from '@/components/ui';
 import { PasswordField } from '../auth/PasswordField';
 import { CheckEmail } from '../auth/CheckEmail';
+import { GoogleButton } from '../auth/GoogleButton';
 import { Spinner } from '../login/LoginForm';
 import { sendSignInLink } from '../login/actions';
 import { signUpWithPassword } from './actions';
@@ -83,6 +84,13 @@ export function SignupForm({ next }: { next?: string }) {
           ? "We'll email you a link — skip the password entirely."
           : 'Two fields. The good stuff starts on the next screen.'}
       </p>
+
+      <GoogleButton next={next} label="Sign up with Google" />
+      <div className="my-4 flex items-center gap-3 text-[12px] text-muted" aria-hidden="true">
+        <span className="h-px flex-1 bg-border" />
+        or
+        <span className="h-px flex-1 bg-border" />
+      </div>
 
       {error ? (
         <div role="alert" className="mb-[15px] rounded-[10px] bg-bad-bg px-[13px] py-2.5 text-[13px] leading-[1.5] text-bad-ink">
