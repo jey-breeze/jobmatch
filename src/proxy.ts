@@ -60,7 +60,7 @@ export async function proxy(request: NextRequest) {
 
   if (user && (pathname === '/login' || pathname === '/signup')) {
     const url = request.nextUrl.clone();
-    url.pathname = '/feed';
+    url.pathname = '/home';
     url.search = '';
     return NextResponse.redirect(url);
   }
