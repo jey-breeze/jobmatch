@@ -9,7 +9,7 @@ import type { Database } from '@/lib/db';
  * profile data, so an account that hasn't finished onboarding is sent there
  * regardless of `?next=`. Once onboarding is complete, `next` (set by
  * `src/proxy.ts` when it bounces an unauthenticated user off a protected
- * page) is honoured; otherwise we land on `/feed`.
+ * page) is honoured; otherwise we land on `/home`.
  */
 export async function resolvePostAuthRedirect(
   supabase: SupabaseClient<Database>,
@@ -28,7 +28,7 @@ export async function resolvePostAuthRedirect(
     return '/onboarding';
   }
 
-  return safeNext ?? '/feed';
+  return safeNext ?? '/home';
 }
 
 /** Only allow same-site, single-leading-slash paths — never an open redirect. */
