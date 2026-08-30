@@ -17,12 +17,6 @@ import { createClient } from '@/lib/supabase/server';
 import { mergeSignal, readOverrides } from '@/lib/resume/signal-merge';
 import { completeText, isLlmEnabled, SONNET_MODEL } from '@/lib/llm';
 import { excerptDescription } from '@/lib/documents/brief';
-import { renderDocx } from '@/lib/documents/render-docx';
-import { renderPdf } from '@/lib/documents/render-pdf';
-import type { DocMeta, RenderableContent } from '@/lib/documents/render-shared';
-import type { PostingRequirement } from '@/lib/jobs/read-posting';
-import type { FeatureName } from '@/lib/types';
-import type { Json } from '@/lib/db';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TYPES
@@ -43,7 +37,17 @@ export interface TailorSkillGroup {
   text: string;
 }
 
+export interface TailorHeader {
+  name:      string;
+  email?:    string;
+  phone?:    string;
+  linkedin?: string;
+  location?: string;
+}
+
 export interface TailorContent {
+  // Resume / cover letter header
+  header?: TailorHeader;
   // Resume fields
   summary?: string;
   experience?: TailorExperience[];
@@ -51,9 +55,8 @@ export interface TailorContent {
   skills?: TailorSkillGroup[];
   // Cover letter field
   body?: string;
-  // Fallback plain text, only used when structured parsing fails
-  raw?: string;
   // Shared
+  raw: string;
   ats_score: number;
   human_score: number;
   keywords_matched: string[];
@@ -70,20 +73,6 @@ export interface TailorError {
   error: string;
 }
 
-export type DocFormat = 'pdf' | 'docx';
-
-// Only the dimensions a résumé rewrite can actually move. Location, salary,
-// remote, company-size and recency are outside the candidate's control, so
-// they never belong in a "focus your tailoring here" hint.
-const TAILORABLE_FEATURE_LABELS: Partial<Record<FeatureName, string>> = {
-  title_match: 'title alignment',
-  skills_match: 'skills coverage',
-  experience_match: 'relevant experience',
-  seniority_match: 'seniority',
-  industry_match: 'industry fit',
-  education_match: 'education',
-};
-
 // ─────────────────────────────────────────────────────────────────────────────
 // MAIN ACTION
 // ─────────────────────────────────────────────────────────────────────────────
@@ -92,8 +81,8 @@ const TAILORABLE_FEATURE_LABELS: Partial<Record<FeatureName, string>> = {
  * Tailors the user's resume (or writes a cover letter) against a specific job.
  *
  * Fetches everything from the database rather than trusting client-provided
- * data: the resume, profile corrections, job description, match signals and
- * structured requirements are all read server-side and fed into the prompt.
+ * data: the resume, profile corrections, job description, and match signals
+ * are all read server-side and fed into the Claude prompt.
  *
  * Returns TailorError when the key is absent or the Claude call fails so the
  * caller can render a graceful fallback.
@@ -120,9 +109,7 @@ export async function tailorResume(
   const [jobRow, matchRow, resumeRow, profileRow] = await Promise.all([
     supabase
       .from('jobs')
-      .select(
-        'title, company, location, remote_mode, description, synopsis, requirements, seniority_level, years_experience_min, salary_min, salary_max, salary_currency',
-      )
+      .select('title, company, location, remote_mode, description, synopsis, requirements, salary_min, salary_max, salary_currency')
       .eq('id', jobId)
       .maybeSingle(),
 
@@ -133,12 +120,13 @@ export async function tailorResume(
       .eq('job_id', jobId)
       .maybeSingle(),
 
-    // The active résumé, matching how the feed and scorer pick it.
+    // Most recently uploaded resume for this user
     supabase
       .from('resumes')
-      .select('parsed, raw_text, parse_status')
+      .select('parsed, raw_text')
       .eq('user_id', user.id)
-      .eq('is_active', true)
+      .order('created_at', { ascending: false })
+      .limit(1)
       .maybeSingle(),
 
     supabase
@@ -152,58 +140,36 @@ export async function tailorResume(
   if (!resumeRow.data) {
     return { error: 'No resume found. Upload one in Settings → Resume before tailoring.' };
   }
-  if (resumeRow.data.parse_status !== 'parsed' || !resumeRow.data.parsed) {
-    return {
-      error:
-        resumeRow.data.parse_status === 'pending'
-          ? 'Your resume is still being read. Try again in a moment.'
-          : 'We could not read your resume. Re-upload it in Settings → Resume.',
-    };
-  }
 
-  const job = jobRow.data;
-  const match = matchRow.data;
-  const resume = resumeRow.data;
+  const job     = jobRow.data;
+  const match   = matchRow.data;
+  const resume  = resumeRow.data;
   const profile = profileRow.data;
 
   // ── Merge resume signal (parsed + user corrections) ───────────────────────
-  const parsed = resume.parsed as Parameters<typeof mergeSignal>[0];
+  const parsed    = resume.parsed as Parameters<typeof mergeSignal>[0];
   const overrides = readOverrides(profile?.resume_overrides ?? null);
-  const signal = mergeSignal(parsed, overrides);
-
-  // ── Focus areas from the match signals (weakest tailorable dimensions) ────
-  const features = ((match?.signals as { features?: Record<string, number> } | null)?.features ??
-    {}) as Partial<Record<FeatureName, number>>;
-  const focusAreas = (Object.keys(TAILORABLE_FEATURE_LABELS) as FeatureName[])
-    .map((name) => ({ name, value: features[name] }))
-    .filter((f): f is { name: FeatureName; value: number } => typeof f.value === 'number')
-    .filter((f) => f.value < 0.6)
-    .sort((a, b) => a.value - b.value)
-    .slice(0, 4)
-    .map((f) => `${TAILORABLE_FEATURE_LABELS[f.name]} (${Math.round(f.value * 100)}%)`);
-
-  const requirements = ((job.requirements as unknown as PostingRequirement[]) ?? []).slice(0, 12);
+  const signal    = mergeSignal(parsed, overrides);
 
   // ── Build prompt ──────────────────────────────────────────────────────────
   const description = excerptDescription(job.description);
-  const rawText = typeof resume.raw_text === 'string' ? resume.raw_text.slice(0, 6000) : '';
+  const rawText     = typeof resume.raw_text === 'string' ? resume.raw_text.slice(0, 6000) : '';
 
   const system = buildSystemPrompt(mode);
   const prompt = buildUserPrompt({
     mode,
-    candidateName: profile?.full_name ?? null,
+    candidateName:  profile?.full_name ?? null,
+    candidateEmail: profile?.email     ?? null,
     signal,
     rawText,
     job: {
-      title: job.title,
-      company: job.company,
+      title:    job.title,
+      company:  job.company,
       location: job.location,
       description,
       synopsis: job.synopsis,
     },
     matchScore: match?.score ?? null,
-    focusAreas,
-    requirements,
   });
 
   // ── Call Claude ───────────────────────────────────────────────────────────
@@ -211,10 +177,7 @@ export async function tailorResume(
     model: SONNET_MODEL,
     system,
     prompt,
-    // A full résumé as structured JSON (summary + several roles × bullets +
-    // education + skills) overruns 4096 and truncates mid-object, which then
-    // fails to parse. Give it room to close the object.
-    maxTokens: 8192,
+    maxTokens: 4096,
     label: 'resume-tailor',
   });
 
@@ -225,23 +188,26 @@ export async function tailorResume(
   // ── Parse JSON output ─────────────────────────────────────────────────────
   let content: TailorContent;
   try {
-    content = JSON.parse(extractJsonObject(raw)) as TailorContent;
+    const jsonMatch = raw.match(/```json\s*([\s\S]+?)\s*```/) ?? raw.match(/(\{[\s\S]+\})/);
+    const jsonStr   = jsonMatch ? jsonMatch[1] : raw;
+    content         = JSON.parse(jsonStr) as TailorContent;
 
     // Clamp scores to valid range
-    content.ats_score = Math.max(0, Math.min(100, Math.round(content.ats_score ?? 0)));
+    content.ats_score   = Math.max(0, Math.min(100, Math.round(content.ats_score   ?? 0)));
     content.human_score = Math.max(0, Math.min(100, Math.round(content.human_score ?? 0)));
     content.keywords_matched ??= [];
     content.keywords_missing ??= [];
-    content.gap_analysis ??= [];
+    content.gap_analysis     ??= [];
+    content.raw              ??= raw;
   } catch {
     // Couldn't parse structured JSON — still useful as raw text
     content = {
       raw,
-      ats_score: 0,
-      human_score: 0,
+      ats_score:        0,
+      human_score:      0,
       keywords_matched: [],
       keywords_missing: [],
-      gap_analysis: [],
+      gap_analysis:     [],
     };
   }
 
@@ -253,11 +219,12 @@ export async function tailorResume(
       .from('documents')
       .insert({
         user_id: user.id,
-        job_id: jobId,
+        job_id:  jobId,
         kind,
-        status: 'draft',
-        title: `${job.title} at ${job.company}`,
-        content: content as unknown as Json,
+        status:  'draft',
+        title:   `${job.title} at ${job.company}`,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        content: content as any,
       })
       .select('id')
       .single();
@@ -271,115 +238,33 @@ export async function tailorResume(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// DOWNLOAD ACTION — render tailored content to PDF or Word, server-side
-// ─────────────────────────────────────────────────────────────────────────────
-
-export interface RenderedDoc {
-  base64: string;
-  filename: string;
-  mime: string;
-}
-
-const MIME: Record<DocFormat, string> = {
-  pdf: 'application/pdf',
-  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-};
-
-/**
- * Renders already-tailored content into a downloadable PDF or Word file.
- *
- * The heavy document libraries live only in this server module, so they never
- * ship to the client. The candidate's name is read server-side rather than
- * trusted from the client.
- */
-export async function renderTailoredDoc(input: {
-  content: TailorContent;
-  mode: TailorMode;
-  jobTitle: string;
-  company: string;
-  format: DocFormat;
-}): Promise<RenderedDoc | TailorError> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: 'You must be signed in to download a document.' };
-
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('full_name')
-    .eq('id', user.id)
-    .maybeSingle();
-
-  const meta: DocMeta = {
-    candidateName: profile?.full_name ?? null,
-    jobTitle: input.jobTitle,
-    company: input.company,
-    kind: input.mode === 'cover_letter' ? 'cover_letter' : 'resume',
-  };
-
-  const renderable: RenderableContent = input.content;
-
-  try {
-    const buffer =
-      input.format === 'docx'
-        ? await renderDocx(renderable, meta)
-        : await renderPdf(renderable, meta);
-
-    const kindLabel = meta.kind === 'cover_letter' ? 'CoverLetter' : 'Resume';
-    const safe = (s: string) => s.replace(/[^\w]+/g, '_').replace(/^_+|_+$/g, '') || 'Document';
-    const filename = `${safe(input.company)}_${safe(input.jobTitle)}_${kindLabel}.${input.format}`;
-
-    return { base64: buffer.toString('base64'), filename, mime: MIME[input.format] };
-  } catch (err) {
-    console.error('[renderTailoredDoc] render failed', err);
-    return { error: 'Could not build the document. Please try again.' };
-  }
-}
-
-/**
- * Pull the JSON object out of a model response. Handles a ```json fence
- * (closed or, if the output truncated, unclosed) and trims to the outermost
- * braces so trailing prose can't break the parse.
- */
-function extractJsonObject(raw: string): string {
-  let s = raw.trim();
-  const fenced = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fenced) {
-    s = fenced[1];
-  } else {
-    s = s.replace(/^```(?:json)?\s*/i, '');
-  }
-  const first = s.indexOf('{');
-  const last = s.lastIndexOf('}');
-  return first !== -1 && last > first ? s.slice(first, last + 1) : s;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 // PROMPT BUILDERS
 // ─────────────────────────────────────────────────────────────────────────────
 
 function buildSystemPrompt(mode: TailorMode): string {
   const shared = `
-You are an expert resume writer who specialises in Stanford OCS single-column format and ATS optimisation.
+You are an expert resume writer following the Stanford GSB resume format and ATS best practices.
 
-STANFORD OCS FORMAT RULES (non-negotiable):
+STANFORD GSB FORMAT RULES (non-negotiable):
 • Single column — never two columns, never tables, never graphics
-• Section headers: PROFESSIONAL SUMMARY | PROFESSIONAL EXPERIENCE | EDUCATION | CORE COMPETENCIES & SKILLS
-• Each role: bold title left, dates right; employer + location below on a separate line; 3-6 action-verb + metric bullets
-• Bullets start with a strong past-tense action verb (Engineered, Led, Reduced…)
+• Fonts: Calibri or Arial, 11-12pt; minimum 0.70" margins
+• Section order: Summary → Experience → Education → Additional
+• Each role: bold either the job title OR the company name (choose whichever is more impressive for the audience — not both); dates flush right; employer + location on a separate line below
+• 3-4 bullet points per role, maximum 2 lines each
+• Bullets start with a strong past-tense action verb (Engineered, Led, Reduced, Grew…), then immediately front-load the most compelling metric or result
+• For lesser-known companies, add a single brief parenthetical description after the company name, e.g. "(Series B fintech, 120 employees)"
 • No personal pronouns; no "Responsible for"; no soft-skill fluff without evidence
-• Arial 10-11pt, 1" margins (handled by the export; do not describe formatting in the text)
+• Target length: two pages maximum
 
-HONESTY (non-negotiable):
-• Use ONLY experience, skills, employers, dates and metrics found in the candidate's resume text below
-• Never invent a role, skill, credential, employer, date or number the candidate did not provide
-• Do not add bullets for skills the candidate cannot evidence — surface those in gap_analysis instead
+SUMMARY RULES:
+• Default: 2-3 sentence prose summary conveying core brand and fit for the role
+• Exception: if the candidate's background is genuinely multi-dimensional (e.g. operator + investor, or technical + commercial), use a 2-sentence opener followed by up to 4 tightly written bullet points instead — use this sparingly and only when bullets communicate more clearly than prose
 
 ATS RULES:
 • Mirror exact keywords from the job description — do not paraphrase what the posting states
 • Use standard section headers only (see above)
 • Expand abbreviations the posting may not recognise (AI → Artificial Intelligence where ambiguous)
+• [GAP] prefix on any bullet you add that represents a skill gap the candidate is claiming — the user reviews these
 
 SCORING:
 • ats_score (0-100): percentage of important posting keywords present in the tailored document
@@ -392,7 +277,7 @@ SCORING:
   if (mode === 'cover_letter') {
     return (
       shared +
-      `\n\nYou are writing a COVER LETTER (not a resume). Output JSON only — no prose outside the object.`
+      `\n\nYou are writing a COVER LETTER (not a resume). Follow the Stanford GSB two-section structure. Output JSON only — no prose outside the object.`
     );
   }
 
@@ -403,52 +288,36 @@ SCORING:
 }
 
 function buildUserPrompt(args: {
-  mode: TailorMode;
-  candidateName: string | null;
-  signal: ReturnType<typeof mergeSignal>;
-  rawText: string;
+  mode:           TailorMode;
+  candidateName:  string | null;
+  candidateEmail: string | null;
+  signal:         ReturnType<typeof mergeSignal>;
+  rawText:        string;
   job: {
-    title: string;
-    company: string;
-    location: string | null;
+    title:       string;
+    company:     string;
+    location:    string | null;
     description: string | null;
-    synopsis: string | null;
+    synopsis:    string | null;
   };
   matchScore: number | null;
-  focusAreas: string[];
-  requirements: PostingRequirement[];
 }): string {
-  const { mode, candidateName, signal, rawText, job, matchScore, focusAreas, requirements } = args;
+  const { mode, candidateName, candidateEmail, signal, rawText, job, matchScore } = args;
 
   const profileSummary = [
-    candidateName ? `Candidate: ${candidateName}` : null,
-    signal.titles.length ? `Recent titles: ${signal.titles.slice(0, 3).join(', ')}` : null,
+    candidateName  ? `Candidate name:  ${candidateName}`  : null,
+    candidateEmail ? `Candidate email: ${candidateEmail}` : null,
+    signal.titles.length            ? `Recent titles: ${signal.titles.slice(0, 3).join(', ')}` : null,
     signal.years_experience != null ? `Years of experience: ${signal.years_experience}` : null,
-    signal.seniority ? `Seniority: ${signal.seniority}` : null,
-    signal.location ? `Location: ${signal.location}` : null,
-    signal.skills.length ? `Skills: ${signal.skills.slice(0, 15).join(', ')}` : null,
-    signal.industries.length ? `Industries: ${signal.industries.slice(0, 5).join(', ')}` : null,
+    signal.seniority                ? `Seniority: ${signal.seniority}` : null,
+    signal.location                 ? `Location: ${signal.location}` : null,
+    signal.skills.length            ? `Skills: ${signal.skills.slice(0, 15).join(', ')}` : null,
+    signal.industries.length        ? `Industries: ${signal.industries.slice(0, 5).join(', ')}` : null,
   ]
     .filter(Boolean)
     .join('\n');
 
   const scoreNote = matchScore != null ? `\nCurrent match score: ${matchScore}/100` : '';
-
-  const requirementLines = requirements.length
-    ? '\n\nWHAT THE POSTING ASKS FOR (structured — mirror these exact terms where the candidate can back them up):\n' +
-      requirements
-        .map((r) => {
-          const yrs = r.years ? ` (${r.years}y)` : '';
-          return `• [${r.kind}] ${r.label}${yrs}`;
-        })
-        .join('\n')
-    : '';
-
-  const focusNote = focusAreas.length
-    ? `\n\nWEAKEST MATCH DIMENSIONS (the scorer flagged these — prioritise strengthening them honestly): ${focusAreas.join(
-        ', ',
-      )}`
-    : '';
 
   const jobSection = [
     `JOB: ${job.title} at ${job.company}${job.location ? ` (${job.location})` : ''}`,
@@ -458,10 +327,22 @@ function buildUserPrompt(args: {
     .filter(Boolean)
     .join('\n');
 
+  const header = `"header": {
+    "name":     "<candidate full name>",
+    "email":    "<email address>",
+    "phone":    "<phone number if found in resume, else omit>",
+    "linkedin": "<LinkedIn URL if found in resume, else omit>",
+    "location": "<City, State or City, Country>"
+  }`;
+
   const schema =
     mode === 'cover_letter'
       ? `{
-  "body": "<full cover letter text>",
+  ${header},
+  "why_you_want_me": "<2-sentence opener> followed by up to 4 bullet points highlighting the most relevant skills and sector passion for this specific role",
+  "why_i_want_you": "<paragraph demonstrating genuine, specific interest in this company — reference products, culture, recent news, or industry position>",
+  "body": "<full cover letter text — begin with candidate name/contact block, then both sections, ready to send>",
+  "raw": "<plain text version for .docx export, starting with name/contact block>",
   "ats_score": <0-100>,
   "human_score": <0-100>,
   "keywords_matched": ["<term>", ...],
@@ -469,14 +350,15 @@ function buildUserPrompt(args: {
   "gap_analysis": ["<one sentence per gap>", ...]
 }`
       : `{
-  "summary": "<2-3 sentence professional summary>",
+  ${header},
+  "summary": "<2-3 sentence professional summary; or, if the candidate's background is genuinely multi-dimensional, a 2-sentence opener + up to 4 tightly written bullet points>",
   "experience": [
     {
       "role": "<Job Title>",
-      "org": "<Employer Name>",
+      "org": "<Employer Name (brief parenthetical if lesser-known)>",
       "dates": "<Month YYYY – Month YYYY>",
       "location": "<City, ST>",
-      "bullets": ["<action verb + metric>", ...]
+      "bullets": ["<action verb + front-loaded metric/result, max 2 lines>", ...]
     }
   ],
   "education": [
@@ -490,6 +372,7 @@ function buildUserPrompt(args: {
   "skills": [
     { "label": "<Category>", "text": "<comma-separated skills>" }
   ],
+  "raw": "<full plain-text resume for .docx export — begin with name then contact line (email · phone · linkedin · location), then Stanford GSB section order, two pages max>",
   "ats_score": <0-100>,
   "human_score": <0-100>,
   "keywords_matched": ["<term>", ...],
@@ -501,17 +384,17 @@ function buildUserPrompt(args: {
 CANDIDATE PROFILE:
 ${profileSummary}${scoreNote}
 
-CANDIDATE RESUME (raw text — the only source of truth for their experience):
+CANDIDATE RESUME (raw text):
 ${rawText || '(No resume text available — use the profile above.)'}
 
-${jobSection}${requirementLines}${focusNote}
+${jobSection}
 
 TASK: ${
     mode === 'polish'
-      ? "Lightly edit the resume above to better match this job. Preserve the candidate's voice and existing structure; swap in exact keywords from the posting and sharpen bullets with metrics the resume already provides."
+      ? 'Lightly edit the resume to better match this job. Preserve the candidate\'s voice and existing structure. Swap in exact keywords from the posting, tighten bullets to start with a strong verb followed immediately by a metric or result, add a brief parenthetical for any lesser-known employer, and keep the total to two pages.'
       : mode === 'rewrite'
-        ? 'Fully rewrite the resume in Stanford OCS format, tailored for this specific role. Reorder bullets by relevance to the posting. Do not add skills or experience the candidate cannot evidence; note genuine gaps in gap_analysis only.'
-        : "Write a 3-4 paragraph cover letter addressing this specific role. Open with why this company/role, address 2-3 specific requirements using the candidate's evidence, address the single most significant gap honestly, close with a clear call to action. Professional but direct — no filler."
+        ? 'Fully rewrite the resume in Stanford GSB format, tailored for this specific role. Use 3-4 bullets per role (max 2 lines each), front-load the strongest metric right after the opening verb, add a brief parenthetical for lesser-known employers, and keep the total to two pages. Add [GAP] bullets only for skills the posting explicitly requires that you cannot find evidence of in the resume.'
+        : 'Write a cover letter in the Stanford GSB two-section structure. Section 1 — "Why You Want Me": open with 2 sentences on what makes the candidate a strong fit, then 3-4 tight bullet points on the most relevant skills and sector passion. Section 2 — "Why I Want You": one focused paragraph demonstrating specific, researched interest in this company (products, culture, recent news, or industry position). Professional and direct — no filler, no generic opener.'
   }
 
 Return ONLY valid JSON matching this schema (no markdown prose, no explanation outside the object):
