@@ -1,405 +1,475 @@
-'use server';
+'use client';
 
-/**
- * Server Actions for the Resume Studio page.
- *
- * All Claude calls are guarded by isLlmEnabled() and degrade gracefully when
- * ANTHROPIC_API_KEY is absent — the page renders an "AI unavailable" state
- * rather than throwing.
- *
- * Score notes:
- *   The app scores matches 0-100 (see MatchResult in types.ts). The ATS and
- *   human scores returned here use the same range for consistency; the prompt
- *   instructs Claude to stay within 0-100.
- */
-
-import { createClient } from '@/lib/supabase/server';
-import { mergeSignal, readOverrides } from '@/lib/resume/signal-merge';
-import { completeText, isLlmEnabled, SONNET_MODEL } from '@/lib/llm';
-import { excerptDescription } from '@/lib/documents/brief';
+import { useTransition, useState } from 'react';
+import Link from 'next/link';
+import { cx } from '@/components/ui';
+import { tailorResume } from './actions';
+import type { TailorMode, TailorContent, TailorHeader } from './actions';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TYPES
 // ─────────────────────────────────────────────────────────────────────────────
 
-export type TailorMode = 'polish' | 'rewrite' | 'cover_letter';
-
-export interface TailorExperience {
-  role: string;
-  org: string;
-  dates: string;
-  location: string;
-  bullets: string[];
-}
-
-export interface TailorSkillGroup {
-  label: string;
-  text: string;
-}
-
-export interface TailorHeader {
-  name:      string;
-  email?:    string;
-  phone?:    string;
-  linkedin?: string;
-  location?: string;
-}
-
-export interface TailorContent {
-  // Resume / cover letter header
-  header?: TailorHeader;
-  // Resume fields
-  summary?: string;
-  experience?: TailorExperience[];
-  education?: Array<{ degree: string; school: string; dates: string; location: string }>;
-  skills?: TailorSkillGroup[];
-  // Cover letter field
-  body?: string;
-  // Shared
-  raw: string;
-  ats_score: number;
-  human_score: number;
-  keywords_matched: string[];
-  keywords_missing: string[];
-  gap_analysis: string[];
-}
-
-export interface TailorResult {
-  content: TailorContent;
-  documentId: string | null; // null when DB save fails (non-fatal)
-}
-
-export interface TailorError {
-  error: string;
+interface JobSummary {
+  jobId:     string;
+  title:     string;
+  company:   string;
+  location:  string | null;
+  score:     number | null;
+  synopsis:  string | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// MAIN ACTION
+// SCORE HELPERS
 // ─────────────────────────────────────────────────────────────────────────────
+
+function scoreClass(score: number) {
+  if (score >= 70) return 'text-success';
+  if (score >= 50) return 'text-warning-ink';
+  return 'text-danger';
+}
+
+function scoreBgClass(score: number) {
+  if (score >= 70) return 'bg-ok-bg border-success/30';
+  if (score >= 50) return 'bg-warn-bg border-warn-line';
+  return 'bg-bad-bg border-bad-line';
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SUB-COMPONENTS
+// ─────────────────────────────────────────────────────────────────────────────
+
+function ScoreBadge({ label, score, max }: { label: string; score: number; max: number }) {
+  return (
+    <div
+      className={cx(
+        'flex flex-col items-center justify-center rounded-xl border px-5 py-3',
+        scoreBgClass(score),
+      )}
+    >
+      <span className="mb-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
+        {label}
+      </span>
+      <span className={cx('text-2xl font-bold tabular-nums', scoreClass(score))}>
+        {score}
+        <span className="text-sm font-normal text-muted">/{max}</span>
+      </span>
+    </div>
+  );
+}
+
+function KeywordChip({ word, matched }: { word: string; matched: boolean }) {
+  return (
+    <span
+      className={cx(
+        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium',
+        matched
+          ? 'border-success/30 bg-ok-bg text-success'
+          : 'border-danger/30 bg-bad-bg text-danger',
+      )}
+    >
+      <span aria-hidden className="mr-1 text-[10px]">
+        {matched ? '✓' : '✕'}
+      </span>
+      {word}
+    </span>
+  );
+}
+
+function SectionHeader({ title }: { title: string }) {
+  return (
+    <h3 className="mb-2 border-b border-border pb-1 text-[11px] font-bold uppercase tracking-[0.07em] text-muted">
+      {title}
+    </h3>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CANDIDATE HEADER
+// ─────────────────────────────────────────────────────────────────────────────
+
+function CandidateHeader({ header }: { header: TailorHeader }) {
+  const contactParts = [
+    header.email,
+    header.phone,
+    header.linkedin,
+    header.location,
+  ].filter(Boolean);
+
+  return (
+    <div className="mb-5 border-b border-border pb-4 text-center">
+      <p className="text-[17px] font-bold tracking-wide text-foreground">{header.name}</p>
+      {contactParts.length > 0 && (
+        <p className="mt-1 text-[11.5px] text-muted">
+          {contactParts.join(' · ')}
+        </p>
+      )}
+    </div>
+  );
+}
 
 /**
- * Tailors the user's resume (or writes a cover letter) against a specific job.
- *
- * Fetches everything from the database rather than trusting client-provided
- * data: the resume, profile corrections, job description, and match signals
- * are all read server-side and fed into the Claude prompt.
- *
- * Returns TailorError when the key is absent or the Claude call fails so the
- * caller can render a graceful fallback.
+ * Stanford GSB resume preview — structured content only, no raw text.
+ * Falls back to a <pre> of raw text when structured fields are absent
+ * (e.g., if the model returned a cover letter or plain-text only).
  */
-export async function tailorResume(
-  jobId: string,
-  mode: TailorMode,
-): Promise<TailorResult | TailorError> {
-  if (!jobId) return { error: 'Job ID is required.' };
+function ResumePreview({ content }: { content: TailorContent }) {
+  const hasStructured =
+    content.summary || content.experience?.length || content.education?.length;
 
-  // ── Auth ─────────────────────────────────────────────────────────────────
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: 'You must be signed in to tailor a resume.' };
-
-  // ── LLM guard ────────────────────────────────────────────────────────────
-  if (!isLlmEnabled()) {
-    return { error: 'AI tailoring is not configured on this server.' };
-  }
-
-  // ── Parallel data fetch ──────────────────────────────────────────────────
-  const [jobRow, matchRow, resumeRow, profileRow] = await Promise.all([
-    supabase
-      .from('jobs')
-      .select('title, company, location, remote_mode, description, synopsis, requirements, salary_min, salary_max, salary_currency')
-      .eq('id', jobId)
-      .maybeSingle(),
-
-    supabase
-      .from('job_matches')
-      .select('score, signals')
-      .eq('user_id', user.id)
-      .eq('job_id', jobId)
-      .maybeSingle(),
-
-    // Most recently uploaded resume for this user
-    supabase
-      .from('resumes')
-      .select('parsed, raw_text')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-
-    supabase
-      .from('profiles')
-      .select('full_name, email, resume_overrides')
-      .eq('id', user.id)
-      .maybeSingle(),
-  ]);
-
-  if (!jobRow.data) return { error: 'Job not found.' };
-  if (!resumeRow.data) {
-    return { error: 'No resume found. Upload one in Settings → Resume before tailoring.' };
-  }
-
-  const job     = jobRow.data;
-  const match   = matchRow.data;
-  const resume  = resumeRow.data;
-  const profile = profileRow.data;
-
-  // ── Merge resume signal (parsed + user corrections) ───────────────────────
-  const parsed    = resume.parsed as Parameters<typeof mergeSignal>[0];
-  const overrides = readOverrides(profile?.resume_overrides ?? null);
-  const signal    = mergeSignal(parsed, overrides);
-
-  // ── Build prompt ──────────────────────────────────────────────────────────
-  const description = excerptDescription(job.description);
-  const rawText     = typeof resume.raw_text === 'string' ? resume.raw_text.slice(0, 6000) : '';
-
-  const system = buildSystemPrompt(mode);
-  const prompt = buildUserPrompt({
-    mode,
-    candidateName:  profile?.full_name ?? null,
-    candidateEmail: profile?.email     ?? null,
-    signal,
-    rawText,
-    job: {
-      title:    job.title,
-      company:  job.company,
-      location: job.location,
-      description,
-      synopsis: job.synopsis,
-    },
-    matchScore: match?.score ?? null,
-  });
-
-  // ── Call Claude ───────────────────────────────────────────────────────────
-  const raw = await completeText({
-    model: SONNET_MODEL,
-    system,
-    prompt,
-    maxTokens: 4096,
-    label: 'resume-tailor',
-  });
-
-  if (!raw) {
-    return { error: 'AI tailoring failed. Please try again in a moment.' };
-  }
-
-  // ── Parse JSON output ─────────────────────────────────────────────────────
-  let content: TailorContent;
-  try {
-    const jsonMatch = raw.match(/```json\s*([\s\S]+?)\s*```/) ?? raw.match(/(\{[\s\S]+\})/);
-    const jsonStr   = jsonMatch ? jsonMatch[1] : raw;
-    content         = JSON.parse(jsonStr) as TailorContent;
-
-    // Clamp scores to valid range
-    content.ats_score   = Math.max(0, Math.min(100, Math.round(content.ats_score   ?? 0)));
-    content.human_score = Math.max(0, Math.min(100, Math.round(content.human_score ?? 0)));
-    content.keywords_matched ??= [];
-    content.keywords_missing ??= [];
-    content.gap_analysis     ??= [];
-    content.raw              ??= raw;
-  } catch {
-    // Couldn't parse structured JSON — still useful as raw text
-    content = {
-      raw,
-      ats_score:        0,
-      human_score:      0,
-      keywords_matched: [],
-      keywords_missing: [],
-      gap_analysis:     [],
-    };
-  }
-
-  // ── Persist to documents (best-effort) ────────────────────────────────────
-  let documentId: string | null = null;
-  try {
-    const kind = mode === 'cover_letter' ? 'cover_letter' : 'resume';
-    const { data } = await supabase
-      .from('documents')
-      .insert({
-        user_id: user.id,
-        job_id:  jobId,
-        kind,
-        status:  'draft',
-        title:   `${job.title} at ${job.company}`,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        content: content as any,
-      })
-      .select('id')
-      .single();
-    documentId = data?.id ?? null;
-  } catch (err) {
-    // Non-fatal — the tailored content is still returned to the client
-    console.error('[tailorResume] document save failed', err);
-  }
-
-  return { content, documentId };
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// PROMPT BUILDERS
-// ─────────────────────────────────────────────────────────────────────────────
-
-function buildSystemPrompt(mode: TailorMode): string {
-  const shared = `
-You are an expert resume writer following the Stanford GSB resume format and ATS best practices.
-
-STANFORD GSB FORMAT RULES (non-negotiable):
-• Single column — never two columns, never tables, never graphics
-• Fonts: Calibri or Arial, 11-12pt; minimum 0.70" margins
-• Section order: Summary → Experience → Education → Additional
-• Each role: bold either the job title OR the company name (choose whichever is more impressive for the audience — not both); dates flush right; employer + location on a separate line below
-• 3-4 bullet points per role, maximum 2 lines each
-• Bullets start with a strong past-tense action verb (Engineered, Led, Reduced, Grew…), then immediately front-load the most compelling metric or result
-• For lesser-known companies, add a single brief parenthetical description after the company name, e.g. "(Series B fintech, 120 employees)"
-• No personal pronouns; no "Responsible for"; no soft-skill fluff without evidence
-• Target length: two pages maximum
-
-SUMMARY RULES:
-• Default: 2-3 sentence prose summary conveying core brand and fit for the role
-• Exception: if the candidate's background is genuinely multi-dimensional (e.g. operator + investor, or technical + commercial), use a 2-sentence opener followed by up to 4 tightly written bullet points instead — use this sparingly and only when bullets communicate more clearly than prose
-
-ATS RULES:
-• Mirror exact keywords from the job description — do not paraphrase what the posting states
-• Use standard section headers only (see above)
-• Expand abbreviations the posting may not recognise (AI → Artificial Intelligence where ambiguous)
-• [GAP] prefix on any bullet you add that represents a skill gap the candidate is claiming — the user reviews these
-
-SCORING:
-• ats_score (0-100): percentage of important posting keywords present in the tailored document
-• human_score (0-100): overall readability, narrative coherence, and "interview call" likelihood
-• keywords_matched: array of exact terms from the posting that appear in the output
-• keywords_missing: important posting terms that could not be matched (candidate lacks them)
-• gap_analysis: one sentence per genuine gap between posting requirements and the candidate's background
-`.trim();
-
-  if (mode === 'cover_letter') {
+  if (!hasStructured && content.body) {
+    // Cover letter — render body prose
     return (
-      shared +
-      `\n\nYou are writing a COVER LETTER (not a resume). Follow the Stanford GSB two-section structure. Output JSON only — no prose outside the object.`
+      <div className="text-[13.5px] leading-relaxed text-foreground whitespace-pre-wrap">
+        {content.header && <CandidateHeader header={content.header} />}
+        {content.body}
+      </div>
+    );
+  }
+
+  if (!hasStructured) {
+    return (
+      <pre className="text-[12px] leading-relaxed text-foreground whitespace-pre-wrap font-sans">
+        {content.raw}
+      </pre>
     );
   }
 
   return (
-    shared +
-    `\n\nYou are ${mode === 'polish' ? 'lightly editing' : 'fully rewriting'} a RESUME. Output JSON only — no prose outside the object.`
+    <div className="space-y-4 text-[13.5px] leading-relaxed text-foreground font-serif">
+      {content.header && <CandidateHeader header={content.header} />}
+      {content.summary && (
+        <section>
+          <SectionHeader title="Professional Summary" />
+          <p>{content.summary}</p>
+        </section>
+      )}
+
+      {content.experience?.length ? (
+        <section>
+          <SectionHeader title="Professional Experience" />
+          <div className="space-y-4">
+            {content.experience.map((role, i) => (
+              <div key={i}>
+                <div className="flex items-baseline justify-between">
+                  <span className="font-bold">{role.role}</span>
+                  <span className="text-[12px] text-muted">{role.dates}</span>
+                </div>
+                <div className="flex items-baseline justify-between text-[12px] text-muted mb-1">
+                  <span>{role.org}</span>
+                  <span>{role.location}</span>
+                </div>
+                <ul className="space-y-0.5 list-disc list-inside">
+                  {role.bullets.map((b, j) => (
+                    <li key={j}>{b}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {content.education?.length ? (
+        <section>
+          <SectionHeader title="Education" />
+          <div className="space-y-2">
+            {content.education.map((ed, i) => (
+              <div key={i} className="flex items-baseline justify-between">
+                <div>
+                  <span className="font-medium">{ed.degree}</span>
+                  <span className="text-muted"> · {ed.school}</span>
+                </div>
+                <span className="text-[12px] text-muted">{ed.dates}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {content.skills?.length ? (
+        <section>
+          <SectionHeader title="Core Competencies & Skills" />
+          <div className="space-y-0.5">
+            {content.skills.map((group, i) => (
+              <p key={i}>
+                <span className="font-medium">{group.label}: </span>
+                {group.text}
+              </p>
+            ))}
+          </div>
+        </section>
+      ) : null}
+    </div>
   );
 }
 
-function buildUserPrompt(args: {
-  mode:           TailorMode;
-  candidateName:  string | null;
-  candidateEmail: string | null;
-  signal:         ReturnType<typeof mergeSignal>;
-  rawText:        string;
-  job: {
-    title:       string;
-    company:     string;
-    location:    string | null;
-    description: string | null;
-    synopsis:    string | null;
+// ─────────────────────────────────────────────────────────────────────────────
+// DOWNLOAD .DOCX
+// ─────────────────────────────────────────────────────────────────────────────
+
+function downloadRtf(content: TailorContent, filename: string) {
+  // RTF-escape: backslash, braces, and non-ASCII chars → \'xx hex sequences
+  const esc = (s: string) =>
+    s
+      .replace(/\\/g, '\\\\')
+      .replace(/\{/g, '\\{')
+      .replace(/\}/g, '\\}')
+      .replace(/[^\x00-\x7F]/g, (c) => {
+        const code = c.charCodeAt(0);
+        return code <= 0xff ? `\\'${code.toString(16).padStart(2, '0')}` : '?';
+      });
+
+  // RTF paragraph helpers
+  const para = (text: string, opts: { bold?: boolean; center?: boolean; fs?: number; sb?: number; sa?: number } = {}) => {
+    const { bold = false, center = false, fs = 20, sb = 0, sa = 80 } = opts;
+    const align  = center ? '\\qc' : '\\qj';
+    const before = sb ? `\\sb${sb}` : '';
+    const after  = `\\sa${sa}`;
+    const b      = bold ? '\\b ' : '';
+    return `{\\pard${align}${before}${after}\\f0\\fs${fs} ${b}${esc(text)}\\par}\n`;
   };
-  matchScore: number | null;
-}): string {
-  const { mode, candidateName, candidateEmail, signal, rawText, job, matchScore } = args;
 
-  const profileSummary = [
-    candidateName  ? `Candidate name:  ${candidateName}`  : null,
-    candidateEmail ? `Candidate email: ${candidateEmail}` : null,
-    signal.titles.length            ? `Recent titles: ${signal.titles.slice(0, 3).join(', ')}` : null,
-    signal.years_experience != null ? `Years of experience: ${signal.years_experience}` : null,
-    signal.seniority                ? `Seniority: ${signal.seniority}` : null,
-    signal.location                 ? `Location: ${signal.location}` : null,
-    signal.skills.length            ? `Skills: ${signal.skills.slice(0, 15).join(', ')}` : null,
-    signal.industries.length        ? `Industries: ${signal.industries.slice(0, 5).join(', ')}` : null,
-  ]
-    .filter(Boolean)
-    .join('\n');
+  let body = '';
 
-  const scoreNote = matchScore != null ? `\nCurrent match score: ${matchScore}/100` : '';
-
-  const jobSection = [
-    `JOB: ${job.title} at ${job.company}${job.location ? ` (${job.location})` : ''}`,
-    job.synopsis ? `Synopsis: ${job.synopsis}` : null,
-    job.description ? `\nJob Description:\n${job.description}` : null,
-  ]
-    .filter(Boolean)
-    .join('\n');
-
-  const header = `"header": {
-    "name":     "<candidate full name>",
-    "email":    "<email address>",
-    "phone":    "<phone number if found in resume, else omit>",
-    "linkedin": "<LinkedIn URL if found in resume, else omit>",
-    "location": "<City, State or City, Country>"
-  }`;
-
-  const schema =
-    mode === 'cover_letter'
-      ? `{
-  ${header},
-  "why_you_want_me": "<2-sentence opener> followed by up to 4 bullet points highlighting the most relevant skills and sector passion for this specific role",
-  "why_i_want_you": "<paragraph demonstrating genuine, specific interest in this company — reference products, culture, recent news, or industry position>",
-  "body": "<full cover letter text — begin with candidate name/contact block, then both sections, ready to send>",
-  "raw": "<plain text version for .docx export, starting with name/contact block>",
-  "ats_score": <0-100>,
-  "human_score": <0-100>,
-  "keywords_matched": ["<term>", ...],
-  "keywords_missing": ["<term>", ...],
-  "gap_analysis": ["<one sentence per gap>", ...]
-}`
-      : `{
-  ${header},
-  "summary": "<2-3 sentence professional summary; or, if the candidate's background is genuinely multi-dimensional, a 2-sentence opener + up to 4 tightly written bullet points>",
-  "experience": [
-    {
-      "role": "<Job Title>",
-      "org": "<Employer Name (brief parenthetical if lesser-known)>",
-      "dates": "<Month YYYY – Month YYYY>",
-      "location": "<City, ST>",
-      "bullets": ["<action verb + front-loaded metric/result, max 2 lines>", ...]
+  // ── Candidate header (name + contact line) ───────────────────────────────
+  const hdr = content.header;
+  if (hdr?.name) {
+    body += para(hdr.name, { bold: true, center: true, fs: 28, sa: 40 });
+    const contactParts = [hdr.email, hdr.phone, hdr.linkedin, hdr.location].filter(Boolean);
+    if (contactParts.length > 0) {
+      body += para(contactParts.join(' · '), { center: true, fs: 18, sa: 160 });
     }
-  ],
-  "education": [
-    {
-      "degree": "<Degree, Field>",
-      "school": "<Institution>",
-      "dates": "<YYYY>",
-      "location": "<City, ST>"
-    }
-  ],
-  "skills": [
-    { "label": "<Category>", "text": "<comma-separated skills>" }
-  ],
-  "raw": "<full plain-text resume for .docx export — begin with name then contact line (email · phone · linkedin · location), then Stanford GSB section order, two pages max>",
-  "ats_score": <0-100>,
-  "human_score": <0-100>,
-  "keywords_matched": ["<term>", ...],
-  "keywords_missing": ["<term>", ...],
-  "gap_analysis": ["<one sentence per gap>", ...]
-}`;
-
-  return `
-CANDIDATE PROFILE:
-${profileSummary}${scoreNote}
-
-CANDIDATE RESUME (raw text):
-${rawText || '(No resume text available — use the profile above.)'}
-
-${jobSection}
-
-TASK: ${
-    mode === 'polish'
-      ? 'Lightly edit the resume to better match this job. Preserve the candidate\'s voice and existing structure. Swap in exact keywords from the posting, tighten bullets to start with a strong verb followed immediately by a metric or result, add a brief parenthetical for any lesser-known employer, and keep the total to two pages.'
-      : mode === 'rewrite'
-        ? 'Fully rewrite the resume in Stanford GSB format, tailored for this specific role. Use 3-4 bullets per role (max 2 lines each), front-load the strongest metric right after the opening verb, add a brief parenthetical for lesser-known employers, and keep the total to two pages. Add [GAP] bullets only for skills the posting explicitly requires that you cannot find evidence of in the resume.'
-        : 'Write a cover letter in the Stanford GSB two-section structure. Section 1 — "Why You Want Me": open with 2 sentences on what makes the candidate a strong fit, then 3-4 tight bullet points on the most relevant skills and sector passion. Section 2 — "Why I Want You": one focused paragraph demonstrating specific, researched interest in this company (products, culture, recent news, or industry position). Professional and direct — no filler, no generic opener.'
   }
 
-Return ONLY valid JSON matching this schema (no markdown prose, no explanation outside the object):
-\`\`\`json
-${schema}
-\`\`\`
-`.trim();
+  // ── Body from raw text (skip lines that duplicate the header) ────────────
+  const raw   = content.raw ?? '';
+  const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
+
+  let startIdx = 0;
+  if (hdr?.name) {
+    if (lines[0]?.toLowerCase() === hdr.name.toLowerCase()) startIdx = 1;
+    if (lines[startIdx] && /[·@]/.test(lines[startIdx])) startIdx++;
+  }
+
+  for (let i = startIdx; i < lines.length; i++) {
+    const line    = lines[i];
+    const isSxHdr = /^[A-Z][A-Z\s&/–\-]{3,}$/.test(line);
+    body += isSxHdr
+      ? para(line, { bold: true, fs: 22, sb: 240, sa: 80 })
+      : para(line, { fs: 20, sa: 60 });
+  }
+
+  // Minimal RTF document — 1" margins (1440 twips), Arial font
+  const rtf =
+    `{\\rtf1\\ansi\\deff0\n` +
+    `{\\fonttbl{\\f0\\fswiss\\fcharset0 Arial;}}\n` +
+    `\\margl1440\\margr1440\\margt1440\\margb1440\n` +
+    body +
+    `}`;
+
+  const blob = new Blob([rtf], { type: 'application/rtf' });
+  const url  = URL.createObjectURL(blob);
+  const a    = Object.assign(document.createElement('a'), { href: url, download: filename });
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MAIN CLIENT COMPONENT
+// ─────────────────────────────────────────────────────────────────────────────
+
+const MODES: { key: TailorMode; label: string; desc: string }[] = [
+  { key: 'polish',       label: 'Quick Polish',  desc: 'Light keyword tuning, preserve voice' },
+  { key: 'rewrite',      label: 'Full Rewrite',  desc: 'Stanford OCS, fully restructured'     },
+  { key: 'cover_letter', label: 'Cover Letter',  desc: 'Bespoke letter for this role'         },
+];
+
+export function TailorClient({ job }: { job: JobSummary }) {
+  const [mode,    setMode]    = useState<TailorMode>('rewrite');
+  const [content, setContent] = useState<TailorContent | null>(null);
+  const [error,   setError]   = useState<string | null>(null);
+  const [isPending, start]    = useTransition();
+
+  function handleTailor() {
+    setError(null);
+    setContent(null);
+    start(async () => {
+      const result = await tailorResume(job.jobId, mode);
+      if ('error' in result) {
+        setError(result.error);
+      } else {
+        setContent(result.content);
+      }
+    });
+  }
+
+  function handleDownload() {
+    if (!content?.raw) return;
+    const kind     = mode === 'cover_letter' ? 'CoverLetter' : 'Resume';
+    const filename = `${job.company.replace(/\s+/g, '_')}_${job.title.replace(/\s+/g, '_')}_${kind}.rtf`;
+    downloadRtf(content, filename);
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* ── Job header ────────────────────────────────────────────────────── */}
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl font-bold text-foreground leading-tight">{job.title}</h1>
+          <p className="mt-0.5 text-sm text-muted">
+            {job.company}
+            {job.location ? ` · ${job.location}` : ''}
+          </p>
+          {job.synopsis && (
+            <p className="mt-2 text-[13px] text-ink-2 leading-[1.55]">{job.synopsis}</p>
+          )}
+        </div>
+        {job.score != null && (
+          <div className={cx('shrink-0 rounded-full border px-3 py-1 text-sm font-bold tabular-nums', scoreBgClass(job.score))}>
+            <span className={scoreClass(job.score)}>{job.score}</span>
+            <span className="font-normal text-muted">/100</span>
+          </div>
+        )}
+      </div>
+
+      {/* ── Mode + Tailor button ──────────────────────────────────────────── */}
+      <div className="rounded-2xl border border-border bg-surface p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          {/* Mode pills */}
+          <div className="flex rounded-lg border border-border bg-background p-0.5 gap-0.5">
+            {MODES.map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                title={opt.desc}
+                onClick={() => setMode(opt.key)}
+                className={cx(
+                  'flex-1 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-120',
+                  mode === opt.key
+                    ? 'bg-surface text-foreground shadow-sm'
+                    : 'text-muted hover:text-foreground',
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Tailor button */}
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={handleTailor}
+            className="sm:ml-auto flex items-center justify-center gap-2 rounded-xl bg-[linear-gradient(180deg,var(--accent-strong),var(--accent-dark))] px-5 py-2 text-sm font-bold text-accent-fg shadow-sm transition duration-120 hover:brightness-105 active:translate-y-px active:brightness-95 disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+          >
+            {isPending ? (
+              <>
+                <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden>
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                </svg>
+                Tailoring…
+              </>
+            ) : (
+              <>✦ Tailor with AI</>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* ── Error ────────────────────────────────────────────────────────── */}
+      {error && (
+        <p className="rounded-xl border border-danger/30 bg-bad-bg px-4 py-3 text-sm text-danger">
+          {error}
+        </p>
+      )}
+
+      {/* ── Output ───────────────────────────────────────────────────────── */}
+      {content && (
+        <>
+          {/* Scores + download */}
+          <div className="flex flex-wrap items-center gap-3">
+            <ScoreBadge label="ATS Match"    score={content.ats_score}   max={100} />
+            <ScoreBadge label="Readability"  score={content.human_score} max={100} />
+            <button
+              type="button"
+              onClick={handleDownload}
+              disabled={!content.raw}
+              className="ml-auto flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-2 text-[13px] font-semibold text-foreground transition duration-120 hover:bg-background disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+            >
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              Download .rtf
+            </button>
+          </div>
+
+          {/* Keywords */}
+          {(content.keywords_matched.length > 0 || content.keywords_missing.length > 0) && (
+            <div className="rounded-2xl border border-border bg-surface p-4">
+              <h2 className="mb-3 text-[11px] font-bold uppercase tracking-[0.07em] text-muted">
+                Keywords
+              </h2>
+              <div className="flex flex-wrap gap-1.5">
+                {content.keywords_matched.map((kw) => (
+                  <KeywordChip key={kw} word={kw} matched />
+                ))}
+                {content.keywords_missing.map((kw) => (
+                  <KeywordChip key={kw} word={kw} matched={false} />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Gap analysis */}
+          {content.gap_analysis.length > 0 && (
+            <div className="rounded-2xl border border-border bg-surface p-4">
+              <h2 className="mb-3 text-[11px] font-bold uppercase tracking-[0.07em] text-muted">
+                Gap Analysis
+              </h2>
+              <ul className="space-y-2">
+                {content.gap_analysis.map((gap, i) => (
+                  <li key={i} className="flex gap-2 text-[13.5px]">
+                    <span className="mt-[3px] shrink-0 text-warning-ink" aria-hidden>▲</span>
+                    {gap}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Preview */}
+          <div className="rounded-2xl border border-border bg-surface p-6">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-[11px] font-bold uppercase tracking-[0.07em] text-muted">
+                {mode === 'cover_letter' ? 'Cover Letter' : 'Resume'} Preview
+              </h2>
+              <span className="text-[11px] text-muted">Stanford OCS format</span>
+            </div>
+            <ResumePreview content={content} />
+          </div>
+        </>
+      )}
+
+      {/* ── Empty state ───────────────────────────────────────────────────── */}
+      {!content && !isPending && !error && (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border py-14 text-center">
+          <span className="mb-3 text-3xl" aria-hidden>✦</span>
+          <p className="text-sm text-muted max-w-xs">
+            Choose a mode and click <strong className="text-foreground">Tailor with AI</strong> to
+            generate your {mode === 'cover_letter' ? 'cover letter' : 'tailored resume'}.
+          </p>
+          <p className="mt-1 text-[12px] text-muted">Takes about 15 seconds.</p>
+        </div>
+      )}
+
+      {/* ── Back link ─────────────────────────────────────────────────────── */}
+      <p className="text-[12.5px] text-muted">
+        <Link href="/feed" className="font-medium text-accent hover:underline">
+          ← Back to feed
+        </Link>
+      </p>
+    </div>
+  );
 }
