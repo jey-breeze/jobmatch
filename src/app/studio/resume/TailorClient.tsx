@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useTransition, useState } from 'react';
@@ -215,18 +214,45 @@ async function downloadDocx(content: TailorContent, filename: string) {
   const esc = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-  // Build a single OOXML paragraph
+  // Letter paper: 12240 twips wide. 1" (1440 twip) margins each side → 9360 twip text width.
+  const TEXT_WIDTH = 9360;
+
+  /** One run of text with optional bold/size. */
+  const run = (text: string, opts: { bold?: boolean; sz?: number } = {}) => {
+    const { bold = false, sz = 20 } = opts;
+    const rpr = `<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>${bold ? '<w:b/>' : ''}<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>`;
+    return `<w:r><w:rPr>${rpr}</w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r>`;
+  };
+
+  /** A tab character as its own run (used with a right-aligned tab stop). */
+  const tabRun = () =>
+    `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr><w:tab/></w:r>`;
+
+  /**
+   * One paragraph containing pre-built run XML.
+   * Pass rightTab=true to add a flush-right tab stop at the text-width edge.
+   */
   const para = (
-    text: string,
-    opts: { bold?: boolean; center?: boolean; sz?: number; before?: number; after?: number } = {},
+    runs: string,
+    opts: { center?: boolean; before?: number; after?: number; rightTab?: boolean } = {},
   ) => {
-    const { bold = false, center = false, sz = 20, before = 0, after = 80 } = opts;
-    const jc  = center ? '<w:jc w:val="center"/>' : '<w:jc w:val="both"/>';
-    const rpr = `<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>${bold ? '<w:b/>' : ''}<w:sz w:val="${sz}"/>`;
+    const { center = false, before = 0, after = 80, rightTab = false } = opts;
+    const jc   = center ? '<w:jc w:val="center"/>' : '<w:jc w:val="both"/>';
+    const tabs = rightTab
+      ? `<w:tabs><w:tab w:val="right" w:pos="${TEXT_WIDTH}"/></w:tabs>`
+      : '';
     return (
-      `<w:p><w:pPr>${jc}<w:spacing w:before="${before}" w:after="${after}"/>` +
-      `<w:rPr>${rpr}</w:rPr></w:pPr>` +
-      `<w:r><w:rPr>${rpr}</w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>`
+      `<w:p><w:pPr>${jc}<w:spacing w:before="${before}" w:after="${after}"/>${tabs}</w:pPr>${runs}</w:p>`
+    );
+  };
+
+  /** Section header: ALL-CAPS small bold text with a hairline rule below. */
+  const sectionHeader = (title: string) => {
+    const pBdr = `<w:pBdr><w:bottom w:val="single" w:sz="4" w:space="1" w:color="999999"/></w:pBdr>`;
+    const rpr  = `<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:b/><w:sz w:val="18"/><w:szCs w:val="18"/>`;
+    return (
+      `<w:p><w:pPr><w:jc w:val="both"/><w:spacing w:before="280" w:after="60"/>${pBdr}</w:pPr>` +
+      `<w:r><w:rPr>${rpr}</w:rPr><w:t>${esc(title.toUpperCase())}</w:t></w:r></w:p>`
     );
   };
 
@@ -235,27 +261,88 @@ async function downloadDocx(content: TailorContent, filename: string) {
   // ── Candidate header ──────────────────────────────────────────────────────
   const hdr = content.header;
   if (hdr?.name) {
-    bodyXml += para(hdr.name, { bold: true, center: true, sz: 28, after: 40 });
-    const contactParts = [hdr.email, hdr.phone, hdr.linkedin, hdr.location].filter(Boolean);
+    bodyXml += para(run(hdr.name, { bold: true, sz: 28 }), { center: true, after: 40 });
+    const contactParts = [hdr.email, hdr.phone, hdr.linkedin, hdr.location].filter(
+      (x): x is string => Boolean(x),
+    );
     if (contactParts.length > 0) {
-      bodyXml += para(contactParts.join(' · '), { center: true, sz: 18, after: 160 });
+      bodyXml += para(run(contactParts.join(' · '), { sz: 18 }), { center: true, after: 180 });
     }
   }
 
-  // ── Body from raw text (skip header lines already rendered above) ─────────
-  const raw   = content.raw ?? '';
-  const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
-  let startIdx = 0;
-  if (hdr?.name) {
-    if (lines[0]?.toLowerCase() === hdr.name.toLowerCase()) startIdx = 1;
-    if (lines[startIdx] && /[·@]/.test(lines[startIdx])) startIdx++;
-  }
-  for (let i = startIdx; i < lines.length; i++) {
-    const line    = lines[i];
-    const isSxHdr = /^[A-Z][A-Z\s&/–\-]{3,}$/.test(line);
-    bodyXml += isSxHdr
-      ? para(line, { bold: true, sz: 22, before: 240, after: 80 })
-      : para(line, { sz: 20, after: 60 });
+  const hasStructured = content.summary || content.experience?.length || content.education?.length;
+
+  if (hasStructured) {
+    // ── Summary ─────────────────────────────────────────────────────────────
+    if (content.summary) {
+      bodyXml += sectionHeader('Summary');
+      bodyXml += para(run(content.summary), { after: 60 });
+    }
+
+    // ── Experience ───────────────────────────────────────────────────────────
+    if (content.experience?.length) {
+      bodyXml += sectionHeader('Experience');
+      for (const role of content.experience) {
+        // Bold title (left) + dates (right) on one line
+        bodyXml += para(
+          run(role.role, { bold: true }) + tabRun() + run(role.dates),
+          { rightTab: true, before: 140, after: 20 },
+        );
+        // Org (left) + location (right) on next line
+        bodyXml += para(
+          run(role.org, { sz: 19 }) + tabRun() + run(role.location, { sz: 19 }),
+          { rightTab: true, after: 50 },
+        );
+        // Bullets
+        for (const bullet of role.bullets) {
+          const text = /^[•\-–]/.test(bullet.trimStart())
+            ? bullet.trimStart().slice(1).trimStart()
+            : bullet;
+          bodyXml += para(run('• ' + text), { after: 40 });
+        }
+      }
+    }
+
+    // ── Education ────────────────────────────────────────────────────────────
+    if (content.education?.length) {
+      bodyXml += sectionHeader('Education');
+      for (const ed of content.education) {
+        bodyXml += para(
+          run(ed.degree, { bold: true }) + tabRun() + run(ed.dates),
+          { rightTab: true, before: 100, after: 20 },
+        );
+        bodyXml += para(
+          run(ed.school, { sz: 19 }) + tabRun() + run(ed.location ?? '', { sz: 19 }),
+          { rightTab: true, after: 60 },
+        );
+      }
+    }
+
+    // ── Skills ───────────────────────────────────────────────────────────────
+    if (content.skills?.length) {
+      bodyXml += sectionHeader('Additional Information');
+      for (const group of content.skills) {
+        bodyXml += para(
+          run(group.label + ': ', { bold: true }) + run(group.text),
+          { after: 40 },
+        );
+      }
+    }
+  } else if (content.body) {
+    // Cover letter — render body prose line by line
+    const lines = content.body.split('\n').map((l) => l.trim());
+    for (const line of lines) {
+      bodyXml += para(run(line || ' '), { after: line ? 60 : 20 });
+    }
+  } else {
+    // Last-resort: raw text fallback
+    const lines = (content.raw ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+    for (const line of lines) {
+      const isSxHdr = /^[A-Z][A-Z\s&/–\-]{3,}$/.test(line);
+      bodyXml += isSxHdr
+        ? para(run(line, { bold: true, sz: 22 }), { before: 240, after: 80 })
+        : para(run(line), { after: 60 });
+    }
   }
 
   // ── Assemble OOXML files ─────────────────────────────────────────────────
@@ -263,7 +350,7 @@ async function downloadDocx(content: TailorContent, filename: string) {
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
     `<w:body>${bodyXml}` +
-    `<w:sectPr><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>` +
+    `<w:sectPr><w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080"/></w:sectPr>` +
     `</w:body></w:document>`;
 
   const contentTypes =
