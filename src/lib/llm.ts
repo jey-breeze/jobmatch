@@ -22,7 +22,7 @@ export const HAIKU_MODEL = 'claude-haiku-4-5';
  * or dense two-column résumé scan. Roughly 2x Haiku's cost per page, so it is
  * only reached after Haiku returns nothing usable, never by default.
  */
-export const SONNET_MODEL = 'claude-sonnet-5';
+export const SONNET_MODEL = 'claude-sonnet-4-5';
 /**
  * Model for guarded structured calls (scoring cold-start, resume parsing). On
  * Haiku for cost — these are frequent, low-stakes calls, and both callers fall
