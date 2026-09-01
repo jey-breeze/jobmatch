@@ -3,20 +3,20 @@
 import { useTransition, useState } from 'react';
 import Link from 'next/link';
 import { cx } from '@/components/ui';
-import { tailorResume, renderTailoredDoc } from './actions';
-import type { TailorMode, TailorContent, DocFormat } from './actions';
+import { tailorResume } from './actions';
+import type { TailorMode, TailorContent, TailorHeader } from './actions';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TYPES
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface JobSummary {
-  jobId: string;
-  title: string;
-  company: string;
-  location: string | null;
-  score: number | null;
-  synopsis: string | null;
+  jobId:     string;
+  title:     string;
+  company:   string;
+  location:  string | null;
+  score:     number | null;
+  synopsis:  string | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -84,8 +84,32 @@ function SectionHeader({ title }: { title: string }) {
   );
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// CANDIDATE HEADER
+// ─────────────────────────────────────────────────────────────────────────────
+
+function CandidateHeader({ header }: { header: TailorHeader }) {
+  const contactParts = [
+    header.email,
+    header.phone,
+    header.linkedin,
+    header.location,
+  ].filter(Boolean);
+
+  return (
+    <div className="mb-5 border-b border-border pb-4 text-center">
+      <p className="text-[17px] font-bold tracking-wide text-foreground">{header.name}</p>
+      {contactParts.length > 0 && (
+        <p className="mt-1 text-[11.5px] text-muted">
+          {contactParts.join(' · ')}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /**
- * Stanford OCS resume preview — structured content only, no raw text.
+ * Stanford GSB resume preview — structured content only, no raw text.
  * Falls back to a <pre> of raw text when structured fields are absent
  * (e.g., if the model returned a cover letter or plain-text only).
  */
@@ -97,6 +121,7 @@ function ResumePreview({ content }: { content: TailorContent }) {
     // Cover letter — render body prose
     return (
       <div className="text-[13.5px] leading-relaxed text-foreground whitespace-pre-wrap">
+        {content.header && <CandidateHeader header={content.header} />}
         {content.body}
       </div>
     );
@@ -112,6 +137,7 @@ function ResumePreview({ content }: { content: TailorContent }) {
 
   return (
     <div className="space-y-4 text-[13.5px] leading-relaxed text-foreground font-serif">
+      {content.header && <CandidateHeader header={content.header} />}
       {content.summary && (
         <section>
           <SectionHeader title="Professional Summary" />
@@ -179,40 +205,78 @@ function ResumePreview({ content }: { content: TailorContent }) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// DOWNLOAD BUTTON
+// DOWNLOAD .DOCX
 // ─────────────────────────────────────────────────────────────────────────────
 
-function DownloadButton({
-  label,
-  busy,
-  disabled,
-  onClick,
-}: {
-  label: string;
-  busy: boolean;
-  disabled: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-2 text-[13px] font-semibold text-foreground transition duration-120 hover:bg-background disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-    >
-      {busy ? (
-        <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden>
-          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-        </svg>
-      ) : (
-        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-        </svg>
-      )}
-      {label}
-    </button>
-  );
+function downloadDocx(content: TailorContent, filename: string) {
+  const esc = (s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  // Helper: build a single <w:p> with configurable style options
+  const p = (
+    text: string,
+    opts: { bold?: boolean; center?: boolean; sz?: number; before?: number; after?: number } = {},
+  ) => {
+    const { bold = false, center = false, sz = 20, before = 0, after = 40 } = opts;
+    const jc = center ? '<w:jc w:val="center"/>' : '<w:jc w:val="both"/>';
+    return (
+      `<w:p><w:pPr>${jc}<w:spacing w:before="${before}" w:after="${after}"/></w:pPr>` +
+      `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>` +
+      `${bold ? '<w:b/>' : ''}<w:sz w:val="${sz}"/></w:rPr>` +
+      `<w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>`
+    );
+  };
+
+  let paragraphs = '';
+
+  // ── Candidate header block (name + contact line) ──────────────────────────
+  // Use the structured header when Claude returned it; otherwise try to parse
+  // the first two lines of raw text as name / contact.
+  const hdr = content.header;
+  if (hdr?.name) {
+    paragraphs += p(hdr.name, { bold: true, center: true, sz: 28, after: 16 });
+    const contactParts = [hdr.email, hdr.phone, hdr.linkedin, hdr.location].filter(Boolean);
+    if (contactParts.length > 0) {
+      paragraphs += p(contactParts.join(' · '), { center: true, sz: 18, after: 80 });
+    }
+  }
+
+  // ── Body from raw text ────────────────────────────────────────────────────
+  // Skip the first line(s) when they duplicate the structured header above.
+  const raw   = content.raw ?? '';
+  const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
+
+  let startIdx = 0;
+  if (hdr?.name) {
+    // Skip name line (case-insensitive match so minor whitespace differences don't matter)
+    if (lines[0]?.toLowerCase() === hdr.name.toLowerCase()) startIdx = 1;
+    // Skip contact line if it looks like an email/contact row (contains · or @)
+    if (lines[startIdx] && /[·@]/.test(lines[startIdx])) startIdx++;
+  }
+
+  for (let i = startIdx; i < lines.length; i++) {
+    const line     = lines[i];
+    const isSxHdr  = /^[A-Z][A-Z\s&/–\-]{3,}$/.test(line);
+    if (isSxHdr) {
+      paragraphs += p(line, { bold: true, sz: 22, before: 120, after: 60 });
+    } else {
+      paragraphs += p(line);
+    }
+  }
+
+  const xml =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
+    `<w:body><w:sectPr><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>` +
+    `${paragraphs}</w:body></w:document>`;
+
+  const blob = new Blob([xml], {
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  });
+  const url = URL.createObjectURL(blob);
+  const a   = Object.assign(document.createElement('a'), { href: url, download: filename });
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -220,20 +284,16 @@ function DownloadButton({
 // ─────────────────────────────────────────────────────────────────────────────
 
 const MODES: { key: TailorMode; label: string; desc: string }[] = [
-  { key: 'polish', label: 'Quick Polish', desc: 'Light keyword tuning, preserve voice' },
-  { key: 'rewrite', label: 'Full Rewrite', desc: 'Stanford OCS, fully restructured' },
-  { key: 'cover_letter', label: 'Cover Letter', desc: 'Bespoke letter for this role' },
+  { key: 'polish',       label: 'Quick Polish',  desc: 'Light keyword tuning, preserve voice' },
+  { key: 'rewrite',      label: 'Full Rewrite',  desc: 'Stanford OCS, fully restructured'     },
+  { key: 'cover_letter', label: 'Cover Letter',  desc: 'Bespoke letter for this role'         },
 ];
 
 export function TailorClient({ job }: { job: JobSummary }) {
-  const [mode, setMode] = useState<TailorMode>('rewrite');
+  const [mode,    setMode]    = useState<TailorMode>('rewrite');
   const [content, setContent] = useState<TailorContent | null>(null);
-  // The mode the current `content` was generated with — used for the output
-  // label and the download, so toggling the picker afterwards can't mislabel it.
-  const [resultMode, setResultMode] = useState<TailorMode>('rewrite');
-  const [error, setError] = useState<string | null>(null);
-  const [downloading, setDownloading] = useState<DocFormat | null>(null);
-  const [isPending, start] = useTransition();
+  const [error,   setError]   = useState<string | null>(null);
+  const [isPending, start]    = useTransition();
 
   function handleTailor() {
     setError(null);
@@ -243,41 +303,16 @@ export function TailorClient({ job }: { job: JobSummary }) {
       if ('error' in result) {
         setError(result.error);
       } else {
-        setResultMode(mode);
         setContent(result.content);
       }
     });
   }
 
-  async function handleDownload(format: DocFormat) {
-    if (!content) return;
-    setDownloading(format);
-    setError(null);
-    try {
-      const res = await renderTailoredDoc({
-        content,
-        mode: resultMode,
-        jobTitle: job.title,
-        company: job.company,
-        format,
-      });
-      if ('error' in res) {
-        setError(res.error);
-        return;
-      }
-      const bytes = Uint8Array.from(atob(res.base64), (c) => c.charCodeAt(0));
-      const blob = new Blob([bytes], { type: res.mime });
-      const url = URL.createObjectURL(blob);
-      const a = Object.assign(document.createElement('a'), { href: url, download: res.filename });
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch {
-      setError('Download failed. Please try again.');
-    } finally {
-      setDownloading(null);
-    }
+  function handleDownload() {
+    if (!content?.raw) return;
+    const kind     = mode === 'cover_letter' ? 'CoverLetter' : 'Resume';
+    const filename = `${job.company.replace(/\s+/g, '_')}_${job.title.replace(/\s+/g, '_')}_${kind}.docx`;
+    downloadDocx(content, filename);
   }
 
   return (
@@ -295,12 +330,7 @@ export function TailorClient({ job }: { job: JobSummary }) {
           )}
         </div>
         {job.score != null && (
-          <div
-            className={cx(
-              'shrink-0 rounded-full border px-3 py-1 text-sm font-bold tabular-nums',
-              scoreBgClass(job.score),
-            )}
-          >
+          <div className={cx('shrink-0 rounded-full border px-3 py-1 text-sm font-bold tabular-nums', scoreBgClass(job.score))}>
             <span className={scoreClass(job.score)}>{job.score}</span>
             <span className="font-normal text-muted">/100</span>
           </div>
@@ -364,22 +394,19 @@ export function TailorClient({ job }: { job: JobSummary }) {
         <>
           {/* Scores + download */}
           <div className="flex flex-wrap items-center gap-3">
-            <ScoreBadge label="ATS Match" score={content.ats_score} max={100} />
-            <ScoreBadge label="Readability" score={content.human_score} max={100} />
-            <div className="ml-auto flex items-center gap-2">
-              <DownloadButton
-                label="PDF"
-                busy={downloading === 'pdf'}
-                disabled={downloading !== null}
-                onClick={() => handleDownload('pdf')}
-              />
-              <DownloadButton
-                label="Word"
-                busy={downloading === 'docx'}
-                disabled={downloading !== null}
-                onClick={() => handleDownload('docx')}
-              />
-            </div>
+            <ScoreBadge label="ATS Match"    score={content.ats_score}   max={100} />
+            <ScoreBadge label="Readability"  score={content.human_score} max={100} />
+            <button
+              type="button"
+              onClick={handleDownload}
+              disabled={!content.raw}
+              className="ml-auto flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-2 text-[13px] font-semibold text-foreground transition duration-120 hover:bg-background disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+            >
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              Download .docx
+            </button>
           </div>
 
           {/* Keywords */}
@@ -408,9 +435,7 @@ export function TailorClient({ job }: { job: JobSummary }) {
               <ul className="space-y-2">
                 {content.gap_analysis.map((gap, i) => (
                   <li key={i} className="flex gap-2 text-[13.5px]">
-                    <span className="mt-[3px] shrink-0 text-warning-ink" aria-hidden>
-                      ▲
-                    </span>
+                    <span className="mt-[3px] shrink-0 text-warning-ink" aria-hidden>▲</span>
                     {gap}
                   </li>
                 ))}
@@ -422,7 +447,7 @@ export function TailorClient({ job }: { job: JobSummary }) {
           <div className="rounded-2xl border border-border bg-surface p-6">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-[11px] font-bold uppercase tracking-[0.07em] text-muted">
-                {resultMode === 'cover_letter' ? 'Cover Letter' : 'Resume'} Preview
+                {mode === 'cover_letter' ? 'Cover Letter' : 'Resume'} Preview
               </h2>
               <span className="text-[11px] text-muted">Stanford OCS format</span>
             </div>
@@ -434,9 +459,7 @@ export function TailorClient({ job }: { job: JobSummary }) {
       {/* ── Empty state ───────────────────────────────────────────────────── */}
       {!content && !isPending && !error && (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border py-14 text-center">
-          <span className="mb-3 text-3xl" aria-hidden>
-            ✦
-          </span>
+          <span className="mb-3 text-3xl" aria-hidden>✦</span>
           <p className="text-sm text-muted max-w-xs">
             Choose a mode and click <strong className="text-foreground">Tailor with AI</strong> to
             generate your {mode === 'cover_letter' ? 'cover letter' : 'tailored resume'}.
