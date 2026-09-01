@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useTransition, useState } from 'react';
@@ -208,69 +209,94 @@ function ResumePreview({ content }: { content: TailorContent }) {
 // DOWNLOAD .DOCX
 // ─────────────────────────────────────────────────────────────────────────────
 
-function downloadRtf(content: TailorContent, filename: string) {
-  // RTF-escape: backslash, braces, and non-ASCII chars → \'xx hex sequences
-  const esc = (s: string) =>
-    s
-      .replace(/\\/g, '\\\\')
-      .replace(/\{/g, '\\{')
-      .replace(/\}/g, '\\}')
-      .replace(/[^\x00-\x7F]/g, (c) => {
-        const code = c.charCodeAt(0);
-        return code <= 0xff ? `\\'${code.toString(16).padStart(2, '0')}` : '?';
-      });
+async function downloadDocx(content: TailorContent, filename: string) {
+  const JSZip = (await import('jszip')).default;
 
-  // RTF paragraph helpers
-  const para = (text: string, opts: { bold?: boolean; center?: boolean; fs?: number; sb?: number; sa?: number } = {}) => {
-    const { bold = false, center = false, fs = 20, sb = 0, sa = 80 } = opts;
-    const align  = center ? '\\qc' : '\\qj';
-    const before = sb ? `\\sb${sb}` : '';
-    const after  = `\\sa${sa}`;
-    const b      = bold ? '\\b ' : '';
-    return `{\\pard${align}${before}${after}\\f0\\fs${fs} ${b}${esc(text)}\\par}\n`;
+  const esc = (s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  // Build a single OOXML paragraph
+  const para = (
+    text: string,
+    opts: { bold?: boolean; center?: boolean; sz?: number; before?: number; after?: number } = {},
+  ) => {
+    const { bold = false, center = false, sz = 20, before = 0, after = 80 } = opts;
+    const jc  = center ? '<w:jc w:val="center"/>' : '<w:jc w:val="both"/>';
+    const rpr = `<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>${bold ? '<w:b/>' : ''}<w:sz w:val="${sz}"/>`;
+    return (
+      `<w:p><w:pPr>${jc}<w:spacing w:before="${before}" w:after="${after}"/>` +
+      `<w:rPr>${rpr}</w:rPr></w:pPr>` +
+      `<w:r><w:rPr>${rpr}</w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>`
+    );
   };
 
-  let body = '';
+  let bodyXml = '';
 
-  // ── Candidate header (name + contact line) ───────────────────────────────
+  // ── Candidate header ──────────────────────────────────────────────────────
   const hdr = content.header;
   if (hdr?.name) {
-    body += para(hdr.name, { bold: true, center: true, fs: 28, sa: 40 });
+    bodyXml += para(hdr.name, { bold: true, center: true, sz: 28, after: 40 });
     const contactParts = [hdr.email, hdr.phone, hdr.linkedin, hdr.location].filter(Boolean);
     if (contactParts.length > 0) {
-      body += para(contactParts.join(' · '), { center: true, fs: 18, sa: 160 });
+      bodyXml += para(contactParts.join(' · '), { center: true, sz: 18, after: 160 });
     }
   }
 
-  // ── Body from raw text (skip lines that duplicate the header) ────────────
+  // ── Body from raw text (skip header lines already rendered above) ─────────
   const raw   = content.raw ?? '';
   const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
-
   let startIdx = 0;
   if (hdr?.name) {
     if (lines[0]?.toLowerCase() === hdr.name.toLowerCase()) startIdx = 1;
     if (lines[startIdx] && /[·@]/.test(lines[startIdx])) startIdx++;
   }
-
   for (let i = startIdx; i < lines.length; i++) {
     const line    = lines[i];
     const isSxHdr = /^[A-Z][A-Z\s&/–\-]{3,}$/.test(line);
-    body += isSxHdr
-      ? para(line, { bold: true, fs: 22, sb: 240, sa: 80 })
-      : para(line, { fs: 20, sa: 60 });
+    bodyXml += isSxHdr
+      ? para(line, { bold: true, sz: 22, before: 240, after: 80 })
+      : para(line, { sz: 20, after: 60 });
   }
 
-  // Minimal RTF document — 1" margins (1440 twips), Arial font
-  const rtf =
-    `{\\rtf1\\ansi\\deff0\n` +
-    `{\\fonttbl{\\f0\\fswiss\\fcharset0 Arial;}}\n` +
-    `\\margl1440\\margr1440\\margt1440\\margb1440\n` +
-    body +
-    `}`;
+  // ── Assemble OOXML files ─────────────────────────────────────────────────
+  const documentXml =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
+    `<w:body>${bodyXml}` +
+    `<w:sectPr><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>` +
+    `</w:body></w:document>`;
 
-  const blob = new Blob([rtf], { type: 'application/rtf' });
-  const url  = URL.createObjectURL(blob);
-  const a    = Object.assign(document.createElement('a'), { href: url, download: filename });
+  const contentTypes =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+    `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+    `<Default Extension="xml" ContentType="application/xml"/>` +
+    `<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>` +
+    `</Types>`;
+
+  const packageRels =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+    `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>` +
+    `</Relationships>`;
+
+  const wordRels =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>`;
+
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', contentTypes);
+  zip.file('_rels/.rels', packageRels);
+  zip.file('word/document.xml', documentXml);
+  zip.file('word/_rels/document.xml.rels', wordRels);
+
+  const blob = await zip.generateAsync({
+    type: 'blob',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  });
+
+  const url = URL.createObjectURL(blob);
+  const a   = Object.assign(document.createElement('a'), { href: url, download: filename });
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -307,8 +333,8 @@ export function TailorClient({ job }: { job: JobSummary }) {
   function handleDownload() {
     if (!content?.raw) return;
     const kind     = mode === 'cover_letter' ? 'CoverLetter' : 'Resume';
-    const filename = `${job.company.replace(/\s+/g, '_')}_${job.title.replace(/\s+/g, '_')}_${kind}.rtf`;
-    downloadRtf(content, filename);
+    const filename = `${job.company.replace(/\s+/g, '_')}_${job.title.replace(/\s+/g, '_')}_${kind}.docx`;
+    void downloadDocx(content, filename);
   }
 
   return (
@@ -401,7 +427,7 @@ export function TailorClient({ job }: { job: JobSummary }) {
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
               </svg>
-              Download .rtf
+              Download .docx
             </button>
           </div>
 
