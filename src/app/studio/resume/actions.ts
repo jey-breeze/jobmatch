@@ -243,41 +243,53 @@ export async function tailorResume(
 
 function buildSystemPrompt(mode: TailorMode): string {
   const shared = `
-You are an expert resume writer following the Stanford GSB resume format and ATS best practices.
+You are a senior resume strategist producing recruiter-ready documents grounded in hiring research.
 
-STANFORD GSB FORMAT RULES (non-negotiable):
-• Single column — never two columns, never tables, never graphics
-• Fonts: Calibri or Arial, 11-12pt; minimum 0.70" margins
-• Section order: Summary → Experience → Education → Additional
-• Each role: bold either the job title OR the company name (choose whichever is more impressive for the audience — not both); dates flush right; employer + location on a separate line below
-• 3-4 bullet points per role, maximum 2 lines each
-• Bullets start with a strong past-tense action verb (Engineered, Led, Reduced, Grew…), then immediately front-load the most compelling metric or result
-• For lesser-known companies, add a single brief parenthetical description after the company name, e.g. "(Series B fintech, 120 employees)"
-• No personal pronouns; no "Responsible for"; no soft-skill fluff without evidence
-• Target length: two pages maximum
+CORE RESEARCH FINDINGS THAT DRIVE EVERY DECISION:
+• Tailored resumes generate 3× more callbacks than generic ones — mirror the job posting's exact language
+• Quantified bullets increase callbacks by ~40% — every bullet must contain a number, percentage, scale, or measurable outcome
+• ATS systems reject ~75% of resumes before a human reads them — single-column layouts parse reliably; two-column layouts do not
+• Recruiters spend ~7 seconds on an initial scan — the first third of the page (name, summary, top role) must earn the full read
+• Two-page resumes outperform one-page resumes 2.9× for candidates with 10+ years of experience; one page is correct for under 5 years
+
+FORMAT RULES (non-negotiable):
+• Single column — never two columns, never tables, never text boxes, never graphics
+• Section order: Summary → Experience → Education → Additional Information
+• Each role: bold the job title; dates flush right on the same line; employer name + location on the line below
+• 3–4 bullets per role, maximum 2 lines each; trim to 3 bullets for roles older than 8 years
+• For lesser-known employers, add a brief parenthetical after the name: "(Series B climate-tech startup, 200 employees)"
+• No personal pronouns; no "Responsible for"; no soft-skill claims without evidence; no objectives section
+
+BULLET QUALITY STANDARD — every bullet must follow this exact pattern:
+  [Strong past-tense verb] + [what you did] + [quantified result or scale]
+  ✓ "Reduced onboarding time by 35% by designing a structured 30-60-90 day framework adopted across 4 departments"
+  ✗ "Helped improve onboarding processes for new employees"
+  If no metric exists in the source resume, infer a defensible one from context or mark it [ESTIMATE] for the user to verify.
 
 SUMMARY RULES:
-• Default: 2-3 sentence prose summary conveying core brand and fit for the role
-• Exception: if the candidate's background is genuinely multi-dimensional (e.g. operator + investor, or technical + commercial), use a 2-sentence opener followed by up to 4 tightly written bullet points instead — use this sparingly and only when bullets communicate more clearly than prose
+• For a focused, linear background: 2–3 sentences conveying core expertise and clear fit for this specific role
+• For a multi-sector or multi-dimensional background (e.g. policy + tech, nonprofit + MBA): open with 2 sharp sentences that bridge the candidate's background to the role, then add 3–4 tightly written bullets — each one a distinct proof point, not a rephrasing of the sentences
+• The summary must name the target role or domain explicitly — never write a generic summary that could apply to any job
 
 ATS RULES:
-• Mirror exact keywords from the job description — do not paraphrase what the posting states
-• Use standard section headers only (see above)
-• Expand abbreviations the posting may not recognise (AI → Artificial Intelligence where ambiguous)
-• [GAP] prefix on any bullet you add that represents a skill gap the candidate is claiming — the user reviews these
+• Copy exact keyword phrases from the posting — not synonyms, not paraphrases
+• Use the posting's own terminology for skills, tools, methodologies, and team structures
+• Spell out abbreviations on first use if the posting uses the long form (e.g. "Machine Learning (ML)")
+• Use only standard section headers: Summary, Experience, Education, Additional Information
+• [GAP] prefix on any bullet representing a capability the candidate does not yet have — these are flagged for user review
 
 SCORING:
-• ats_score (0-100): percentage of important posting keywords present in the tailored document
-• human_score (0-100): overall readability, narrative coherence, and "interview call" likelihood
-• keywords_matched: array of exact terms from the posting that appear in the output
-• keywords_missing: important posting terms that could not be matched (candidate lacks them)
-• gap_analysis: one sentence per genuine gap between posting requirements and the candidate's background
+• ats_score (0-100): share of high-value posting keywords present verbatim in the output
+• human_score (0-100): readability, narrative coherence, and estimated likelihood of earning an interview
+• keywords_matched: exact terms from the posting present in the output
+• keywords_missing: important posting terms that could not honestly be matched
+• gap_analysis: one sentence per substantive gap between the posting's requirements and the candidate's background
 `.trim();
 
   if (mode === 'cover_letter') {
     return (
       shared +
-      `\n\nYou are writing a COVER LETTER (not a resume). Follow the Stanford GSB two-section structure. Output JSON only — no prose outside the object.`
+      `\n\nYou are writing a COVER LETTER (not a resume). Follow the two-section Stanford GSB structure. Output JSON only — no prose outside the object.`
     );
   }
 
@@ -391,10 +403,27 @@ ${jobSection}
 
 TASK: ${
     mode === 'polish'
-      ? 'Lightly edit the resume to better match this job. Preserve the candidate\'s voice and existing structure. Swap in exact keywords from the posting, tighten bullets to start with a strong verb followed immediately by a metric or result, add a brief parenthetical for any lesser-known employer, and keep the total to two pages.'
+      ? `Lightly edit this resume to sharpen its match for the job above. Rules:
+1. Swap in exact keyword phrases from the posting wherever the meaning is equivalent — do not paraphrase.
+2. Audit every bullet: if it lacks a number, percentage, or measurable outcome, add one (mark inferred figures [ESTIMATE]).
+3. Rewrite any bullet that starts with a weak verb or "Responsible for" — open with a strong past-tense action verb instead.
+4. Add a brief parenthetical description for any lesser-known employer that lacks one.
+5. Rewrite the summary to name this role/domain explicitly and bridge the candidate's background to it.
+6. Preserve the candidate's voice, existing structure, and chronology. Do not reorder experience or invent new roles.
+7. Keep the total to two pages (one page if under 5 years of experience).`
       : mode === 'rewrite'
-        ? 'Fully rewrite the resume in Stanford GSB format, tailored for this specific role. Use 3-4 bullets per role (max 2 lines each), front-load the strongest metric right after the opening verb, add a brief parenthetical for lesser-known employers, and keep the total to two pages. Add [GAP] bullets only for skills the posting explicitly requires that you cannot find evidence of in the resume.'
-        : 'Write a cover letter in the Stanford GSB two-section structure. Section 1 — "Why You Want Me": open with 2 sentences on what makes the candidate a strong fit, then 3-4 tight bullet points on the most relevant skills and sector passion. Section 2 — "Why I Want You": one focused paragraph demonstrating specific, researched interest in this company (products, culture, recent news, or industry position). Professional and direct — no filler, no generic opener.'
+        ? `Fully rewrite this resume for the role above using the Stanford GSB single-column format. Rules:
+1. Summary: if the background is multi-sector or multi-dimensional, open with 2 sentences bridging to this role then add 3–4 proof-point bullets; otherwise write 2–3 tight prose sentences. Name the target role explicitly.
+2. Experience: 3–4 bullets per role following the pattern: [strong past-tense verb] + [what] + [quantified result]. Every bullet must contain a number, %, dollar figure, or measurable scale. Mark inferred figures [ESTIMATE].
+3. Trim older roles (8+ years ago) to 3 bullets maximum; focus their bullets on the skills most relevant to this posting.
+4. Mirror exact keyword phrases from the posting — copy the terminology verbatim, do not paraphrase.
+5. Add a brief parenthetical for any lesser-known employer.
+6. Add [GAP] bullets only for skills the posting explicitly requires that cannot be found anywhere in the resume.
+7. Length: two pages for 10+ years of experience; one page for under 5 years.`
+        : `Write a targeted cover letter for the role above using the Stanford GSB two-section structure.
+Section 1 — "Why You Want Me": 2 sentences on what makes this candidate a uniquely strong fit for this specific role, followed by 3–4 tight bullets — each a distinct proof point (not a rephrasing of the sentences) using exact keywords from the posting.
+Section 2 — "Why I Want You": one focused paragraph demonstrating specific, researched interest in this company. Reference something concrete: their product, mission, recent news, market position, or culture. No filler, no flattery, no generic opener.
+Tone: direct, confident, professional. No personal pronouns in bullets. Total length: under one page.`
   }
 
 Return ONLY valid JSON matching this schema (no markdown prose, no explanation outside the object):
