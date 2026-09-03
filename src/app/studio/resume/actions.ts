@@ -163,21 +163,26 @@ export async function tailorResume(
     signal,
     rawText,
     job: {
-      title:    job.title,
-      company:  job.company,
-      location: job.location,
+      title:        job.title,
+      company:      job.company,
+      location:     job.location,
       description,
-      synopsis: job.synopsis,
+      synopsis:     job.synopsis,
+      requirements: typeof job.requirements === 'string' ? job.requirements : null,
     },
     matchScore: match?.score ?? null,
   });
 
   // ── Call Claude ───────────────────────────────────────────────────────────
+  // Full rewrite produces a complete two-page resume as structured JSON plus a
+  // plain-text duplicate in "raw" — that can easily exceed 4 k tokens. Polish
+  // and cover letter stay at 4096; rewrite gets 8000 to avoid mid-JSON truncation.
+  const maxTokens = mode === 'rewrite' ? 8000 : 4096;
   const raw = await completeText({
     model: SONNET_MODEL,
     system,
     prompt,
-    maxTokens: 4096,
+    maxTokens,
     label: 'resume-tailor',
   });
 
@@ -267,9 +272,15 @@ BULLET QUALITY STANDARD — every bullet must follow this exact pattern:
   If no metric exists in the source resume, infer a defensible one from context or mark it [ESTIMATE] for the user to verify.
 
 SUMMARY RULES:
-• For a focused, linear background: 2–3 sentences conveying core expertise and clear fit for this specific role
-• For a multi-sector or multi-dimensional background (e.g. policy + tech, nonprofit + MBA): open with 2 sharp sentences that bridge the candidate's background to the role, then add 3–4 tightly written bullets — each one a distinct proof point, not a rephrasing of the sentences
-• The summary must name the target role or domain explicitly — never write a generic summary that could apply to any job
+• Length: exactly 5–6 printed lines maximum — no exceptions. This is the single most important formatting constraint on the summary.
+• Write pure prose only — no bullet points, no dashes, no lists inside the summary block
+• Every sentence must earn its place: if it could appear on any resume for any job, cut it
+• Sentence 1: candidate's title/level + years of experience + the most relevant domain strength — written for THIS role specifically
+• Sentence 2: the single most compelling proof point (quantified if possible) that maps directly to what the posting asks for
+• Sentence 3 (optional, only if it adds new information): a credential, tool, or dimension the reader cannot infer from the first two sentences
+• Never use the word "pivoting" or any language that signals the candidate lacks experience — lead with strengths, not gaps
+• Mirror the exact job title or domain phrase from the posting in the first sentence
+• Do not restate experience that is already visible in the Experience section — the summary previews; it does not repeat
 
 ATS RULES:
 • Copy exact keyword phrases from the posting — not synonyms, not paraphrases
@@ -306,15 +317,17 @@ function buildUserPrompt(args: {
   signal:         ReturnType<typeof mergeSignal>;
   rawText:        string;
   job: {
-    title:       string;
-    company:     string;
-    location:    string | null;
-    description: string | null;
-    synopsis:    string | null;
+    title:        string;
+    company:      string;
+    location:     string | null;
+    description:  string | null;
+    synopsis:     string | null;
+    requirements: string | null;
   };
   matchScore: number | null;
 }): string {
   const { mode, candidateName, candidateEmail, signal, rawText, job, matchScore } = args;
+
 
   const profileSummary = [
     candidateName  ? `Candidate name:  ${candidateName}`  : null,
@@ -335,15 +348,24 @@ function buildUserPrompt(args: {
     `JOB: ${job.title} at ${job.company}${job.location ? ` (${job.location})` : ''}`,
     job.synopsis ? `Synopsis: ${job.synopsis}` : null,
     job.description ? `\nJob Description:\n${job.description}` : null,
+    // Requirements section is the densest source of ATS keywords — include it
+    // separately so the model can't miss it even when description is long.
+    job.requirements ? `\nKey Requirements (high-value ATS keywords — mirror these verbatim):\n${job.requirements}` : null,
   ]
     .filter(Boolean)
     .join('\n');
 
+  // Contact info comes from the raw resume text — name/email may also be in
+  // the profile above, but phone and LinkedIn must be scanned from the raw text.
+  const contactNote = candidateName
+    ? `NOTE — header contact extraction: name is "${candidateName}", email is "${candidateEmail ?? 'scan raw text'}". Scan the raw resume text carefully for a phone number and LinkedIn URL (e.g. linkedin.com/in/...) and include them in the header. If not found leave those keys out.`
+    : `NOTE — header contact extraction: scan the raw resume text carefully for the candidate's name, email, phone number, and LinkedIn URL (e.g. linkedin.com/in/...) and include whatever is present in the header.`;
+
   const header = `"header": {
     "name":     "<candidate full name>",
     "email":    "<email address>",
-    "phone":    "<phone number if found in resume, else omit>",
-    "linkedin": "<LinkedIn URL if found in resume, else omit>",
+    "phone":    "<phone number — scan raw resume text; omit if not found>",
+    "linkedin": "<LinkedIn URL — scan raw resume text for linkedin.com/in/...; omit if not found>",
     "location": "<City, State or City, Country>"
   }`;
 
@@ -363,7 +385,7 @@ function buildUserPrompt(args: {
 }`
       : `{
   ${header},
-  "summary": "<2-3 sentence professional summary; or, if the candidate's background is genuinely multi-dimensional, a 2-sentence opener + up to 4 tightly written bullet points>",
+  "summary": "<5–6 lines of pure prose, no bullets. Sentence 1: title/level + strongest relevant credential for THIS role. Sentence 2: best quantified proof point. Optional sentence 3: a unique credential or dimension the reader cannot infer from the rest. Every word must earn its place — cut anything generic.>",
   "experience": [
     {
       "role": "<Job Title>",
@@ -408,12 +430,12 @@ TASK: ${
 2. Audit every bullet: if it lacks a number, percentage, or measurable outcome, add one (mark inferred figures [ESTIMATE]).
 3. Rewrite any bullet that starts with a weak verb or "Responsible for" — open with a strong past-tense action verb instead.
 4. Add a brief parenthetical description for any lesser-known employer that lacks one.
-5. Rewrite the summary to name this role/domain explicitly and bridge the candidate's background to it.
+5. Rewrite the summary as 5–6 lines of pure prose (no bullets) that names this role explicitly, leads with the strongest transferable credential, and ties directly to what the posting asks for.
 6. Preserve the candidate's voice, existing structure, and chronology. Do not reorder experience or invent new roles.
 7. Keep the total to two pages (one page if under 5 years of experience).`
       : mode === 'rewrite'
         ? `Fully rewrite this resume for the role above using the Stanford GSB single-column format. Rules:
-1. Summary: if the background is multi-sector or multi-dimensional, open with 2 sentences bridging to this role then add 3–4 proof-point bullets; otherwise write 2–3 tight prose sentences. Name the target role explicitly.
+1. Summary: write 5–6 lines of pure prose — no bullets, no lists. Name the target role or domain explicitly in sentence 1. Lead with the candidate's strongest relevant credential. Every sentence must be specific to this posting; cut anything generic. Do not use the word "pivoting."
 2. Experience: 3–4 bullets per role following the pattern: [strong past-tense verb] + [what] + [quantified result]. Every bullet must contain a number, %, dollar figure, or measurable scale. Mark inferred figures [ESTIMATE].
 3. Trim older roles (8+ years ago) to 3 bullets maximum; focus their bullets on the skills most relevant to this posting.
 4. Mirror exact keyword phrases from the posting — copy the terminology verbatim, do not paraphrase.
@@ -425,6 +447,8 @@ Section 1 — "Why You Want Me": 2 sentences on what makes this candidate a uniq
 Section 2 — "Why I Want You": one focused paragraph demonstrating specific, researched interest in this company. Reference something concrete: their product, mission, recent news, market position, or culture. No filler, no flattery, no generic opener.
 Tone: direct, confident, professional. No personal pronouns in bullets. Total length: under one page.`
   }
+
+${contactNote}
 
 Return ONLY valid JSON matching this schema (no markdown prose, no explanation outside the object):
 \`\`\`json
