@@ -3,8 +3,14 @@
 import { useTransition, useState } from 'react';
 import Link from 'next/link';
 import { cx } from '@/components/ui';
-import { tailorResume } from './actions';
-import type { TailorMode, TailorContent, TailorHeader } from './actions';
+import { tailorResume, generateCoverLetters } from './actions';
+import type {
+  TailorMode,
+  TailorContent,
+  TailorHeader,
+  CoverLetterStyle,
+  CoverLetterOutput,
+} from './actions';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TYPES
@@ -110,15 +116,13 @@ function CandidateHeader({ header }: { header: TailorHeader }) {
 
 /**
  * Stanford GSB resume preview — structured content only, no raw text.
- * Falls back to a <pre> of raw text when structured fields are absent
- * (e.g., if the model returned a cover letter or plain-text only).
+ * Falls back to a <pre> of raw text when structured fields are absent.
  */
 function ResumePreview({ content }: { content: TailorContent }) {
   const hasStructured =
     content.summary || content.experience?.length || content.education?.length;
 
   if (!hasStructured && content.body) {
-    // Cover letter — render body prose
     return (
       <div className="text-[13.5px] leading-relaxed text-foreground whitespace-pre-wrap">
         {content.header && <CandidateHeader header={content.header} />}
@@ -283,17 +287,14 @@ async function downloadDocx(content: TailorContent, filename: string) {
     if (content.experience?.length) {
       bodyXml += sectionHeader('Experience');
       for (const role of content.experience) {
-        // Bold title (left) + dates (right) on one line
         bodyXml += para(
           run(role.role, { bold: true }) + tabRun() + run(role.dates),
           { rightTab: true, before: 140, after: 20 },
         );
-        // Org (left) + location (right) on next line
         bodyXml += para(
           run(role.org, { sz: 19 }) + tabRun() + run(role.location, { sz: 19 }),
           { rightTab: true, after: 50 },
         );
-        // Bullets
         for (const bullet of role.bullets) {
           const text = /^[•\-–]/.test(bullet.trimStart())
             ? bullet.trimStart().slice(1).trimStart()
@@ -389,20 +390,196 @@ async function downloadDocx(content: TailorContent, filename: string) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// MAIN CLIENT COMPONENT
+// COVER LETTER BUILDER
+// ─────────────────────────────────────────────────────────────────────────────
+
+const COVER_LETTER_STYLES: { key: CoverLetterStyle; label: string; desc: string }[] = [
+  { key: 'concise',   label: 'Concise',   desc: '150–200 words · executive tone'   },
+  { key: 'standard',  label: 'Standard',  desc: '290–330 words · warm & polished'  },
+  { key: 'assertive', label: 'Assertive', desc: '240–270 words · bold & direct'    },
+];
+
+function CoverLetterBuilder({ job }: { job: JobSummary }) {
+  const [activeStyle, setActiveStyle] = useState<CoverLetterStyle>('standard');
+  const [output,      setOutput]      = useState<CoverLetterOutput | null>(null);
+  const [error,       setError]       = useState<string | null>(null);
+  const [isPending,   start]          = useTransition();
+
+  function handleGenerate() {
+    setError(null);
+    setOutput(null);
+    start(async () => {
+      const result = await generateCoverLetters(job.jobId);
+      if ('error' in result) {
+        setError(result.error);
+      } else {
+        setOutput(result.output);
+      }
+    });
+  }
+
+  const activeVariant = output?.variants.find((v) => v.style === activeStyle) ?? output?.variants[0] ?? null;
+
+  function handleDownload() {
+    if (!activeVariant || !output) return;
+    const content: TailorContent = {
+      header:           output.header,
+      body:             activeVariant.body,
+      raw:              activeVariant.body,
+      ats_score:        0,
+      human_score:      0,
+      keywords_matched: output.keywords_matched,
+      keywords_missing: output.keywords_missing,
+      gap_analysis:     [],
+    };
+    const slug = `${job.company.replace(/\s+/g, '_')}_${job.title.replace(/\s+/g, '_')}`;
+    void downloadDocx(content, `${slug}_CoverLetter_${activeVariant.styleLabel}.docx`);
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Generate button panel */}
+      <div className="rounded-2xl border border-border bg-surface p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div>
+            <p className="text-sm font-semibold text-foreground">Cover Letter Builder</p>
+            <p className="text-[12.5px] text-muted">
+              Generates three style variants simultaneously — pick the one that fits
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={handleGenerate}
+            className="sm:ml-auto flex items-center justify-center gap-2 rounded-xl bg-[linear-gradient(180deg,var(--accent-strong),var(--accent-dark))] px-5 py-2 text-sm font-bold text-accent-fg shadow-sm transition duration-120 hover:brightness-105 active:translate-y-px active:brightness-95 disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+          >
+            {isPending ? (
+              <>
+                <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden>
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                </svg>
+                Generating…
+              </>
+            ) : (
+              <>✦ Generate Cover Letters</>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Error */}
+      {error && (
+        <p className="rounded-xl border border-danger/30 bg-bad-bg px-4 py-3 text-sm text-danger">
+          {error}
+        </p>
+      )}
+
+      {/* Output */}
+      {output && (
+        <>
+          {/* Style tabs + download */}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex rounded-lg border border-border bg-background p-0.5 gap-0.5">
+              {COVER_LETTER_STYLES.map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  title={tab.desc}
+                  onClick={() => setActiveStyle(tab.key)}
+                  className={cx(
+                    'flex-1 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-120',
+                    activeStyle === tab.key
+                      ? 'bg-surface text-foreground shadow-sm'
+                      : 'text-muted hover:text-foreground',
+                  )}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            {activeVariant && (
+              <span className="text-[12px] text-muted">~{activeVariant.wordCount} words</span>
+            )}
+            <button
+              type="button"
+              onClick={handleDownload}
+              disabled={!activeVariant}
+              className="ml-auto flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-2 text-[13px] font-semibold text-foreground transition duration-120 hover:bg-background disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+            >
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              Download .docx
+            </button>
+          </div>
+
+          {/* Keywords */}
+          {(output.keywords_matched.length > 0 || output.keywords_missing.length > 0) && (
+            <div className="rounded-2xl border border-border bg-surface p-4">
+              <h2 className="mb-3 text-[11px] font-bold uppercase tracking-[0.07em] text-muted">
+                Keywords
+              </h2>
+              <div className="flex flex-wrap gap-1.5">
+                {output.keywords_matched.map((kw) => (
+                  <KeywordChip key={kw} word={kw} matched />
+                ))}
+                {output.keywords_missing.map((kw) => (
+                  <KeywordChip key={kw} word={kw} matched={false} />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Letter preview */}
+          {activeVariant && (
+            <div className="rounded-2xl border border-border bg-surface p-6">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-[11px] font-bold uppercase tracking-[0.07em] text-muted">
+                  {activeVariant.styleLabel} Cover Letter
+                </h2>
+                <span className="text-[11px] text-muted">
+                  {COVER_LETTER_STYLES.find((t) => t.key === activeStyle)?.desc}
+                </span>
+              </div>
+              <div className="text-[13.5px] leading-relaxed text-foreground font-serif">
+                {output.header && <CandidateHeader header={output.header} />}
+                <p className="whitespace-pre-wrap">{activeVariant.body}</p>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Empty state */}
+      {!output && !isPending && !error && (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border py-14 text-center">
+          <span className="mb-3 text-3xl" aria-hidden>✉</span>
+          <p className="text-sm text-muted max-w-xs">
+            Click <strong className="text-foreground">Generate Cover Letters</strong> to create
+            three style variants tailored to this role.
+          </p>
+          <p className="mt-1 text-[12px] text-muted">Takes about 20 seconds.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RESUME TAILOR PANEL
 // ─────────────────────────────────────────────────────────────────────────────
 
 const MODES: { key: TailorMode; label: string; desc: string }[] = [
-  { key: 'polish',       label: 'Quick Polish',  desc: 'Light keyword tuning, preserve voice' },
-  { key: 'rewrite',      label: 'Full Rewrite',  desc: 'Stanford OCS, fully restructured'     },
-  { key: 'cover_letter', label: 'Cover Letter',  desc: 'Bespoke letter for this role'         },
+  { key: 'polish',  label: 'Quick Polish', desc: 'Light keyword tuning, preserve voice'  },
+  { key: 'rewrite', label: 'Full Rewrite', desc: 'Stanford OCS, fully restructured'      },
 ];
 
-export function TailorClient({ job }: { job: JobSummary }) {
-  const [mode,    setMode]    = useState<TailorMode>('rewrite');
-  const [content, setContent] = useState<TailorContent | null>(null);
-  const [error,   setError]   = useState<string | null>(null);
-  const [isPending, start]    = useTransition();
+function ResumeTailor({ job }: { job: JobSummary }) {
+  const [mode,      setMode]    = useState<TailorMode>('rewrite');
+  const [content,   setContent] = useState<TailorContent | null>(null);
+  const [error,     setError]   = useState<string | null>(null);
+  const [isPending, start]      = useTransition();
 
   function handleTailor() {
     setError(null);
@@ -419,34 +596,13 @@ export function TailorClient({ job }: { job: JobSummary }) {
 
   function handleDownload() {
     if (!content?.raw) return;
-    const kind     = mode === 'cover_letter' ? 'CoverLetter' : 'Resume';
-    const filename = `${job.company.replace(/\s+/g, '_')}_${job.title.replace(/\s+/g, '_')}_${kind}.docx`;
-    void downloadDocx(content, filename);
+    const slug     = `${job.company.replace(/\s+/g, '_')}_${job.title.replace(/\s+/g, '_')}`;
+    void downloadDocx(content, `${slug}_Resume.docx`);
   }
 
   return (
     <div className="space-y-5">
-      {/* ── Job header ────────────────────────────────────────────────────── */}
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-bold text-foreground leading-tight">{job.title}</h1>
-          <p className="mt-0.5 text-sm text-muted">
-            {job.company}
-            {job.location ? ` · ${job.location}` : ''}
-          </p>
-          {job.synopsis && (
-            <p className="mt-2 text-[13px] text-ink-2 leading-[1.55]">{job.synopsis}</p>
-          )}
-        </div>
-        {job.score != null && (
-          <div className={cx('shrink-0 rounded-full border px-3 py-1 text-sm font-bold tabular-nums', scoreBgClass(job.score))}>
-            <span className={scoreClass(job.score)}>{job.score}</span>
-            <span className="font-normal text-muted">/100</span>
-          </div>
-        )}
-      </div>
-
-      {/* ── Mode + Tailor button ──────────────────────────────────────────── */}
+      {/* Mode + Tailor button */}
       <div className="rounded-2xl border border-border bg-surface p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           {/* Mode pills */}
@@ -491,20 +647,20 @@ export function TailorClient({ job }: { job: JobSummary }) {
         </div>
       </div>
 
-      {/* ── Error ────────────────────────────────────────────────────────── */}
+      {/* Error */}
       {error && (
         <p className="rounded-xl border border-danger/30 bg-bad-bg px-4 py-3 text-sm text-danger">
           {error}
         </p>
       )}
 
-      {/* ── Output ───────────────────────────────────────────────────────── */}
+      {/* Output */}
       {content && (
         <>
           {/* Scores + download */}
           <div className="flex flex-wrap items-center gap-3">
-            <ScoreBadge label="ATS Match"    score={content.ats_score}   max={100} />
-            <ScoreBadge label="Readability"  score={content.human_score} max={100} />
+            <ScoreBadge label="ATS Match"   score={content.ats_score}   max={100} />
+            <ScoreBadge label="Readability" score={content.human_score} max={100} />
             <button
               type="button"
               onClick={handleDownload}
@@ -556,7 +712,7 @@ export function TailorClient({ job }: { job: JobSummary }) {
           <div className="rounded-2xl border border-border bg-surface p-6">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-[11px] font-bold uppercase tracking-[0.07em] text-muted">
-                {mode === 'cover_letter' ? 'Cover Letter' : 'Resume'} Preview
+                Resume Preview
               </h2>
               <span className="text-[11px] text-muted">Stanford OCS format</span>
             </div>
@@ -565,16 +721,81 @@ export function TailorClient({ job }: { job: JobSummary }) {
         </>
       )}
 
-      {/* ── Empty state ───────────────────────────────────────────────────── */}
+      {/* Empty state */}
       {!content && !isPending && !error && (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border py-14 text-center">
           <span className="mb-3 text-3xl" aria-hidden>✦</span>
           <p className="text-sm text-muted max-w-xs">
             Choose a mode and click <strong className="text-foreground">Tailor with AI</strong> to
-            generate your {mode === 'cover_letter' ? 'cover letter' : 'tailored resume'}.
+            generate your tailored resume.
           </p>
           <p className="mt-1 text-[12px] text-muted">Takes about 15 seconds.</p>
         </div>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MAIN CLIENT COMPONENT
+// ─────────────────────────────────────────────────────────────────────────────
+
+type TopTab = 'resume' | 'cover_letter';
+
+const TOP_TABS: { key: TopTab; label: string }[] = [
+  { key: 'resume',       label: 'Resume Tailor'        },
+  { key: 'cover_letter', label: 'Cover Letter Builder' },
+];
+
+export function TailorClient({ job }: { job: JobSummary }) {
+  const [topTab, setTopTab] = useState<TopTab>('resume');
+
+  return (
+    <div className="space-y-5">
+      {/* ── Job header ────────────────────────────────────────────────────── */}
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl font-bold text-foreground leading-tight">{job.title}</h1>
+          <p className="mt-0.5 text-sm text-muted">
+            {job.company}
+            {job.location ? ` · ${job.location}` : ''}
+          </p>
+          {job.synopsis && (
+            <p className="mt-2 text-[13px] text-ink-2 leading-[1.55]">{job.synopsis}</p>
+          )}
+        </div>
+        {job.score != null && (
+          <div className={cx('shrink-0 rounded-full border px-3 py-1 text-sm font-bold tabular-nums', scoreBgClass(job.score))}>
+            <span className={scoreClass(job.score)}>{job.score}</span>
+            <span className="font-normal text-muted">/100</span>
+          </div>
+        )}
+      </div>
+
+      {/* ── Top-level tab switcher ────────────────────────────────────────── */}
+      <div className="flex rounded-xl border border-border bg-background p-1 gap-1">
+        {TOP_TABS.map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setTopTab(tab.key)}
+            className={cx(
+              'flex-1 rounded-lg px-4 py-2 text-sm font-semibold transition-colors duration-120',
+              topTab === tab.key
+                ? 'bg-surface text-foreground shadow-sm'
+                : 'text-muted hover:text-foreground',
+            )}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* ── Tab content ──────────────────────────────────────────────────── */}
+      {topTab === 'resume' ? (
+        <ResumeTailor job={job} />
+      ) : (
+        <CoverLetterBuilder job={job} />
       )}
 
       {/* ── Back link ─────────────────────────────────────────────────────── */}
