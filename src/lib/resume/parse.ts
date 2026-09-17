@@ -87,7 +87,7 @@ export async function parseResumeText(
       schema: resumeSignalSchema,
       system: SYSTEM_PROMPT,
       prompt: `Resume text:\n\n${trimmed.slice(0, 20_000)}`,
-      effort: 'medium',
+      
       label: 'resume-parse',
     });
 
