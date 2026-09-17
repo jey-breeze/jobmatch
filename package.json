@@ -31,6 +31,10 @@
     "unpdf": "^1.8.0",
     "zod": "^4.4.3"
   },
+  "allowScripts": {
+    "esbuild": true,
+    "unrs-resolver": true
+  },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
