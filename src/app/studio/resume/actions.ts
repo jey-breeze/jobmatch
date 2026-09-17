@@ -47,12 +47,16 @@ export interface TailorHeader {
 }
 
 export interface TailorContent {
+  // Resume / cover letter header
   header?: TailorHeader;
+  // Resume fields
   summary?: string;
   experience?: TailorExperience[];
   education?: Array<{ degree: string; school: string; dates: string; location: string }>;
   skills?: TailorSkillGroup[];
+  // Cover letter field
   body?: string;
+  // Shared
   raw: string;
   ats_score: number;
   human_score: number;
@@ -63,7 +67,7 @@ export interface TailorContent {
 
 export interface TailorResult {
   content: TailorContent;
-  documentId: string | null;
+  documentId: string | null; // null when DB save fails (non-fatal)
 }
 
 export interface TailorError {
@@ -77,6 +81,7 @@ export type CoverLetterStyle = 'concise' | 'standard' | 'assertive';
 export interface CoverLetterVariant {
   style:      CoverLetterStyle;
   styleLabel: string;
+  /** Full letter text, ready to send. */
   body:       string;
   wordCount:  number;
 }
@@ -123,22 +128,35 @@ const CoverLetterOutputSchema = z.object({
 // RESUME TAILOR ACTION
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Tailors the user's resume against a specific job.
+ *
+ * Fetches everything from the database rather than trusting client-provided
+ * data: the resume, profile corrections, job description, and match signals
+ * are all read server-side and fed into the Claude prompt.
+ *
+ * Returns TailorError when the key is absent or the Claude call fails so the
+ * caller can render a graceful fallback.
+ */
 export async function tailorResume(
   jobId: string,
   mode: TailorMode,
 ): Promise<TailorResult | TailorError> {
   if (!jobId) return { error: 'Job ID is required.' };
 
+  // ── Auth ─────────────────────────────────────────────────────────────────
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: 'You must be signed in to tailor a resume.' };
 
+  // ── LLM guard ────────────────────────────────────────────────────────────
   if (!isLlmEnabled()) {
     return { error: 'AI tailoring is not configured on this server.' };
   }
 
+  // ── Parallel data fetch ──────────────────────────────────────────────────
   const [jobRow, matchRow, resumeRow, profileRow] = await Promise.all([
     supabase
       .from('jobs')
@@ -153,6 +171,7 @@ export async function tailorResume(
       .eq('job_id', jobId)
       .maybeSingle(),
 
+    // Most recently uploaded resume for this user
     supabase
       .from('resumes')
       .select('parsed, raw_text')
@@ -178,10 +197,12 @@ export async function tailorResume(
   const resume  = resumeRow.data;
   const profile = profileRow.data;
 
+  // ── Merge resume signal (parsed + user corrections) ───────────────────────
   const parsed    = resume.parsed as Parameters<typeof mergeSignal>[0];
   const overrides = readOverrides(profile?.resume_overrides ?? null);
   const signal    = mergeSignal(parsed, overrides);
 
+  // ── Build prompt ──────────────────────────────────────────────────────────
   const description = excerptDescription(job.description);
   const rawText     = typeof resume.raw_text === 'string' ? resume.raw_text.slice(0, 6000) : '';
 
@@ -203,6 +224,10 @@ export async function tailorResume(
     matchScore: match?.score ?? null,
   });
 
+  // ── Call Claude ───────────────────────────────────────────────────────────
+  // Full rewrite produces a complete two-page resume as structured JSON plus a
+  // plain-text duplicate in "raw" — that can easily exceed 4 k tokens. Polish
+  // stays at 4096; rewrite gets 8000 to avoid mid-JSON truncation.
   const maxTokens = mode === 'rewrite' ? 8000 : 4096;
   const raw = await completeText({
     model: SONNET_MODEL,
@@ -216,12 +241,14 @@ export async function tailorResume(
     return { error: 'AI tailoring failed. Please try again in a moment.' };
   }
 
+  // ── Parse JSON output ─────────────────────────────────────────────────────
   let content: TailorContent;
   try {
     const jsonMatch = raw.match(/```json\s*([\s\S]+?)\s*```/) ?? raw.match(/(\{[\s\S]+\})/);
     const jsonStr   = jsonMatch ? jsonMatch[1] : raw;
     content         = JSON.parse(jsonStr) as TailorContent;
 
+    // Clamp scores to valid range
     content.ats_score   = Math.max(0, Math.min(100, Math.round(content.ats_score   ?? 0)));
     content.human_score = Math.max(0, Math.min(100, Math.round(content.human_score ?? 0)));
     content.keywords_matched ??= [];
@@ -229,6 +256,7 @@ export async function tailorResume(
     content.gap_analysis     ??= [];
     content.raw              ??= raw;
   } catch {
+    // Couldn't parse structured JSON — still useful as raw text
     content = {
       raw,
       ats_score:        0,
@@ -239,6 +267,7 @@ export async function tailorResume(
     };
   }
 
+  // ── Persist to documents (best-effort) ────────────────────────────────────
   let documentId: string | null = null;
   try {
     const { data } = await supabase
@@ -256,6 +285,7 @@ export async function tailorResume(
       .single();
     documentId = data?.id ?? null;
   } catch (err) {
+    // Non-fatal — the tailored content is still returned to the client
     console.error('[tailorResume] document save failed', err);
   }
 
@@ -266,21 +296,31 @@ export async function tailorResume(
 // COVER LETTER BUILDER ACTION
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Generates three cover letter style variants in a single Claude call.
+ *
+ * Reuses the same data-fetch pattern as tailorResume. Returns Concise,
+ * Standard, and Assertive variants simultaneously so the user can compare
+ * and download whichever fits best.
+ */
 export async function generateCoverLetters(
   jobId: string,
 ): Promise<CoverLetterBuilderResult | CoverLetterBuilderError> {
   if (!jobId) return { error: 'Job ID is required.' };
 
+  // ── Auth ─────────────────────────────────────────────────────────────────
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: 'You must be signed in to generate cover letters.' };
 
+  // ── LLM guard ────────────────────────────────────────────────────────────
   if (!isLlmEnabled()) {
     return { error: 'AI generation is not configured on this server.' };
   }
 
+  // ── Parallel data fetch ──────────────────────────────────────────────────
   const [jobRow, matchRow, resumeRow, profileRow] = await Promise.all([
     supabase
       .from('jobs')
@@ -320,10 +360,12 @@ export async function generateCoverLetters(
   const resume  = resumeRow.data;
   const profile = profileRow.data;
 
+  // ── Merge resume signal ───────────────────────────────────────────────────
   const parsed    = resume.parsed as Parameters<typeof mergeSignal>[0];
   const overrides = readOverrides(profile?.resume_overrides ?? null);
   const signal    = mergeSignal(parsed, overrides);
 
+  // ── Build prompt ──────────────────────────────────────────────────────────
   const description = excerptDescription(job.description);
   const rawText     = typeof resume.raw_text === 'string' ? resume.raw_text.slice(0, 6000) : '';
 
@@ -344,16 +386,16 @@ export async function generateCoverLetters(
     matchScore: match?.score ?? null,
   });
 
-  // Use structured() so the SDK handles JSON extraction reliably.
-  // Multi-paragraph letter bodies with apostrophes and newlines would break
-  // manual JSON.parse — structured output avoids that entirely.
+  // ── Call Claude ───────────────────────────────────────────────────────────
+  // Three variants × ~300 words each, plus JSON overhead → ~5000 tokens is safe.
+  // Use structured() so the SDK handles JSON extraction — avoids parse failures
+  // caused by unescaped newlines or quotes in multi-paragraph letter bodies.
   const result = await structured({
     schema:    CoverLetterOutputSchema,
     model:     SONNET_MODEL,
     system,
     prompt,
     maxTokens: 5000,
-    effort:    'medium',
     label:     'cover-letter-builder',
   });
 
@@ -368,6 +410,7 @@ export async function generateCoverLetters(
     variants:         result.variants         ?? [],
   };
 
+  // ── Persist to documents (best-effort) ────────────────────────────────────
   let documentId: string | null = null;
   try {
     const { data } = await supabase
@@ -489,11 +532,15 @@ function buildUserPrompt(args: {
     `JOB: ${job.title} at ${job.company}${job.location ? ` (${job.location})` : ''}`,
     job.synopsis ? `Synopsis: ${job.synopsis}` : null,
     job.description ? `\nJob Description:\n${job.description}` : null,
+    // Requirements section is the densest source of ATS keywords — include it
+    // separately so the model can't miss it even when description is long.
     job.requirements ? `\nKey Requirements (high-value ATS keywords — mirror these verbatim):\n${job.requirements}` : null,
   ]
     .filter(Boolean)
     .join('\n');
 
+  // Contact info comes from the raw resume text — name/email may also be in
+  // the profile above, but phone and LinkedIn must be scanned from the raw text.
   const contactNote = candidateName
     ? `NOTE — header contact extraction: name is "${candidateName}", email is "${candidateEmail ?? 'scan raw text'}". Scan the raw resume text carefully for a phone number and LinkedIn URL (e.g. linkedin.com/in/...) and include them in the header. If not found leave those keys out.`
     : `NOTE — header contact extraction: scan the raw resume text carefully for the candidate's name, email, phone number, and LinkedIn URL (e.g. linkedin.com/in/...) and include whatever is present in the header.`;
