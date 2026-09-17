@@ -96,7 +96,7 @@ export async function scoreJobWithLlm(
     schema: MatchSchema,
     system: SYSTEM,
     prompt: `## Candidate\n${describeProfile(matchProfile)}\n\n## Job listing\n${describeJob(job)}`,
-    effort: 'low',
+   
     maxTokens: 2048,
     label: 'match-score',
   });
