@@ -15,7 +15,8 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { mergeSignal, readOverrides } from '@/lib/resume/signal-merge';
-import { completeText, isLlmEnabled, SONNET_MODEL } from '@/lib/llm';
+import { z } from 'zod';
+import { completeText, isLlmEnabled, structured, SONNET_MODEL } from '@/lib/llm';
 import { excerptDescription } from '@/lib/documents/brief';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -46,16 +47,12 @@ export interface TailorHeader {
 }
 
 export interface TailorContent {
-  // Resume / cover letter header
   header?: TailorHeader;
-  // Resume fields
   summary?: string;
   experience?: TailorExperience[];
   education?: Array<{ degree: string; school: string; dates: string; location: string }>;
   skills?: TailorSkillGroup[];
-  // Cover letter field
   body?: string;
-  // Shared
   raw: string;
   ats_score: number;
   human_score: number;
@@ -66,7 +63,7 @@ export interface TailorContent {
 
 export interface TailorResult {
   content: TailorContent;
-  documentId: string | null; // null when DB save fails (non-fatal)
+  documentId: string | null;
 }
 
 export interface TailorError {
@@ -80,7 +77,6 @@ export type CoverLetterStyle = 'concise' | 'standard' | 'assertive';
 export interface CoverLetterVariant {
   style:      CoverLetterStyle;
   styleLabel: string;
-  /** Full letter text, ready to send. */
   body:       string;
   wordCount:  number;
 }
@@ -101,39 +97,48 @@ export interface CoverLetterBuilderError {
   error: string;
 }
 
+// ── Zod schemas for structured output (SDK handles JSON parsing reliably) ─────
+
+const CoverLetterVariantSchema = z.object({
+  style:      z.enum(['concise', 'standard', 'assertive']),
+  styleLabel: z.string(),
+  body:       z.string(),
+  wordCount:  z.number(),
+});
+
+const CoverLetterOutputSchema = z.object({
+  header: z.object({
+    name:     z.string(),
+    email:    z.string().optional(),
+    phone:    z.string().optional(),
+    linkedin: z.string().optional(),
+    location: z.string().optional(),
+  }),
+  variants:         z.array(CoverLetterVariantSchema),
+  keywords_matched: z.array(z.string()),
+  keywords_missing: z.array(z.string()),
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // RESUME TAILOR ACTION
 // ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * Tailors the user's resume against a specific job.
- *
- * Fetches everything from the database rather than trusting client-provided
- * data: the resume, profile corrections, job description, and match signals
- * are all read server-side and fed into the Claude prompt.
- *
- * Returns TailorError when the key is absent or the Claude call fails so the
- * caller can render a graceful fallback.
- */
 export async function tailorResume(
   jobId: string,
   mode: TailorMode,
 ): Promise<TailorResult | TailorError> {
   if (!jobId) return { error: 'Job ID is required.' };
 
-  // ── Auth ─────────────────────────────────────────────────────────────────
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: 'You must be signed in to tailor a resume.' };
 
-  // ── LLM guard ────────────────────────────────────────────────────────────
   if (!isLlmEnabled()) {
     return { error: 'AI tailoring is not configured on this server.' };
   }
 
-  // ── Parallel data fetch ──────────────────────────────────────────────────
   const [jobRow, matchRow, resumeRow, profileRow] = await Promise.all([
     supabase
       .from('jobs')
@@ -148,7 +153,6 @@ export async function tailorResume(
       .eq('job_id', jobId)
       .maybeSingle(),
 
-    // Most recently uploaded resume for this user
     supabase
       .from('resumes')
       .select('parsed, raw_text')
@@ -174,12 +178,10 @@ export async function tailorResume(
   const resume  = resumeRow.data;
   const profile = profileRow.data;
 
-  // ── Merge resume signal (parsed + user corrections) ───────────────────────
   const parsed    = resume.parsed as Parameters<typeof mergeSignal>[0];
   const overrides = readOverrides(profile?.resume_overrides ?? null);
   const signal    = mergeSignal(parsed, overrides);
 
-  // ── Build prompt ──────────────────────────────────────────────────────────
   const description = excerptDescription(job.description);
   const rawText     = typeof resume.raw_text === 'string' ? resume.raw_text.slice(0, 6000) : '';
 
@@ -201,10 +203,6 @@ export async function tailorResume(
     matchScore: match?.score ?? null,
   });
 
-  // ── Call Claude ───────────────────────────────────────────────────────────
-  // Full rewrite produces a complete two-page resume as structured JSON plus a
-  // plain-text duplicate in "raw" — that can easily exceed 4 k tokens. Polish
-  // stays at 4096; rewrite gets 8000 to avoid mid-JSON truncation.
   const maxTokens = mode === 'rewrite' ? 8000 : 4096;
   const raw = await completeText({
     model: SONNET_MODEL,
@@ -218,14 +216,12 @@ export async function tailorResume(
     return { error: 'AI tailoring failed. Please try again in a moment.' };
   }
 
-  // ── Parse JSON output ─────────────────────────────────────────────────────
   let content: TailorContent;
   try {
     const jsonMatch = raw.match(/```json\s*([\s\S]+?)\s*```/) ?? raw.match(/(\{[\s\S]+\})/);
     const jsonStr   = jsonMatch ? jsonMatch[1] : raw;
     content         = JSON.parse(jsonStr) as TailorContent;
 
-    // Clamp scores to valid range
     content.ats_score   = Math.max(0, Math.min(100, Math.round(content.ats_score   ?? 0)));
     content.human_score = Math.max(0, Math.min(100, Math.round(content.human_score ?? 0)));
     content.keywords_matched ??= [];
@@ -233,7 +229,6 @@ export async function tailorResume(
     content.gap_analysis     ??= [];
     content.raw              ??= raw;
   } catch {
-    // Couldn't parse structured JSON — still useful as raw text
     content = {
       raw,
       ats_score:        0,
@@ -244,7 +239,6 @@ export async function tailorResume(
     };
   }
 
-  // ── Persist to documents (best-effort) ────────────────────────────────────
   let documentId: string | null = null;
   try {
     const { data } = await supabase
@@ -262,7 +256,6 @@ export async function tailorResume(
       .single();
     documentId = data?.id ?? null;
   } catch (err) {
-    // Non-fatal — the tailored content is still returned to the client
     console.error('[tailorResume] document save failed', err);
   }
 
@@ -273,31 +266,21 @@ export async function tailorResume(
 // COVER LETTER BUILDER ACTION
 // ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * Generates three cover letter style variants in a single Claude call.
- *
- * Reuses the same data-fetch pattern as tailorResume. Returns Concise,
- * Standard, and Assertive variants simultaneously so the user can compare
- * and download whichever fits best.
- */
 export async function generateCoverLetters(
   jobId: string,
 ): Promise<CoverLetterBuilderResult | CoverLetterBuilderError> {
   if (!jobId) return { error: 'Job ID is required.' };
 
-  // ── Auth ─────────────────────────────────────────────────────────────────
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: 'You must be signed in to generate cover letters.' };
 
-  // ── LLM guard ────────────────────────────────────────────────────────────
   if (!isLlmEnabled()) {
     return { error: 'AI generation is not configured on this server.' };
   }
 
-  // ── Parallel data fetch ──────────────────────────────────────────────────
   const [jobRow, matchRow, resumeRow, profileRow] = await Promise.all([
     supabase
       .from('jobs')
@@ -337,12 +320,10 @@ export async function generateCoverLetters(
   const resume  = resumeRow.data;
   const profile = profileRow.data;
 
-  // ── Merge resume signal ───────────────────────────────────────────────────
   const parsed    = resume.parsed as Parameters<typeof mergeSignal>[0];
   const overrides = readOverrides(profile?.resume_overrides ?? null);
   const signal    = mergeSignal(parsed, overrides);
 
-  // ── Build prompt ──────────────────────────────────────────────────────────
   const description = excerptDescription(job.description);
   const rawText     = typeof resume.raw_text === 'string' ? resume.raw_text.slice(0, 6000) : '';
 
@@ -363,34 +344,30 @@ export async function generateCoverLetters(
     matchScore: match?.score ?? null,
   });
 
-  // ── Call Claude ───────────────────────────────────────────────────────────
-  // Three variants × ~300 words each, plus JSON overhead → ~5000 tokens is safe.
-  const raw = await completeText({
-    model: SONNET_MODEL,
+  // Use structured() so the SDK handles JSON extraction reliably.
+  // Multi-paragraph letter bodies with apostrophes and newlines would break
+  // manual JSON.parse — structured output avoids that entirely.
+  const result = await structured({
+    schema:    CoverLetterOutputSchema,
+    model:     SONNET_MODEL,
     system,
     prompt,
     maxTokens: 5000,
-    label: 'cover-letter-builder',
+    effort:    'medium',
+    label:     'cover-letter-builder',
   });
 
-  if (!raw) {
+  if (!result) {
     return { error: 'Cover letter generation failed. Please try again.' };
   }
 
-  // ── Parse JSON output ─────────────────────────────────────────────────────
-  let output: CoverLetterOutput;
-  try {
-    const jsonMatch = raw.match(/```json\s*([\s\S]+?)\s*```/) ?? raw.match(/(\{[\s\S]+\})/);
-    const jsonStr   = jsonMatch ? jsonMatch[1] : raw;
-    output          = JSON.parse(jsonStr) as CoverLetterOutput;
-    output.keywords_matched ??= [];
-    output.keywords_missing ??= [];
-    output.variants         ??= [];
-  } catch {
-    return { error: 'Failed to parse cover letter output. Please try again.' };
-  }
+  const output: CoverLetterOutput = {
+    ...result,
+    keywords_matched: result.keywords_matched ?? [],
+    keywords_missing: result.keywords_missing ?? [],
+    variants:         result.variants         ?? [],
+  };
 
-  // ── Persist to documents (best-effort) ────────────────────────────────────
   let documentId: string | null = null;
   try {
     const { data } = await supabase
@@ -423,19 +400,19 @@ function buildSystemPrompt(mode: TailorMode): string {
 You are a senior resume strategist producing recruiter-ready documents grounded in hiring research.
 
 CORE RESEARCH FINDINGS THAT DRIVE EVERY DECISION:
-• Tailored resumes generate 3× more callbacks than generic ones — mirror the job posting's exact language
-• Quantified bullets increase callbacks by ~40% — every bullet must contain a number, percentage, scale, or measurable outcome
-• ATS systems reject ~75% of resumes before a human reads them — single-column layouts parse reliably; two-column layouts do not
-• Recruiters spend ~7 seconds on an initial scan — the first third of the page (name, summary, top role) must earn the full read
-• Two-page resumes outperform one-page resumes 2.9× for candidates with 10+ years of experience; one page is correct for under 5 years
+- Tailored resumes generate 3× more callbacks than generic ones — mirror the job posting's exact language
+- Quantified bullets increase callbacks by ~40% — every bullet must contain a number, percentage, scale, or measurable outcome
+- ATS systems reject ~75% of resumes before a human reads them — single-column layouts parse reliably; two-column layouts do not
+- Recruiters spend ~7 seconds on an initial scan — the first third of the page (name, summary, top role) must earn the full read
+- Two-page resumes outperform one-page resumes 2.9× for candidates with 10+ years of experience; one page is correct for under 5 years
 
 FORMAT RULES (non-negotiable):
-• Single column — never two columns, never tables, never text boxes, never graphics
-• Section order: Summary → Experience → Education → Additional Information
-• Each role: bold the job title; dates flush right on the same line; employer name + location on the line below
-• 3–4 bullets per role, maximum 2 lines each; trim to 3 bullets for roles older than 8 years
-• For lesser-known employers, add a brief parenthetical after the name: "(Series B climate-tech startup, 200 employees)"
-• No personal pronouns; no "Responsible for"; no soft-skill claims without evidence; no objectives section
+- Single column — never two columns, never tables, never text boxes, never graphics
+- Section order: Summary → Experience → Education → Additional Information
+- Each role: bold the job title; dates flush right on the same line; employer name + location on the line below
+- 3–4 bullets per role, maximum 2 lines each; trim to 3 bullets for roles older than 8 years
+- For lesser-known employers, add a brief parenthetical after the name: "(Series B climate-tech startup, 200 employees)"
+- No personal pronouns; no "Responsible for"; no soft-skill claims without evidence; no objectives section
 
 BULLET QUALITY STANDARD — every bullet must follow this exact pattern:
   [Strong past-tense verb] + [what you did] + [quantified result or scale]
@@ -444,29 +421,29 @@ BULLET QUALITY STANDARD — every bullet must follow this exact pattern:
   Metrics must come from the source resume only — do NOT invent or estimate numbers. If no verifiable metric exists for a bullet, write the bullet without one rather than fabricating a figure. Never use [ESTIMATE] or any placeholder brackets in the output.
 
 SUMMARY RULES:
-• Length: exactly 5–6 printed lines maximum — no exceptions. This is the single most important formatting constraint on the summary.
-• Write pure prose only — no bullet points, no dashes, no lists inside the summary block
-• Every sentence must earn its place: if it could appear on any resume for any job, cut it
-• Sentence 1: candidate's title/level + years of experience + the most relevant domain strength — written for THIS role specifically
-• Sentence 2: the single most compelling proof point (quantified if possible) that maps directly to what the posting asks for
-• Sentence 3 (optional, only if it adds new information): a credential, tool, or dimension the reader cannot infer from the first two sentences
-• Never use the word "pivoting" or any language that signals the candidate lacks experience — lead with strengths, not gaps
-• Mirror the exact job title or domain phrase from the posting in the first sentence
-• Do not restate experience that is already visible in the Experience section — the summary previews; it does not repeat
+- Length: exactly 5–6 printed lines maximum — no exceptions. This is the single most important formatting constraint on the summary.
+- Write pure prose only — no bullet points, no dashes, no lists inside the summary block
+- Every sentence must earn its place: if it could appear on any resume for any job, cut it
+- Sentence 1: candidate's title/level + years of experience + the most relevant domain strength — written for THIS role specifically
+- Sentence 2: the single most compelling proof point (quantified if possible) that maps directly to what the posting asks for
+- Sentence 3 (optional, only if it adds new information): a credential, tool, or dimension the reader cannot infer from the first two sentences
+- Never use the word "pivoting" or any language that signals the candidate lacks experience — lead with strengths, not gaps
+- Mirror the exact job title or domain phrase from the posting in the first sentence
+- Do not restate experience that is already visible in the Experience section — the summary previews; it does not repeat
 
 ATS RULES:
-• Copy exact keyword phrases from the posting — not synonyms, not paraphrases
-• Use the posting's own terminology for skills, tools, methodologies, and team structures
-• Spell out abbreviations on first use if the posting uses the long form (e.g. "Machine Learning (ML)")
-• Use only standard section headers: Summary, Experience, Education, Additional Information
-• [GAP] prefix on any bullet representing a capability the candidate does not yet have — these are flagged for user review
+- Copy exact keyword phrases from the posting — not synonyms, not paraphrases
+- Use the posting's own terminology for skills, tools, methodologies, and team structures
+- Spell out abbreviations on first use if the posting uses the long form (e.g. "Machine Learning (ML)")
+- Use only standard section headers: Summary, Experience, Education, Additional Information
+- [GAP] prefix on any bullet representing a capability the candidate does not yet have — these are flagged for user review
 
 SCORING:
-• ats_score (0-100): share of high-value posting keywords present verbatim in the output
-• human_score (0-100): readability, narrative coherence, and estimated likelihood of earning an interview
-• keywords_matched: exact terms from the posting present in the output
-• keywords_missing: important posting terms that could not honestly be matched
-• gap_analysis: one sentence per substantive gap between the posting's requirements and the candidate's background
+- ats_score (0-100): share of high-value posting keywords present verbatim in the output
+- human_score (0-100): readability, narrative coherence, and estimated likelihood of earning an interview
+- keywords_matched: exact terms from the posting present in the output
+- keywords_missing: important posting terms that could not honestly be matched
+- gap_analysis: one sentence per substantive gap between the posting's requirements and the candidate's background
 `.trim();
 
   return (
@@ -512,15 +489,11 @@ function buildUserPrompt(args: {
     `JOB: ${job.title} at ${job.company}${job.location ? ` (${job.location})` : ''}`,
     job.synopsis ? `Synopsis: ${job.synopsis}` : null,
     job.description ? `\nJob Description:\n${job.description}` : null,
-    // Requirements section is the densest source of ATS keywords — include it
-    // separately so the model can't miss it even when description is long.
     job.requirements ? `\nKey Requirements (high-value ATS keywords — mirror these verbatim):\n${job.requirements}` : null,
   ]
     .filter(Boolean)
     .join('\n');
 
-  // Contact info comes from the raw resume text — name/email may also be in
-  // the profile above, but phone and LinkedIn must be scanned from the raw text.
   const contactNote = candidateName
     ? `NOTE — header contact extraction: name is "${candidateName}", email is "${candidateEmail ?? 'scan raw text'}". Scan the raw resume text carefully for a phone number and LinkedIn URL (e.g. linkedin.com/in/...) and include them in the header. If not found leave those keys out.`
     : `NOTE — header contact extraction: scan the raw resume text carefully for the candidate's name, email, phone number, and LinkedIn URL (e.g. linkedin.com/in/...) and include whatever is present in the header.`;
@@ -618,17 +591,17 @@ WHAT HIRING MANAGERS ACTUALLY EVALUATE (in order of weight):
 5. Motivation — why this company specifically, not just any company hiring for this title
 
 CORE RULES — ALL THREE VARIANTS:
-• Open with the company or role, not the candidate's credentials. The first sentence must express specific, genuine enthusiasm for this role at this company — grounded in something real from the job description or synopsis — then connect to the candidate's strongest relevant qualification. Never open with "I am writing to apply for" or any variant of it.
-• Include one sentence per variant that demonstrates genuine knowledge of the company or role specifically. Draw from the job description, synopsis, or company name — make it feel like the candidate did more than read the title.
-• Connect the company's implied challenge (read from the job description) to the candidate's specific proof point. This is the structural core: their stated need → your concrete answer.
-• No superlatives. Do not use: exceptional, outstanding, superb, passionate, dedicated, dynamic, seasoned, results-driven, or similar. Specific and moderate language is more credible than confident-but-generic language.
-• Use only verifiable facts from the resume — never fabricate or estimate metrics.
-• Sound like a specific person wrote this — vary sentence length and structure; avoid parallel lists; use natural transitions.
-• Mirror exact keyword phrases from the posting — not synonyms, not paraphrases.
-• Submission-ready — no placeholders, no brackets, no [ESTIMATE] tags.
-• Address "Dear Hiring Team," unless the posting names the hiring manager.
-• End every variant with a concrete, confident call-to-action sentence.
-• Include the candidate's contact block at the top (name on one line, then email · phone · location on the line below).
+- Open with the company or role, not the candidate's credentials. The first sentence must express specific, genuine enthusiasm for this role at this company — grounded in something real from the job description or synopsis — then connect to the candidate's strongest relevant qualification. Never open with "I am writing to apply for" or any variant of it.
+- Include one sentence per variant that demonstrates genuine knowledge of the company or role specifically. Draw from the job description, synopsis, or company name — make it feel like the candidate did more than read the title.
+- Connect the company's implied challenge (read from the job description) to the candidate's specific proof point. This is the structural core: their stated need → your concrete answer.
+- No superlatives. Do not use: exceptional, outstanding, superb, passionate, dedicated, dynamic, seasoned, results-driven, or similar. Specific and moderate language is more credible than confident-but-generic language.
+- Use only verifiable facts from the resume — never fabricate or estimate metrics.
+- Sound like a specific person wrote this — vary sentence length and structure; avoid parallel lists; use natural transitions.
+- Mirror exact keyword phrases from the posting — not synonyms, not paraphrases.
+- Submission-ready — no placeholders, no brackets, no [ESTIMATE] tags.
+- Address "Dear Hiring Team," unless the posting names the hiring manager.
+- End every variant with a concrete, confident call-to-action sentence.
+- Include the candidate's contact block at the top (name on one line, then email · phone · location on the line below).
 
 THE THREE VARIANTS:
 
@@ -640,8 +613,6 @@ The complete, balanced version. Structure: company-specific opener (genuine enth
 
 assertive (240–270 words) — Company Need First.
 Open with the company's stated challenge or need pulled directly from the job description — not the candidate's credentials. Immediately present the candidate as the specific answer with the single strongest proof point from the resume. Reinforce with one additional relevant credential. Close directly. No hedging, no pleasantries, no warm-up paragraph. Bold without being arrogant — the distinction is specificity, not volume. Tone: direct, confident.
-
-Output JSON only — no prose outside the object.
 `.trim();
 }
 
@@ -703,39 +674,8 @@ TASK: Write three cover letter variants (concise, standard, assertive) for the r
 
 ${contactNote}
 
-Return ONLY valid JSON matching this schema (no markdown prose, no explanation outside the object):
-\`\`\`json
-{
-  "header": {
-    "name":     "<candidate full name>",
-    "email":    "<email address>",
-    "phone":    "<phone number — scan raw resume text; omit if not found>",
-    "linkedin": "<LinkedIn URL — scan raw resume text for linkedin.com/in/...; omit if not found>",
-    "location": "<City, State or City, Country>"
-  },
-  "variants": [
-    {
-      "style":      "concise",
-      "styleLabel": "Concise",
-      "body":       "<full letter text, submission-ready, 150–200 words>",
-      "wordCount":  <number>
-    },
-    {
-      "style":      "standard",
-      "styleLabel": "Standard",
-      "body":       "<full letter text, submission-ready, 290–330 words>",
-      "wordCount":  <number>
-    },
-    {
-      "style":      "assertive",
-      "styleLabel": "Assertive",
-      "body":       "<full letter text, submission-ready, 240–270 words>",
-      "wordCount":  <number>
-    }
-  ],
-  "keywords_matched": ["<term>", ...],
-  "keywords_missing": ["<term>", ...]
-}
-\`\`\`
+For header: name, email, phone (if found in raw text), linkedin URL (linkedin.com/in/... if found), location.
+For each variant: style key (concise/standard/assertive), styleLabel (Concise/Standard/Assertive), body (full letter text), wordCount (integer).
+For keywords_matched and keywords_missing: terms from the job posting relative to the candidate's resume.
 `.trim();
 }
