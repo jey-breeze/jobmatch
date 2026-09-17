@@ -393,10 +393,25 @@ async function downloadDocx(content: TailorContent, filename: string) {
 // COVER LETTER BUILDER
 // ─────────────────────────────────────────────────────────────────────────────
 
-const COVER_LETTER_STYLES: { key: CoverLetterStyle; label: string; desc: string }[] = [
-  { key: 'concise',   label: 'Concise',   desc: '150–200 words · executive tone'   },
-  { key: 'standard',  label: 'Standard',  desc: '290–330 words · warm & polished'  },
-  { key: 'assertive', label: 'Assertive', desc: '240–270 words · bold & direct'    },
+const COVER_LETTER_STYLES: { key: CoverLetterStyle; label: string; desc: string; detail: string }[] = [
+  {
+    key:    'concise',
+    label:  'Concise',
+    desc:   '150–200 words · Problem-Solution',
+    detail: 'Opens with the company\'s challenge, presents your proof point as the direct answer. Built for hiring managers who skim. No warm-up, no filler.',
+  },
+  {
+    key:    'standard',
+    label:  'Standard',
+    desc:   '290–330 words · Full Narrative',
+    detail: 'Company-specific opener, skills connection with a concrete proof point, a genuine "why this company" paragraph, closing CTA. The balanced, complete version — the one most candidates would submit.',
+  },
+  {
+    key:    'assertive',
+    label:  'Assertive',
+    desc:   '240–270 words · Company Need First',
+    detail: 'Leads with the company\'s stated need from the posting — not your credentials. Presents you as the specific answer. Direct and confident without superlatives.',
+  },
 ];
 
 function CoverLetterBuilder({ job }: { job: JobSummary }) {
@@ -479,39 +494,47 @@ function CoverLetterBuilder({ job }: { job: JobSummary }) {
       {output && (
         <>
           {/* Style tabs + download */}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex rounded-lg border border-border bg-background p-0.5 gap-0.5">
-              {COVER_LETTER_STYLES.map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  title={tab.desc}
-                  onClick={() => setActiveStyle(tab.key)}
-                  className={cx(
-                    'flex-1 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-120',
-                    activeStyle === tab.key
-                      ? 'bg-surface text-foreground shadow-sm'
-                      : 'text-muted hover:text-foreground',
-                  )}
-                >
-                  {tab.label}
-                </button>
-              ))}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex rounded-lg border border-border bg-background p-0.5 gap-0.5">
+                {COVER_LETTER_STYLES.map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setActiveStyle(tab.key)}
+                    className={cx(
+                      'flex-1 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-120',
+                      activeStyle === tab.key
+                        ? 'bg-surface text-foreground shadow-sm'
+                        : 'text-muted hover:text-foreground',
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              {activeVariant && (
+                <span className="text-[12px] text-muted">~{activeVariant.wordCount} words</span>
+              )}
+              <button
+                type="button"
+                onClick={handleDownload}
+                disabled={!activeVariant}
+                className="ml-auto flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-2 text-[13px] font-semibold text-foreground transition duration-120 hover:bg-background disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+              >
+                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                Download .docx
+              </button>
             </div>
-            {activeVariant && (
-              <span className="text-[12px] text-muted">~{activeVariant.wordCount} words</span>
-            )}
-            <button
-              type="button"
-              onClick={handleDownload}
-              disabled={!activeVariant}
-              className="ml-auto flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-2 text-[13px] font-semibold text-foreground transition duration-120 hover:bg-background disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-            >
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-              </svg>
-              Download .docx
-            </button>
+            {/* Active style description */}
+            {(() => {
+              const active = COVER_LETTER_STYLES.find((s) => s.key === activeStyle);
+              return active ? (
+                <p className="text-[12px] text-muted leading-[1.5] pl-0.5">{active.detail}</p>
+              ) : null;
+            })()}
           </div>
 
           {/* Keywords */}
@@ -533,33 +556,52 @@ function CoverLetterBuilder({ job }: { job: JobSummary }) {
 
           {/* Letter preview */}
           {activeVariant && (
-            <div className="rounded-2xl border border-border bg-surface p-6">
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-[11px] font-bold uppercase tracking-[0.07em] text-muted">
-                  {activeVariant.styleLabel} Cover Letter
-                </h2>
-                <span className="text-[11px] text-muted">
-                  {COVER_LETTER_STYLES.find((t) => t.key === activeStyle)?.desc}
-                </span>
+            <>
+              <div className="rounded-2xl border border-border bg-surface p-6">
+                <div className="mb-4 flex items-center justify-between">
+                  <h2 className="text-[11px] font-bold uppercase tracking-[0.07em] text-muted">
+                    {activeVariant.styleLabel} Cover Letter
+                  </h2>
+                  <span className="text-[11px] text-muted">
+                    {COVER_LETTER_STYLES.find((t) => t.key === activeStyle)?.desc}
+                  </span>
+                </div>
+                <div className="text-[13.5px] leading-relaxed text-foreground font-serif">
+                  {output.header && <CandidateHeader header={output.header} />}
+                  <p className="whitespace-pre-wrap">{activeVariant.body}</p>
+                </div>
               </div>
-              <div className="text-[13.5px] leading-relaxed text-foreground font-serif">
-                {output.header && <CandidateHeader header={output.header} />}
-                <p className="whitespace-pre-wrap">{activeVariant.body}</p>
+              {/* Personalisation nudge */}
+              <div className="flex items-start gap-2.5 rounded-xl border border-border bg-surface px-4 py-3">
+                <span className="mt-px shrink-0 text-base" aria-hidden>✏️</span>
+                <p className="text-[12.5px] leading-[1.55] text-muted">
+                  <strong className="text-foreground">Before you send this</strong> — research shows
+                  that hiring managers can tell when a letter hasn't been personalised. Read it through,
+                  add a specific detail only you would know, and adjust the voice to sound like yours.
+                  Even small edits make a meaningful difference.
+                </p>
               </div>
-            </div>
+            </>
           )}
         </>
       )}
 
-      {/* Empty state */}
+      {/* Empty state — variant explainer */}
       {!output && !isPending && !error && (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border py-14 text-center">
-          <span className="mb-3 text-3xl" aria-hidden>✉</span>
-          <p className="text-sm text-muted max-w-xs">
-            Click <strong className="text-foreground">Generate Cover Letters</strong> to create
-            three style variants tailored to this role.
+        <div className="rounded-2xl border border-dashed border-border p-6">
+          <p className="mb-4 text-center text-sm text-muted">
+            Generates <strong className="text-foreground">three style variants</strong> simultaneously — compare and download whichever fits the role.
           </p>
-          <p className="mt-1 text-[12px] text-muted">Takes about 20 seconds.</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {COVER_LETTER_STYLES.map((s) => (
+              <div key={s.key} className="rounded-xl border border-border bg-surface p-3.5">
+                <p className="mb-0.5 text-[12.5px] font-bold text-foreground">{s.label}</p>
+                <p className="mb-1.5 text-[11px] font-medium text-muted uppercase tracking-wide">{s.desc}</p>
+                <p className="text-[12px] leading-[1.5] text-ink-2">{s.detail}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-4 text-center text-[12px] text-muted">Takes about 20 seconds.</p>
         </div>
       )}
     </div>
