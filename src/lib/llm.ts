@@ -6,9 +6,28 @@ import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import type { z } from 'zod';
 
+/**
+ * Guarded Claude client.
+ *
+ * `ANTHROPIC_API_KEY` may be absent — the app is fully functional without it,
+ * falling back to deterministic scoring and heuristic resume parsing. Every
+ * caller must check `isLlmEnabled()` first, and `structured()` returns null
+ * rather than throwing so a failed call degrades instead of breaking a request.
+ */
+
 /** Cheap model for high-volume, low-stakes work (e.g. reformatting descriptions). */
 export const HAIKU_MODEL = 'claude-haiku-4-5';
+/**
+ * Escalation model for vision work Haiku can't read — a skewed, photographed
+ * or dense two-column résumé scan. Roughly 2x Haiku's cost per page, so it is
+ * only reached after Haiku returns nothing usable, never by default.
+ */
 export const SONNET_MODEL = 'claude-sonnet-4-6';
+/**
+ * Model for guarded structured calls (scoring cold-start, resume parsing). On
+ * Haiku for cost — these are frequent, low-stakes calls, and both callers fall
+ * back to a deterministic path if the model can't deliver.
+ */
 export const LLM_MODEL = HAIKU_MODEL;
 
 export function isLlmEnabled(): boolean {
@@ -24,25 +43,40 @@ function getClient(): Anthropic {
   return cached;
 }
 
+/**
+ * Every structured call in this app is an extraction: pull what the document
+ * says into a fixed schema. There is a right answer, so sampling variance is
+ * pure downside — the same résumé parsed twice produced two different home
+ * cities and two different degrees, both of which feed matching. Temperature
+ * defaults to 0 for that reason; a caller wanting range has to ask for it.
+ */
 const EXTRACTION_TEMPERATURE = 0;
 
 export interface StructuredCallOptions<T extends z.ZodType> {
   schema: T;
   system: string;
   prompt: string;
+  /**
+   * Model override. Defaults to LLM_MODEL (Haiku) when omitted.
+   * Pass SONNET_MODEL for tasks that need higher quality output.
+   */
   model?: string;
-  effort?: 'low' | 'medium' | 'high';
   maxTokens?: number;
+  /** Sampling temperature. Defaults to 0 — see EXTRACTION_TEMPERATURE. */
   temperature?: number;
+  /** Label used in error logs so a failure is traceable to a feature. */
   label: string;
 }
 
+/**
+ * Run a structured-output call against Claude and return the parsed result.
+ * Returns null when the key is missing or the call fails — callers fall back.
+ */
 export async function structured<T extends z.ZodType>({
   schema,
   system,
   prompt,
   model,
-  effort = 'low',
   maxTokens = 4096,
   temperature = EXTRACTION_TEMPERATURE,
   label,
@@ -57,7 +91,7 @@ export async function structured<T extends z.ZodType>({
       max_tokens: maxTokens,
       temperature,
       system,
-           output_config: {
+      output_config: {
         format: zodOutputFormat(schema),
       },
       messages: [{ role: 'user', content: prompt }],
@@ -70,6 +104,7 @@ export async function structured<T extends z.ZodType>({
 
     return response.parsed_output ?? null;
   } catch (error) {
+    // Never let an LLM failure break the request — the caller falls back.
     console.error(`[llm:${label}] call failed`, error);
     return null;
   }
@@ -79,13 +114,28 @@ export interface StructuredPdfOptions<T extends z.ZodType> {
   schema: T;
   system: string;
   prompt: string;
+  /** Raw PDF bytes, base64-encoded. */
   pdfBase64: string;
+  /** Defaults to Haiku; callers escalate to a stronger model on failure. */
   model?: string;
   maxTokens?: number;
+  /** Sampling temperature. Defaults to 0 — see EXTRACTION_TEMPERATURE. */
   temperature?: number;
   label: string;
 }
 
+/**
+ * Structured call over a PDF the model reads visually.
+ *
+ * This is the OCR path: Claude renders each page and reads it, so it works on
+ * scanned résumés that carry no text layer and would otherwise extract to an
+ * empty string. Going straight to the structured shape (rather than PDF -> raw
+ * text -> a second parse call) halves the cost, since the output is a handful
+ * of fields instead of the whole document.
+ *
+ * Returns null on refusal or error so the caller can escalate or fall back —
+ * never throws.
+ */
 export async function structuredFromPdf<T extends z.ZodType>({
   schema,
   system,
@@ -136,9 +186,15 @@ export interface HaikuTextOptions {
   prompt: string;
   model?: string;
   maxTokens?: number;
+  /** Label used in error logs so a failure is traceable to a feature. */
   label: string;
 }
 
+/**
+ * Plain text completion (default: Haiku) — no thinking/effort params, since
+ * Haiku 4.5 rejects them. Returns the raw text, or null when the key is missing
+ * or the call fails, so callers fall back. The caller parses/validates output.
+ */
 export async function completeText({
   system,
   prompt,
