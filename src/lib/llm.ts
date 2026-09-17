@@ -8,7 +8,7 @@ import type { z } from 'zod';
 
 /** Cheap model for high-volume, low-stakes work (e.g. reformatting descriptions). */
 export const HAIKU_MODEL = 'claude-haiku-4-5';
-export const SONNET_MODEL = 'claude-sonnet-4-5';
+export const SONNET_MODEL = 'claude-sonnet-4-6';
 export const LLM_MODEL = HAIKU_MODEL;
 
 export function isLlmEnabled(): boolean {
@@ -57,8 +57,7 @@ export async function structured<T extends z.ZodType>({
       max_tokens: maxTokens,
       temperature,
       system,
-      output_config: {
-        ...(modelToUse.includes('haiku') ? {} : { effort }),
+           output_config: {
         format: zodOutputFormat(schema),
       },
       messages: [{ role: 'user', content: prompt }],
