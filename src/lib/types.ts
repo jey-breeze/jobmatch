@@ -432,3 +432,73 @@ export interface FeedItem {
   scored_at: string;
   status: FeedStatus;
 }
+
+// ---------------------------------------------------------------- interview coach
+
+export const COACH_MODES = ['text', 'voice'] as const;
+export type CoachMode = (typeof COACH_MODES)[number];
+
+export const COACH_SESSION_KINDS = ['session', 'drill'] as const;
+export type CoachSessionKind = (typeof COACH_SESSION_KINDS)[number];
+
+export const COACH_SESSION_STATUSES = ['active', 'completed', 'abandoned'] as const;
+export type CoachSessionStatus = (typeof COACH_SESSION_STATUSES)[number];
+
+export const COACH_TURN_ROLES = ['interviewer', 'candidate'] as const;
+export type CoachTurnRole = (typeof COACH_TURN_ROLES)[number];
+
+export const COACH_TURN_KINDS = ['question', 'followup', 'answer', 'retry', 'pause'] as const;
+export type CoachTurnKind = (typeof COACH_TURN_KINDS)[number];
+
+/**
+ * A practice session. `plan` and `feedback` are jsonb on the row; later steps
+ * narrow them to CoachPlan (question planner) and SessionFeedback (scoring).
+ */
+export interface CoachSession {
+  id: string;
+  user_id: string;
+  job_id: string | null;
+  application_id: string | null;
+  mode: CoachMode;
+  kind: CoachSessionKind;
+  status: CoachSessionStatus;
+  plan: Record<string, unknown>;
+  feedback: Record<string, unknown> | null;
+  turn_count: number;
+  started_at: string;
+  completed_at: string | null;
+  created_at: string;
+}
+
+/**
+ * One turn in a session transcript. Append-only in the database: a turn is
+ * classified before it is written, never patched afterward. `classification` is
+ * jsonb on the row; the turn engine step narrows it to AnswerClassification.
+ */
+export interface CoachTurn {
+  id: string;
+  session_id: string;
+  user_id: string;
+  idx: number;
+  role: CoachTurnRole;
+  kind: CoachTurnKind;
+  question_id: string | null;
+  text: string;
+  duration_ms: number | null;
+  latency_ms: number | null;
+  classification: Record<string, unknown> | null;
+  created_at: string;
+}
+
+/** A saved story in the cross-job story bank. */
+export interface CoachStory {
+  id: string;
+  user_id: string;
+  title: string;
+  body: string;
+  competency: string | null;
+  tags: string[];
+  source_turn_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
