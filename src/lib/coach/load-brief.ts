@@ -24,6 +24,9 @@ export interface CoachBrief {
   focus: CoachFocus;
   job: { id: string; title: string; company: string };
   score: number | null;
+  /** The résumé raw text, so the scoring pass can hold rewrites to the
+   *  candidate's own material without a second fetch. */
+  resumeText: string;
 }
 
 export interface CoachBriefError {
@@ -137,5 +140,11 @@ export async function loadCoachBrief(
   const features = (match?.signals as unknown as MatchResult['signals'] | null)?.features ?? null;
   const focus = coachFocus(brief, features);
 
-  return { brief, focus, job: { id: jobId, title: job.title, company: job.company }, score };
+  return {
+    brief,
+    focus,
+    job: { id: jobId, title: job.title, company: job.company },
+    score,
+    resumeText: resume.raw_text ?? '',
+  };
 }

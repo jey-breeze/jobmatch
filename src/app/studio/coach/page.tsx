@@ -1,5 +1,9 @@
 import { StudioPlaceholder } from '../StudioPlaceholder';
 
+// The end-of-session scoring pass runs on Sonnet and can take longer than the
+// platform default; raise the ceiling for every Server Action on this route.
+export const maxDuration = 60;
+
 export default function InterviewCoachPage() {
   return (
     <StudioPlaceholder
