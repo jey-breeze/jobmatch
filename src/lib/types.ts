@@ -486,7 +486,7 @@ export interface CoachTurn {
   text: string;
   duration_ms: number | null;
   latency_ms: number | null;
-  classification: Record<string, unknown> | null;
+  classification: AnswerClassification | null;
   created_at: string;
 }
 
@@ -528,3 +528,29 @@ export interface CoachPlan {
   generatedBy: 'llm' | 'template';
   createdAt: string;
 }
+
+export const ANSWER_CLASSES = [
+  'story',
+  'pseudo_story',
+  'self_description',
+  'off_topic',
+  'no_answer',
+] as const;
+export type AnswerClass = (typeof ANSWER_CLASSES)[number];
+
+export interface AnswerClassification {
+  class: AnswerClass;
+  hasAction: boolean;
+  hasResult: boolean;
+  wordCount: number;
+  /** One short line on why it was classed this way, or 'unclassified' with no key. */
+  specificityNote: string;
+}
+
+/** What the interviewer does after an answer. At most one follow-up per question. */
+export type TurnDecision =
+  | { kind: 'followup_incident' }
+  | { kind: 'followup_result' }
+  | { kind: 'followup_concise' }
+  | { kind: 'advance' }
+  | { kind: 'end' };
