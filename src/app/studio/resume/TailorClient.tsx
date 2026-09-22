@@ -3,13 +3,15 @@
 import { useTransition, useState } from 'react';
 import Link from 'next/link';
 import { cx } from '@/components/ui';
-import { tailorResume, generateCoverLetters } from './actions';
+import { tailorResume, generateCoverLetters, refineBullets } from './actions';
 import type {
   TailorMode,
   TailorContent,
+  TailorExperience,
   TailorHeader,
   CoverLetterStyle,
   CoverLetterOutput,
+  BulletStyle,
 } from './actions';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -609,6 +611,271 @@ function CoverLetterBuilder({ job }: { job: JobSummary }) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// BULLET REFINER
+// ─────────────────────────────────────────────────────────────────────────────
+
+const BULLET_STYLES: { key: BulletStyle; label: string; desc: string; detail: string }[] = [
+  {
+    key:    'metrics',
+    label:  'Metrics',
+    desc:   'Outcome first',
+    detail: 'Leads each bullet with the number or scale, then how you got there. Only uses figures already in your resume.',
+  },
+  {
+    key:    'skills',
+    label:  'Skills',
+    desc:   'Capability first',
+    detail: 'Leads with the tool or method the posting asks for. Strongest for ATS keyword matching.',
+  },
+  {
+    key:    'narrative',
+    label:  'Narrative',
+    desc:   'Story first',
+    detail: 'Shows what you walked into and what changed because of you. Best for leadership and mission-driven roles.',
+  },
+];
+
+function BulletRefiner({
+  job,
+  experience,
+  onApply,
+}: {
+  job:        JobSummary;
+  experience: TailorExperience[];
+  onApply:    (next: TailorExperience[]) => void;
+}) {
+  const [style,     setStyle]     = useState<BulletStyle>('metrics');
+  const [refined,   setRefined]   = useState<string[][] | null>(null);
+  // accepted[i][j] === true → use the rewrite for role i, bullet j
+  const [accepted,  setAccepted]  = useState<boolean[][]>([]);
+  const [error,     setError]     = useState<string | null>(null);
+  const [isPending, start]        = useTransition();
+
+  function handleRefine() {
+    setError(null);
+    setRefined(null);
+    start(async () => {
+      const result = await refineBullets(job.jobId, style, experience);
+      if ('error' in result) {
+        setError(result.error);
+        return;
+      }
+      setRefined(result.refined);
+      // Default every changed bullet to accepted — the user opts out, not in.
+      setAccepted(
+        result.refined.map((bullets, i) =>
+          bullets.map((b, j) => b !== experience[i]?.bullets[j]),
+        ),
+      );
+    });
+  }
+
+  function toggle(i: number, j: number) {
+    setAccepted((prev) =>
+      prev.map((row, ri) => (ri === i ? row.map((v, bj) => (bj === j ? !v : v)) : row)),
+    );
+  }
+
+  function setAll(value: boolean) {
+    if (!refined) return;
+    setAccepted(
+      refined.map((bullets, i) =>
+        bullets.map((b, j) => value && b !== experience[i]?.bullets[j]),
+      ),
+    );
+  }
+
+  function handleApply() {
+    if (!refined) return;
+    const next = experience.map((role, i) => ({
+      ...role,
+      bullets: role.bullets.map((orig, j) =>
+        accepted[i]?.[j] ? refined[i]?.[j] ?? orig : orig,
+      ),
+    }));
+    onApply(next);
+    setRefined(null);
+    setAccepted([]);
+  }
+
+  const acceptedCount = accepted.flat().filter(Boolean).length;
+  const activeStyle   = BULLET_STYLES.find((s) => s.key === style);
+
+  return (
+    <div className="rounded-2xl border border-border bg-surface p-4 space-y-4">
+      {/* Header + style picker + button */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div>
+          <p className="text-sm font-semibold text-foreground">Refine Bullets</p>
+          <p className="text-[12.5px] text-muted">
+            Pick a style once. Every bullet is rewritten, then you review them all together.
+          </p>
+        </div>
+        <div className="sm:ml-auto flex flex-wrap items-center gap-2">
+          <div className="flex rounded-lg border border-border bg-background p-0.5 gap-0.5">
+            {BULLET_STYLES.map((s) => (
+              <button
+                key={s.key}
+                type="button"
+                title={s.desc}
+                disabled={isPending}
+                onClick={() => setStyle(s.key)}
+                className={cx(
+                  'flex-1 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-120',
+                  style === s.key
+                    ? 'bg-surface text-foreground shadow-sm'
+                    : 'text-muted hover:text-foreground',
+                )}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={handleRefine}
+            className="flex items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 py-2 text-[13px] font-semibold text-foreground transition duration-120 hover:bg-surface disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+          >
+            {isPending ? (
+              <>
+                <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden>
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                </svg>
+                Refining…
+              </>
+            ) : (
+              <>✦ Refine Bullets</>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {activeStyle && !refined && (
+        <p className="text-[12px] text-muted leading-[1.5]">{activeStyle.detail}</p>
+      )}
+
+      {error && (
+        <p className="rounded-xl border border-danger/30 bg-bad-bg px-4 py-3 text-sm text-danger">
+          {error}
+        </p>
+      )}
+
+      {/* Review list */}
+      {refined && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+            <span className="text-[12px] text-muted">
+              {acceptedCount} of {accepted.flat().length} bullets will change
+            </span>
+            <button
+              type="button"
+              onClick={() => setAll(true)}
+              className="ml-auto rounded-md px-2.5 py-1 text-[12px] font-semibold text-muted hover:text-foreground"
+            >
+              Use all rewrites
+            </button>
+            <button
+              type="button"
+              onClick={() => setAll(false)}
+              className="rounded-md px-2.5 py-1 text-[12px] font-semibold text-muted hover:text-foreground"
+            >
+              Keep all originals
+            </button>
+          </div>
+
+          {experience.map((role, i) => (
+            <div key={i} className="space-y-2">
+              <p className="text-[12.5px] font-bold text-foreground">
+                {role.role}
+                {role.org ? <span className="font-normal text-muted"> · {role.org}</span> : null}
+              </p>
+              {role.bullets.map((orig, j) => {
+                const rewrite   = refined[i]?.[j] ?? orig;
+                const unchanged = rewrite === orig;
+                const useIt     = accepted[i]?.[j] ?? false;
+                return (
+                  <div
+                    key={j}
+                    className={cx(
+                      'rounded-xl border p-3 text-[13px] leading-[1.5]',
+                      unchanged
+                        ? 'border-border bg-background'
+                        : useIt
+                          ? 'border-success/30 bg-ok-bg'
+                          : 'border-border bg-background',
+                    )}
+                  >
+                    {unchanged ? (
+                      <p className="text-muted">
+                        {orig} <span className="text-[11px]">(unchanged)</span>
+                      </p>
+                    ) : (
+                      <>
+                        <p className={cx('text-[12px]', useIt ? 'text-muted line-through' : 'text-foreground')}>
+                          {orig}
+                        </p>
+                        <p className={cx('mt-1.5', useIt ? 'text-foreground font-medium' : 'text-muted')}>
+                          {rewrite}
+                        </p>
+                        <div className="mt-2 flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => !useIt && toggle(i, j)}
+                            className={cx(
+                              'rounded-md border px-2.5 py-1 text-[11.5px] font-semibold',
+                              useIt
+                                ? 'border-success/40 bg-surface text-success'
+                                : 'border-border text-muted hover:text-foreground',
+                            )}
+                          >
+                            Use rewrite
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => useIt && toggle(i, j)}
+                            className={cx(
+                              'rounded-md border px-2.5 py-1 text-[11.5px] font-semibold',
+                              !useIt
+                                ? 'border-foreground/30 bg-surface text-foreground'
+                                : 'border-border text-muted hover:text-foreground',
+                            )}
+                          >
+                            Keep original
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+            <button
+              type="button"
+              onClick={() => { setRefined(null); setAccepted([]); }}
+              className="rounded-xl px-4 py-2 text-[13px] font-semibold text-muted hover:text-foreground"
+            >
+              Discard
+            </button>
+            <button
+              type="button"
+              onClick={handleApply}
+              className="ml-auto rounded-xl bg-[linear-gradient(180deg,var(--accent-strong),var(--accent-dark))] px-5 py-2 text-sm font-bold text-accent-fg shadow-sm transition duration-120 hover:brightness-105 active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+            >
+              Apply {acceptedCount} {acceptedCount === 1 ? 'change' : 'changes'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // RESUME TAILOR PANEL
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -748,6 +1015,15 @@ function ResumeTailor({ job }: { job: JobSummary }) {
                 ))}
               </ul>
             </div>
+          )}
+
+          {/* Bullet refiner — only when the tailor returned structured roles */}
+          {content.experience?.some((r) => r.bullets.length > 0) && (
+            <BulletRefiner
+              job={job}
+              experience={content.experience}
+              onApply={(next) => setContent({ ...content, experience: next })}
+            />
           )}
 
           {/* Preview */}
