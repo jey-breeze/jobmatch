@@ -44,10 +44,11 @@ export const OCR_DAILY_CALL_CAP = 8;
  * deterministic path rather than failing the request or spending uncapped.
  * This is deliberately fail-closed on spend and fail-open on functionality.
  *
- * `claim_llm_calls` is SECURITY DEFINER with EXECUTE revoked from
- * anon/authenticated, so this must be called with the service-role client —
- * a user-session client cannot execute it, and therefore cannot raise or
- * bypass its own cap.
+ * `claim_llm_calls` is SECURITY DEFINER and granted to `authenticated` and
+ * `service_role` (migration grant_claim_llm_calls_to_authenticated). It guards
+ * on auth.uid(), so a user-session client can only ever claim its own budget
+ * and the service role can claim for any user. Either client works; the caller
+ * passes whichever it already holds.
  */
 /**
  * The outcome of a claim.

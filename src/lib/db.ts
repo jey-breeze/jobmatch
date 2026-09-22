@@ -462,6 +462,24 @@ export type Database = {
         Update: Partial<Database['public']['Tables']['coach_stories']['Insert']>;
         Relationships: [];
       };
+      entitlement_usage: {
+        Row: {
+          user_id: string;
+          key: string;
+          period_key: string;
+          used: number;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          key: string;
+          period_key: string;
+          used?: number;
+          updated_at?: string;
+        };
+        Update: Partial<Database['public']['Tables']['entitlement_usage']['Insert']>;
+        Relationships: [];
+      };
       companies: {
         Row: {
           id: string;
@@ -603,6 +621,16 @@ export type Database = {
       };
       claim_llm_calls: {
         Args: { p_user_id: string; p_count: number; p_cap: number };
+        Returns: number;
+      };
+      claim_entitlement: {
+        Args: {
+          p_user_id: string;
+          p_key: string;
+          p_period_key: string;
+          p_count: number;
+          p_cap: number;
+        };
         Returns: number;
       };
       onboarding_counts: {
