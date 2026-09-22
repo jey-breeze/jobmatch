@@ -35,6 +35,17 @@ describe('event vocabulary', () => {
     }
   });
 
+  it('includes the interview-coach events', () => {
+    for (const name of [
+      'coach_mic_denied',
+      'coach_voice_fallback_to_text',
+      'coach_feedback_viewed',
+      'coach_retry_prompted',
+    ]) {
+      expect(isAnalyticsEvent(name), `${name} should be in the vocabulary`).toBe(true);
+    }
+  });
+
   it('covers every onboarding screen on disk', () => {
     expect(ONBOARDING_STEPS).toHaveLength(8);
     expect(new Set(ONBOARDING_STEPS).size).toBe(8);

@@ -84,6 +84,15 @@ export const ANALYTICS_EVENTS = [
   'tracker_viewed',
   'network_viewed',
   'settings_viewed',
+
+  // --- interview coach. Only the trace-less actions belong here: a session and
+  // its turns are rows in coach_sessions and coach_turns, never events. What
+  // remains is a denied mic, a fall back to text, feedback dwell, and a retry
+  // prompted from the feedback view.
+  'coach_mic_denied',
+  'coach_voice_fallback_to_text',
+  'coach_feedback_viewed',
+  'coach_retry_prompted',
 ] as const;
 
 export type AnalyticsEvent = (typeof ANALYTICS_EVENTS)[number];
@@ -142,6 +151,14 @@ export interface EventProps {
   tracker_viewed: { counts_by_stage: Record<string, number> };
   network_viewed: { contact_count: number };
   settings_viewed: { tab: string };
+
+  coach_mic_denied: { session_id: string };
+  coach_voice_fallback_to_text: {
+    session_id: string;
+    reason: 'mic_denied' | 'stt_failed' | 'tts_failed' | 'user_choice';
+  };
+  coach_feedback_viewed: { session_id: string; dwell_ms: number };
+  coach_retry_prompted: { session_id: string; question_id: string };
 }
 
 /** Every event carries a props entry, checked at compile time. */
