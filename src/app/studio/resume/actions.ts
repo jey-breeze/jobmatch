@@ -102,7 +102,28 @@ export interface CoverLetterBuilderError {
   error: string;
 }
 
+// ── Bullet Refiner types ──────────────────────────────────────────────────────
+
+export type BulletStyle = 'metrics' | 'skills' | 'narrative';
+
+export interface RefineBulletsResult {
+  /** One array per role, index-aligned with the experience that was sent in. */
+  refined: string[][];
+}
+
+export interface RefineBulletsError {
+  error: string;
+}
+
 // ── Zod schemas for structured output (SDK handles JSON parsing reliably) ─────
+
+const RefinedBulletsSchema = z.object({
+  roles: z.array(
+    z.object({
+      bullets: z.array(z.string()),
+    }),
+  ),
+});
 
 const CoverLetterVariantSchema = z.object({
   style:      z.enum(['concise', 'standard', 'assertive']),
@@ -435,6 +456,122 @@ export async function generateCoverLetters(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// BULLET REFINER ACTION
+// ─────────────────────────────────────────────────────────────────────────────
+
+const MAX_ROLES            = 12;
+const MAX_BULLETS_PER_ROLE = 8;
+const MAX_BULLET_CHARS     = 600;
+
+/**
+ * Rewrites every bullet of an already-tailored resume in one chosen style.
+ *
+ * One Claude call covers all roles, so the user reviews everything in a single
+ * pass instead of prompting bullet by bullet. The source resume is re-read
+ * server-side so the model can check facts against it; bullets from the client
+ * are only the text to transform, never the source of truth for metrics.
+ *
+ * The result is index-aligned with the input. If the model drops or adds a
+ * bullet, the original is kept in that slot so the review UI never shifts.
+ */
+export async function refineBullets(
+  jobId: string,
+  style: BulletStyle,
+  experience: TailorExperience[],
+): Promise<RefineBulletsResult | RefineBulletsError> {
+  if (!jobId) return { error: 'Job ID is required.' };
+  if (!['metrics', 'skills', 'narrative'].includes(style)) {
+    return { error: 'Unknown bullet style.' };
+  }
+  if (!Array.isArray(experience) || experience.length === 0) {
+    return { error: 'There are no bullets to refine. Tailor your resume first.' };
+  }
+
+  // ── Auth ─────────────────────────────────────────────────────────────────
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'You must be signed in to refine bullets.' };
+
+  // ── LLM guard ────────────────────────────────────────────────────────────
+  if (!isLlmEnabled()) {
+    return { error: 'AI refinement is not configured on this server.' };
+  }
+
+  // ── Sanitise client input ────────────────────────────────────────────────
+  const roles = experience.slice(0, MAX_ROLES).map((role) => ({
+    role:    String(role.role ?? '').slice(0, 200),
+    org:     String(role.org ?? '').slice(0, 200),
+    bullets: (Array.isArray(role.bullets) ? role.bullets : [])
+      .slice(0, MAX_BULLETS_PER_ROLE)
+      .map((b) => String(b).slice(0, MAX_BULLET_CHARS)),
+  }));
+
+  // ── Data fetch ───────────────────────────────────────────────────────────
+  const [jobRow, resumeRow] = await Promise.all([
+    supabase
+      .from('jobs')
+      .select('title, company, description, requirements')
+      .eq('id', jobId)
+      .maybeSingle(),
+
+    supabase
+      .from('resumes')
+      .select('raw_text')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  if (!jobRow.data) return { error: 'Job not found.' };
+
+  const job     = jobRow.data;
+  const rawText = typeof resumeRow.data?.raw_text === 'string'
+    ? resumeRow.data.raw_text.slice(0, 6000)
+    : '';
+
+  const prompt = buildRefineUserPrompt({
+    style,
+    roles,
+    rawText,
+    job: {
+      title:        job.title,
+      company:      job.company,
+      description:  excerptDescription(job.description),
+      requirements: typeof job.requirements === 'string' ? job.requirements : null,
+    },
+  });
+
+  // ── Call Claude ───────────────────────────────────────────────────────────
+  const result = await structured({
+    schema:    RefinedBulletsSchema,
+    model:     SONNET_MODEL,
+    system:    buildRefineSystemPrompt(style),
+    prompt,
+    maxTokens: 4000,
+    label:     'bullet-refiner',
+  });
+
+  if (!result) {
+    return { error: 'Bullet refinement failed. Please try again.' };
+  }
+
+  // ── Align output to input (never let a missing bullet shift the review) ──
+  const refined = roles.map((role, i) =>
+    role.bullets.map((original, j) => {
+      const rewrite = result.roles[i]?.bullets[j];
+      // [GAP] bullets are flags for the user, not content to polish.
+      if (original.trimStart().startsWith('[GAP]')) return original;
+      return typeof rewrite === 'string' && rewrite.trim() ? rewrite.trim() : original;
+    }),
+  );
+
+  return { refined };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // PROMPT BUILDERS — RESUME TAILOR
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -443,19 +580,19 @@ function buildSystemPrompt(mode: TailorMode): string {
 You are a senior resume strategist producing recruiter-ready documents grounded in hiring research.
 
 CORE RESEARCH FINDINGS THAT DRIVE EVERY DECISION:
-- Tailored resumes generate 3× more callbacks than generic ones — mirror the job posting's exact language
-- Quantified bullets increase callbacks by ~40% — every bullet must contain a number, percentage, scale, or measurable outcome
-- ATS systems reject ~75% of resumes before a human reads them — single-column layouts parse reliably; two-column layouts do not
-- Recruiters spend ~7 seconds on an initial scan — the first third of the page (name, summary, top role) must earn the full read
-- Two-page resumes outperform one-page resumes 2.9× for candidates with 10+ years of experience; one page is correct for under 5 years
+• Tailored resumes generate 3× more callbacks than generic ones — mirror the job posting's exact language
+• Quantified bullets increase callbacks by ~40% — every bullet must contain a number, percentage, scale, or measurable outcome
+• ATS systems reject ~75% of resumes before a human reads them — single-column layouts parse reliably; two-column layouts do not
+• Recruiters spend ~7 seconds on an initial scan — the first third of the page (name, summary, top role) must earn the full read
+• Two-page resumes outperform one-page resumes 2.9× for candidates with 10+ years of experience; one page is correct for under 5 years
 
 FORMAT RULES (non-negotiable):
-- Single column — never two columns, never tables, never text boxes, never graphics
-- Section order: Summary → Experience → Education → Additional Information
-- Each role: bold the job title; dates flush right on the same line; employer name + location on the line below
-- 3–4 bullets per role, maximum 2 lines each; trim to 3 bullets for roles older than 8 years
-- For lesser-known employers, add a brief parenthetical after the name: "(Series B climate-tech startup, 200 employees)"
-- No personal pronouns; no "Responsible for"; no soft-skill claims without evidence; no objectives section
+• Single column — never two columns, never tables, never text boxes, never graphics
+• Section order: Summary → Experience → Education → Additional Information
+• Each role: bold the job title; dates flush right on the same line; employer name + location on the line below
+• 3–4 bullets per role, maximum 2 lines each; trim to 3 bullets for roles older than 8 years
+• For lesser-known employers, add a brief parenthetical after the name: "(Series B climate-tech startup, 200 employees)"
+• No personal pronouns; no "Responsible for"; no soft-skill claims without evidence; no objectives section
 
 BULLET QUALITY STANDARD — every bullet must follow this exact pattern:
   [Strong past-tense verb] + [what you did] + [quantified result or scale]
@@ -464,29 +601,29 @@ BULLET QUALITY STANDARD — every bullet must follow this exact pattern:
   Metrics must come from the source resume only — do NOT invent or estimate numbers. If no verifiable metric exists for a bullet, write the bullet without one rather than fabricating a figure. Never use [ESTIMATE] or any placeholder brackets in the output.
 
 SUMMARY RULES:
-- Length: exactly 5–6 printed lines maximum — no exceptions. This is the single most important formatting constraint on the summary.
-- Write pure prose only — no bullet points, no dashes, no lists inside the summary block
-- Every sentence must earn its place: if it could appear on any resume for any job, cut it
-- Sentence 1: candidate's title/level + years of experience + the most relevant domain strength — written for THIS role specifically
-- Sentence 2: the single most compelling proof point (quantified if possible) that maps directly to what the posting asks for
-- Sentence 3 (optional, only if it adds new information): a credential, tool, or dimension the reader cannot infer from the first two sentences
-- Never use the word "pivoting" or any language that signals the candidate lacks experience — lead with strengths, not gaps
-- Mirror the exact job title or domain phrase from the posting in the first sentence
-- Do not restate experience that is already visible in the Experience section — the summary previews; it does not repeat
+• Length: exactly 5–6 printed lines maximum — no exceptions. This is the single most important formatting constraint on the summary.
+• Write pure prose only — no bullet points, no dashes, no lists inside the summary block
+• Every sentence must earn its place: if it could appear on any resume for any job, cut it
+• Sentence 1: candidate's title/level + years of experience + the most relevant domain strength — written for THIS role specifically
+• Sentence 2: the single most compelling proof point (quantified if possible) that maps directly to what the posting asks for
+• Sentence 3 (optional, only if it adds new information): a credential, tool, or dimension the reader cannot infer from the first two sentences
+• Never use the word "pivoting" or any language that signals the candidate lacks experience — lead with strengths, not gaps
+• Mirror the exact job title or domain phrase from the posting in the first sentence
+• Do not restate experience that is already visible in the Experience section — the summary previews; it does not repeat
 
 ATS RULES:
-- Copy exact keyword phrases from the posting — not synonyms, not paraphrases
-- Use the posting's own terminology for skills, tools, methodologies, and team structures
-- Spell out abbreviations on first use if the posting uses the long form (e.g. "Machine Learning (ML)")
-- Use only standard section headers: Summary, Experience, Education, Additional Information
-- [GAP] prefix on any bullet representing a capability the candidate does not yet have — these are flagged for user review
+• Copy exact keyword phrases from the posting — not synonyms, not paraphrases
+• Use the posting's own terminology for skills, tools, methodologies, and team structures
+• Spell out abbreviations on first use if the posting uses the long form (e.g. "Machine Learning (ML)")
+• Use only standard section headers: Summary, Experience, Education, Additional Information
+• [GAP] prefix on any bullet representing a capability the candidate does not yet have — these are flagged for user review
 
 SCORING:
-- ats_score (0-100): share of high-value posting keywords present verbatim in the output
-- human_score (0-100): readability, narrative coherence, and estimated likelihood of earning an interview
-- keywords_matched: exact terms from the posting present in the output
-- keywords_missing: important posting terms that could not honestly be matched
-- gap_analysis: one sentence per substantive gap between the posting's requirements and the candidate's background
+• ats_score (0-100): share of high-value posting keywords present verbatim in the output
+• human_score (0-100): readability, narrative coherence, and estimated likelihood of earning an interview
+• keywords_matched: exact terms from the posting present in the output
+• keywords_missing: important posting terms that could not honestly be matched
+• gap_analysis: one sentence per substantive gap between the posting's requirements and the candidate's background
 `.trim();
 
   return (
@@ -638,17 +775,17 @@ WHAT HIRING MANAGERS ACTUALLY EVALUATE (in order of weight):
 5. Motivation — why this company specifically, not just any company hiring for this title
 
 CORE RULES — ALL THREE VARIANTS:
-- Open with the company or role, not the candidate's credentials. The first sentence must express specific, genuine enthusiasm for this role at this company — grounded in something real from the job description or synopsis — then connect to the candidate's strongest relevant qualification. Never open with "I am writing to apply for" or any variant of it.
-- Include one sentence per variant that demonstrates genuine knowledge of the company or role specifically. Draw from the job description, synopsis, or company name — make it feel like the candidate did more than read the title.
-- Connect the company's implied challenge (read from the job description) to the candidate's specific proof point. This is the structural core: their stated need → your concrete answer.
-- No superlatives. Do not use: exceptional, outstanding, superb, passionate, dedicated, dynamic, seasoned, results-driven, or similar. Specific and moderate language is more credible than confident-but-generic language.
-- Use only verifiable facts from the resume — never fabricate or estimate metrics.
-- Sound like a specific person wrote this — vary sentence length and structure; avoid parallel lists; use natural transitions.
-- Mirror exact keyword phrases from the posting — not synonyms, not paraphrases.
-- Submission-ready — no placeholders, no brackets, no [ESTIMATE] tags.
-- Address "Dear Hiring Team," unless the posting names the hiring manager.
-- End every variant with a concrete, confident call-to-action sentence.
-- Include the candidate's contact block at the top (name on one line, then email · phone · location on the line below).
+• Open with the company or role, not the candidate's credentials. The first sentence must express specific, genuine enthusiasm for this role at this company — grounded in something real from the job description or synopsis — then connect to the candidate's strongest relevant qualification. Never open with "I am writing to apply for" or any variant of it.
+• Include one sentence per variant that demonstrates genuine knowledge of the company or role specifically. Draw from the job description, synopsis, or company name — make it feel like the candidate did more than read the title.
+• Connect the company's implied challenge (read from the job description) to the candidate's specific proof point. This is the structural core: their stated need → your concrete answer.
+• No superlatives. Do not use: exceptional, outstanding, superb, passionate, dedicated, dynamic, seasoned, results-driven, or similar. Specific and moderate language is more credible than confident-but-generic language.
+• Use only verifiable facts from the resume — never fabricate or estimate metrics.
+• Sound like a specific person wrote this — vary sentence length and structure; avoid parallel lists; use natural transitions.
+• Mirror exact keyword phrases from the posting — not synonyms, not paraphrases.
+• Submission-ready — no placeholders, no brackets, no [ESTIMATE] tags.
+• Address "Dear Hiring Team," unless the posting names the hiring manager.
+• End every variant with a concrete, confident call-to-action sentence.
+• Include the candidate's contact block at the top (name on one line, then email · phone · location on the line below).
 
 THE THREE VARIANTS:
 
@@ -724,5 +861,86 @@ ${contactNote}
 For header: name, email, phone (if found in raw text), linkedin URL (linkedin.com/in/... if found), location.
 For each variant: style key (concise/standard/assertive), styleLabel (Concise/Standard/Assertive), body (full letter text), wordCount (integer).
 For keywords_matched and keywords_missing: terms from the job posting relative to the candidate's resume.
+`.trim();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PROMPT BUILDERS — BULLET REFINER
+// ─────────────────────────────────────────────────────────────────────────────
+
+const BULLET_STYLE_RULES: Record<BulletStyle, string> = {
+  metrics: `METRICS STYLE — lead with the outcome.
+Put the number, percentage, scale, or measurable result in the first half of the bullet, then say how it was achieved.
+Pattern: [result or scale] + [by / through] + [what the candidate did].
+Only use figures that appear in the bullet itself or in the source resume. If no real figure exists, lead with the concrete scope instead (team size, number of programs, budget owner, frequency) using only facts that are present. Never invent, round up, or estimate a number.`,
+
+  skills: `SKILLS STYLE — lead with the capability.
+Open with a strong past-tense verb followed by the tool, method, or competency the job posting asks for, then the result.
+Pattern: [verb] + [skill / tool / method from the posting] + [to do what] + [result].
+Mirror exact keyword phrases from the job posting where the candidate's real work supports them. This version is tuned for ATS keyword matching.`,
+
+  narrative: `NARRATIVE STYLE — lead with the situation and the change.
+Show what the candidate walked into and what was different because of them. It should read like a person describing their own work, not a template.
+Pattern: [what was built, fixed, or changed] + [the context that made it matter] + [the result].
+Vary sentence rhythm across bullets. Avoid starting consecutive bullets with the same verb. Best for leadership, mission-driven, and senior roles.`,
+};
+
+function buildRefineSystemPrompt(style: BulletStyle): string {
+  return `
+You rewrite resume bullets for a job-matching app. You receive bullets that were already tailored to a job and rewrite every one of them in a single chosen style.
+
+${BULLET_STYLE_RULES[style]}
+
+RULES FOR EVERY BULLET:
+• Stay faithful to what the candidate actually did. You are changing emphasis and wording, not the facts.
+• Metrics must come from the bullet or the source resume only. Never fabricate, estimate, or add placeholder brackets.
+• One sentence, maximum two printed lines (about 30 words).
+• Start with a strong past-tense verb (present tense only for a current role that already uses it). Never "Responsible for", never personal pronouns.
+• No superlatives: exceptional, outstanding, passionate, dynamic, results-driven, seasoned.
+• If a bullet begins with [GAP], return it exactly unchanged.
+
+OUTPUT SHAPE:
+Return the same number of roles in the same order, and the same number of bullets per role in the same order. Bullet N of your output replaces bullet N of the input.
+`.trim();
+}
+
+function buildRefineUserPrompt(args: {
+  style:   BulletStyle;
+  roles:   Array<{ role: string; org: string; bullets: string[] }>;
+  rawText: string;
+  job: {
+    title:        string;
+    company:      string;
+    description:  string | null;
+    requirements: string | null;
+  };
+}): string {
+  const { style, roles, rawText, job } = args;
+
+  const jobSection = [
+    `JOB: ${job.title} at ${job.company}`,
+    job.description  ? `\nJob Description:\n${job.description}` : null,
+    job.requirements ? `\nKey Requirements (mirror these verbatim where honest):\n${job.requirements}` : null,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const bulletsSection = roles
+    .map((r, i) => {
+      const lines = r.bullets.map((b, j) => `  ${j + 1}. ${b}`).join('\n');
+      return `ROLE ${i + 1}: ${r.role}${r.org ? ` — ${r.org}` : ''}\n${lines || '  (no bullets)'}`;
+    })
+    .join('\n\n');
+
+  return `
+SOURCE RESUME (raw text — the only valid source for facts and metrics):
+${rawText || '(No source text available — work only from the bullets below and add no new facts.)'}
+
+${jobSection}
+
+BULLETS TO REWRITE (${style} style):
+${bulletsSection}
+
+TASK: Rewrite every bullet above in the ${style} style. Return roles in the same order with the same bullet count per role.
 `.trim();
 }
