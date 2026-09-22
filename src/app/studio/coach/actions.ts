@@ -322,10 +322,10 @@ export async function abandonSession(sessionId: string): Promise<{ ok: true } | 
 // ─────────────────────────────────────────────────────────────── story bank
 
 export async function saveStory(
-  turnId: string,
   title: string,
   body: string,
   competency: string | null,
+  sourceTurnId: string | null = null,
 ): Promise<{ id: string } | { error: string }> {
   const supabase = await createClient();
   const {
@@ -340,7 +340,7 @@ export async function saveStory(
       title: title.slice(0, 120),
       body: body.slice(0, 4000),
       competency: competency,
-      source_turn_id: turnId,
+      source_turn_id: sourceTurnId,
     })
     .select('id')
     .single();
