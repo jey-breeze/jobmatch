@@ -463,7 +463,7 @@ export interface CoachSession {
   kind: CoachSessionKind;
   status: CoachSessionStatus;
   plan: Record<string, unknown>;
-  feedback: Record<string, unknown> | null;
+  feedback: SessionFeedback | null;
   turn_count: number;
   started_at: string;
   completed_at: string | null;
@@ -554,3 +554,43 @@ export type TurnDecision =
   | { kind: 'followup_concise' }
   | { kind: 'advance' }
   | { kind: 'end' };
+
+/** How the answer lined up with the question's target. */
+export type AnswerAlignment = 'strong' | 'partial' | 'weak' | 'n/a';
+
+export interface AnswerFeedback {
+  questionId: string;
+  class: AnswerClass;
+  /** 0-100. Content only; delivery is never scored. */
+  contentScore: number;
+  /** Exactly two, concrete, quoting the answer. Two-positive by shape. */
+  strengths: [string, string];
+  /** Exactly one: the single highest-leverage change. */
+  improvement: string;
+  /** 90-150 words in the candidate's own words, or null when there is no
+   *  material to build one from (or a fabricated one was dropped by the guard). */
+  rewrite: string | null;
+  retryRecommended: boolean;
+  alignment: AnswerAlignment;
+}
+
+/** Descriptive delivery facts. Shown, never scored. */
+export interface DeliveryStats {
+  totalWords: number;
+  meanWordsPerAnswer: number;
+  longestAnswerWords: number;
+  fillerCount: number;
+  fillerPerHundred: number;
+  /** Only when every answer turn carries a duration; null in text mode. */
+  wordsPerMinute: number | null;
+}
+
+export interface SessionFeedback {
+  answers: AnswerFeedback[];
+  overall: string;
+  /** Up to three question ids to retry first, lowest score first. */
+  retryFirst: string[];
+  delivery: DeliveryStats;
+  scoredBy: 'llm' | 'none';
+  scoredAt: string;
+}
