@@ -502,3 +502,29 @@ export interface CoachStory {
   created_at: string;
   updated_at: string;
 }
+
+export const COACH_QUESTION_SOURCES = ['gap', 'strength', 'classic'] as const;
+export type CoachQuestionSource = (typeof COACH_QUESTION_SOURCES)[number];
+
+export interface CoachQuestion {
+  id: string;
+  text: string;
+  source: CoachQuestionSource;
+  /** The requirement or feature label it probes; null for classics. */
+  targets: string | null;
+  competency: string | null;
+  /** Whether the answer is expected to be a specific past incident. */
+  expectStory: boolean;
+}
+
+export interface CoachPlan {
+  questions: CoachQuestion[];
+  briefSnapshot: {
+    jobTitle: string;
+    company: string;
+    gapLabels: string[];
+    strengthLabels: string[];
+  };
+  generatedBy: 'llm' | 'template';
+  createdAt: string;
+}
