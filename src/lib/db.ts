@@ -370,6 +370,98 @@ export type Database = {
         Update: Partial<Database['public']['Tables']['scoring_weights']['Insert']>;
         Relationships: [];
       };
+      coach_sessions: {
+        Row: {
+          id: string;
+          user_id: string;
+          job_id: string | null;
+          application_id: string | null;
+          mode: string;
+          kind: string;
+          status: string;
+          plan: Json;
+          feedback: Json | null;
+          turn_count: number;
+          started_at: string;
+          completed_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          job_id?: string | null;
+          application_id?: string | null;
+          mode: string;
+          kind?: string;
+          status?: string;
+          plan?: Json;
+          feedback?: Json | null;
+          turn_count?: number;
+          started_at?: string;
+          completed_at?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database['public']['Tables']['coach_sessions']['Insert']>;
+        Relationships: [];
+      };
+      coach_turns: {
+        Row: {
+          id: string;
+          session_id: string;
+          user_id: string;
+          idx: number;
+          role: string;
+          kind: string;
+          question_id: string | null;
+          text: string;
+          duration_ms: number | null;
+          latency_ms: number | null;
+          classification: Json | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          session_id: string;
+          user_id: string;
+          idx: number;
+          role: string;
+          kind: string;
+          question_id?: string | null;
+          text: string;
+          duration_ms?: number | null;
+          latency_ms?: number | null;
+          classification?: Json | null;
+          created_at?: string;
+        };
+        Update: Partial<Database['public']['Tables']['coach_turns']['Insert']>;
+        Relationships: [];
+      };
+      coach_stories: {
+        Row: {
+          id: string;
+          user_id: string;
+          title: string;
+          body: string;
+          competency: string | null;
+          tags: string[];
+          source_turn_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          title: string;
+          body: string;
+          competency?: string | null;
+          tags?: string[];
+          source_turn_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database['public']['Tables']['coach_stories']['Insert']>;
+        Relationships: [];
+      };
       companies: {
         Row: {
           id: string;
