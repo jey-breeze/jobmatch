@@ -15,9 +15,26 @@
  * Pure assembly: no database, no network. Callers fetch, this composes.
  */
 
-import type { ResumeSignal } from '@/lib/types';
+import type { ResumeSignal, FeatureName } from '@/lib/types';
 import type { PostingRequirement } from '@/lib/jobs/read-posting';
 import type { RequirementRow } from '@/app/feed/decision-card';
+
+/**
+ * The match features a candidate can actually move — by tailoring a résumé or
+ * by choosing where to apply — paired with the human phrase used when we
+ * surface the gap. Location, salary, remote, company size and recency are left
+ * out on purpose: they are properties of the posting, not things practice or a
+ * rewrite can change. Shared by the résumé tailor and the interview coach so
+ * both draw the "what can you actually improve" line in the same place.
+ */
+export const CANDIDATE_CONTROLLED_FEATURES: Partial<Record<FeatureName, string>> = {
+  title_match: 'title alignment',
+  skills_match: 'skills coverage',
+  experience_match: 'relevant experience',
+  seniority_match: 'seniority',
+  industry_match: 'industry fit',
+  education_match: 'education',
+};
 
 /** The role, as the posting states it. Never our inference about it. */
 export interface BriefRole {
