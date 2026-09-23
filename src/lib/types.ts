@@ -570,6 +570,10 @@ export interface AnswerFeedback {
   /** 90-150 words in the candidate's own words, or null when there is no
    *  material to build one from (or a fabricated one was dropped by the guard). */
   rewrite: string | null;
+  /** Title of a saved story the rewrite was built from, when one fit the
+   *  question's target. Null otherwise, and always null when the rewrite was
+   *  dropped by the fact guard. */
+  rewriteSource: string | null;
   retryRecommended: boolean;
   alignment: AnswerAlignment;
 }

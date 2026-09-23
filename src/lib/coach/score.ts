@@ -45,6 +45,7 @@ const AnswerFeedbackSchema = z.object({
   strengths: z.array(z.string()).length(2),
   improvement: z.string(),
   rewrite: z.string().nullable(),
+  rewriteSource: z.string().nullable(),
   retryRecommended: z.boolean(),
   alignment: z.enum(['strong', 'partial', 'weak', 'n/a']),
 });
@@ -66,11 +67,19 @@ function answersByQuestion(turns: CoachTurn[]): Map<string, string> {
   return map;
 }
 
+/** A saved story, trimmed to what the scoring prompt needs. */
+export interface StoryForScoring {
+  title: string;
+  competency: string | null;
+  body: string;
+}
+
 function buildScorePrompt(
   brief: DocumentBrief,
   plan: CoachPlan,
   answers: Map<string, string>,
   resumeText: string,
+  stories: StoryForScoring[],
 ): string {
   const c = brief.candidate;
   const summary = [
@@ -91,6 +100,15 @@ function buildScorePrompt(
     })
     .join('\n\n');
 
+  const storyBlock = stories.length
+    ? stories
+        .map((s, i) => {
+          const comp = s.competency ? ` (${s.competency})` : '';
+          return `${i + 1}. "${s.title}"${comp}: ${s.body.slice(0, 400)}`;
+        })
+        .join('\n')
+    : '(none saved yet)';
+
   return [
     `ROLE: ${brief.role.title} at ${brief.role.company}`,
     `GAPS: ${plan.briefSnapshot.gapLabels.join(', ') || '(none)'}`,
@@ -101,6 +119,10 @@ function buildScorePrompt(
     '',
     'RESUME (excerpt, the only source of the candidate\'s facts besides their answers):',
     resumeText.slice(0, 4000) || '(none available)',
+    '',
+    'SAVED STORIES (material the candidate has already told strong versions of;',
+    'their facts are allowed, and a rewrite may be built from one when it fits):',
+    storyBlock,
     '',
     'TRANSCRIPT:',
     pairs,
@@ -122,6 +144,7 @@ export async function scoreSession(
   plan: CoachPlan,
   turns: CoachTurn[],
   resumeText: string,
+  stories: StoryForScoring[] = [],
 ): Promise<SessionFeedback> {
   const delivery = deliveryStats(turns);
   if (!isLlmEnabled()) return emptyFeedback(delivery);
@@ -132,7 +155,7 @@ export async function scoreSession(
   const result = await structured({
     schema: SessionFeedbackSchema,
     system: SCORE_SYSTEM,
-    prompt: buildScorePrompt(brief, plan, answers, resumeText),
+    prompt: buildScorePrompt(brief, plan, answers, resumeText, stories),
     model: SONNET_MODEL,
     temperature: 0,
     maxTokens: 6000,
@@ -140,13 +163,25 @@ export async function scoreSession(
   });
   if (!result) return emptyFeedback(delivery);
 
-  const corpus = (resumeText + ' ' + [...answers.values()].join(' ')).toLowerCase();
-  const scored: AnswerFeedback[] = result.answers.map((a) => ({
-    ...a,
-    contentScore: Math.max(0, Math.min(100, Math.round(a.contentScore))),
-    strengths: [a.strengths[0], a.strengths[1]],
-    rewrite: factGuard(a.rewrite, corpus),
-  }));
+  // Saved-story text is the candidate's own material, so it is allowed by the
+  // fact guard alongside the resume and the transcript.
+  const storyText = stories.map((s) => `${s.title} ${s.body}`).join(' ');
+  const corpus = (resumeText + ' ' + [...answers.values()].join(' ') + ' ' + storyText).toLowerCase();
+  // Only accept a rewriteSource that names a real saved story, mapped back to
+  // the stored title's exact casing; drop it when the rewrite itself was dropped.
+  const titleByLower = new Map(stories.map((s) => [s.title.trim().toLowerCase(), s.title]));
+  const scored: AnswerFeedback[] = result.answers.map((a) => {
+    const rewrite = factGuard(a.rewrite, corpus);
+    const rewriteSource =
+      rewrite && a.rewriteSource ? titleByLower.get(a.rewriteSource.trim().toLowerCase()) ?? null : null;
+    return {
+      ...a,
+      contentScore: Math.max(0, Math.min(100, Math.round(a.contentScore))),
+      strengths: [a.strengths[0], a.strengths[1]],
+      rewrite,
+      rewriteSource,
+    };
+  });
 
   return {
     answers: scored,

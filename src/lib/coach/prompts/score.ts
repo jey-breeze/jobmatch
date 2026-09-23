@@ -25,10 +25,14 @@ For each answer:
 - improvement: exactly one, the single highest-leverage change.
 - rewrite: 90 to 150 words, first person, spoken register — short sentences, no
   bullet points, no headings. Use ONLY facts that appear in the candidate's
-  resume text or their own answers. Invent nothing: no employer, tool, metric,
-  or date that is not already theirs. If there is no usable material to build
-  from, set rewrite to null and make the improvement name the specific incident
-  they should go find.
+  resume text, their own answers, or their SAVED STORIES below. Invent nothing:
+  no employer, tool, metric, or date that is not already theirs. When one of the
+  SAVED STORIES fits this question's target, prefer building the rewrite from
+  that story, in their own words, rather than from scratch. If there is no usable
+  material to build from, set rewrite to null and make the improvement name the
+  specific incident they should go find.
+- rewriteSource: when you built the rewrite from a SAVED STORY, the exact title
+  of that story copied verbatim; otherwise null.
 - retryRecommended: true when class is not story, or contentScore is below 60.
 
 overall: three plain sentences, no praise inflation.
