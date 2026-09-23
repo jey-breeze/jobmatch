@@ -25,11 +25,15 @@ import { nextTurn } from '@/lib/coach/turn';
 import { classifyAnswer } from '@/lib/coach/classify';
 import { scoreSession } from '@/lib/coach/score';
 import { deliveryStats } from '@/lib/coach/delivery';
+import { isVoiceEnabled } from '@/lib/voice';
+import { transcribe } from '@/lib/voice/stt';
+import { synthesize } from '@/lib/voice/tts';
 import { claimEntitlement } from '@/lib/entitlements/claim';
 import { entitlementStatus, type EntitlementStatus } from '@/lib/entitlements/status';
 import { track } from '@/lib/analytics/track';
 
 type TurnInsert = Database['public']['Tables']['coach_turns']['Insert'];
+type SessionRow = Database['public']['Tables']['coach_sessions']['Row'];
 type SupabaseServer = Awaited<ReturnType<typeof createClient>>;
 
 const rowToTurn = (row: unknown): CoachTurn => row as CoachTurn;
@@ -62,7 +66,10 @@ export async function startSession(
   applicationId: string | null,
   mode: CoachMode,
   kind: CoachSessionKind,
-): Promise<{ sessionId: string; plan: CoachPlan; firstTurn: CoachTurn } | { error: string; status?: EntitlementStatus }> {
+): Promise<
+  | { sessionId: string; plan: CoachPlan; firstTurn: CoachTurn; firstTurnAudioBase64: string | null }
+  | { error: string; status?: EntitlementStatus }
+> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -119,28 +126,49 @@ export async function startSession(
     .single();
   if (!firstTurn) return { error: 'Could not start the session. Please try again.' };
 
+  // Pre-synthesize the opening question for a voice session so it opens with
+  // audio ready rather than waiting on a first round-trip. A synthesis failure
+  // just leaves the audio null and the client shows the text.
+  let firstTurnAudioBase64: string | null = null;
+  if (mode === 'voice' && isVoiceEnabled()) {
+    const tts = await synthesize(firstQuestion.text);
+    if (tts) firstTurnAudioBase64 = tts.audio.toString('base64');
+  }
+
   revalidatePath('/studio/coach');
   if (applicationId) revalidatePath('/tracker');
-  return { sessionId: session.id, plan, firstTurn: rowToTurn(firstTurn) };
+  return { sessionId: session.id, plan, firstTurn: rowToTurn(firstTurn), firstTurnAudioBase64 };
 }
 
 // ─────────────────────────────────────────────────────────────── answer
 
-export async function submitAnswer(
-  sessionId: string,
+/**
+ * Advance the session by one candidate answer: run the turn engine, then write
+ * the candidate turn (and the interviewer's reply, unless the plan is done) as
+ * one append. Shared by the text and voice actions so both take exactly the same
+ * turn-engine path and row shapes.
+ *
+ * coach_turns is append-only, so anything stamped on a row must be known before
+ * the insert. `beforePersist` is the hook for that: it runs after the
+ * interviewer line is chosen but before the write, receives that line (null when
+ * the session ends), and returns the latency to record on the interviewer turn.
+ * The voice action uses it to synthesize the audio and fold that time into the
+ * measured latency; the text action passes no hook.
+ */
+async function advanceAndPersist(
+  supabase: SupabaseServer,
+  userId: string,
+  session: SessionRow,
+  turns: CoachTurn[],
   text: string,
-): Promise<{ interviewerTurn: CoachTurn | null; classification: AnswerClassification; done: boolean } | { error: string }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: 'You must be signed in.' };
-
-  const loaded = await loadSession(supabase, user.id, sessionId);
-  if (!loaded) return { error: 'Session not found.' };
-  const { session, turns } = loaded;
-  if (session.status !== 'active') return { error: 'This session has ended.' };
-
+  opts: {
+    candidateDurationMs?: number | null;
+    beforePersist?: (interviewerText: string | null) => Promise<number | null>;
+  } = {},
+): Promise<
+  | { interviewerTurn: CoachTurn | null; classification: AnswerClassification; done: boolean }
+  | { error: string }
+> {
   const plan = session.plan as unknown as CoachPlan;
   const questionTurns = turns.filter((t) => t.role === 'interviewer' && t.kind === 'question');
   const currentIndex = Math.max(0, questionTurns.length - 1);
@@ -157,28 +185,35 @@ export async function submitAnswer(
     result.decision.kind === 'followup_incident' ||
     result.decision.kind === 'followup_result' ||
     result.decision.kind === 'followup_concise';
+  const interviewerText = done ? null : result.interviewerText;
+
+  // Runs before the write so its cost (audio synthesis) is inside the latency
+  // stamped on the row, which append-only forbids updating afterward.
+  const latencyMs = opts.beforePersist ? await opts.beforePersist(interviewerText) : null;
 
   const rows: TurnInsert[] = [
     {
-      session_id: sessionId,
-      user_id: user.id,
+      session_id: session.id,
+      user_id: userId,
       idx: baseIdx,
       role: 'candidate',
       kind: 'answer',
       question_id: currentQuestion?.id ?? null,
       text,
+      duration_ms: opts.candidateDurationMs ?? null,
       classification: result.classification as unknown as Json,
     },
   ];
   if (!done) {
     rows.push({
-      session_id: sessionId,
-      user_id: user.id,
+      session_id: session.id,
+      user_id: userId,
       idx: baseIdx + 1,
       role: 'interviewer',
       kind: isFollowup ? 'followup' : 'question',
       question_id: result.nextQuestionId,
       text: result.interviewerText,
+      latency_ms: latencyMs,
     });
   }
 
@@ -188,8 +223,8 @@ export async function submitAnswer(
   await supabase
     .from('coach_sessions')
     .update({ turn_count: session.turn_count + rows.length })
-    .eq('id', sessionId)
-    .eq('user_id', user.id);
+    .eq('id', session.id)
+    .eq('user_id', userId);
 
   revalidatePath('/studio/coach');
   if (session.application_id) revalidatePath('/tracker');
@@ -199,6 +234,107 @@ export async function submitAnswer(
     interviewerTurn: done || !interviewerRow ? null : rowToTurn(interviewerRow),
     classification: result.classification,
     done,
+  };
+}
+
+export async function submitAnswer(
+  sessionId: string,
+  text: string,
+): Promise<{ interviewerTurn: CoachTurn | null; classification: AnswerClassification; done: boolean } | { error: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'You must be signed in.' };
+
+  const loaded = await loadSession(supabase, user.id, sessionId);
+  if (!loaded) return { error: 'Session not found.' };
+  const { session, turns } = loaded;
+  if (session.status !== 'active') return { error: 'This session has ended.' };
+
+  return advanceAndPersist(supabase, user.id, session, turns, text);
+}
+
+// ─────────────────────────────────────────────────────────── answer (voice)
+
+const VOICE_MIME_ALLOW = new Set(['audio/webm', 'audio/mp4', 'audio/ogg']);
+const VOICE_MAX_BYTES = 3 * 1024 * 1024;
+
+/**
+ * The voice twin of submitAnswer: accept a recorded answer as audio and return
+ * the interviewer's next line as audio, on the same turn engine.
+ *
+ * We never persist the audio. Transcripts and durations are the record: privacy
+ * is simpler, storage is cheaper, and the user can replay their own answer from
+ * the in-browser blob during the session. Every failure degrades rather than
+ * blocking — no voice keys returns 'voice_unavailable' so the client falls back
+ * to text, a transcription failure returns 'stt_failed', and a synthesis failure
+ * returns the interviewer line as text with null audio.
+ */
+export async function submitAnswerAudio(
+  sessionId: string,
+  form: FormData,
+): Promise<
+  | {
+      transcript: string;
+      interviewerTurn: CoachTurn | null;
+      interviewerAudioBase64: string | null;
+      classification: AnswerClassification;
+      done: boolean;
+      latencyMs: number;
+    }
+  | { error: string }
+> {
+  const t0 = performance.now();
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'You must be signed in.' };
+
+  const loaded = await loadSession(supabase, user.id, sessionId);
+  if (!loaded) return { error: 'Session not found.' };
+  const { session, turns } = loaded;
+  if (session.status !== 'active') return { error: 'This session has ended.' };
+
+  const file = form.get('audio');
+  if (!(file instanceof File)) return { error: 'No audio was received.' };
+  const mime = (file.type || '').split(';')[0].trim();
+  if (!VOICE_MIME_ALLOW.has(mime)) return { error: 'That audio format is not supported.' };
+  if (file.size === 0) return { error: 'The recording was empty.' };
+  if (file.size > VOICE_MAX_BYTES) return { error: 'That recording is too long. Keep answers under a couple of minutes.' };
+
+  // Checked after the cheap validations so an oversized or malformed upload is
+  // rejected before we spend a transcription call on it.
+  if (!isVoiceEnabled()) return { error: 'voice_unavailable' };
+
+  const audio = Buffer.from(await file.arrayBuffer());
+  const stt = await transcribe(audio, mime);
+  if (!stt) return { error: 'stt_failed' };
+
+  let interviewerAudioBase64: string | null = null;
+  let latencyMs = 0;
+
+  const res = await advanceAndPersist(supabase, user.id, session, turns, stt.text, {
+    candidateDurationMs: stt.durationMs,
+    beforePersist: async (interviewerText) => {
+      if (interviewerText) {
+        const tts = await synthesize(interviewerText);
+        if (tts) interviewerAudioBase64 = tts.audio.toString('base64');
+      }
+      latencyMs = Math.round(performance.now() - t0);
+      return latencyMs;
+    },
+  });
+  if ('error' in res) return res;
+
+  return {
+    transcript: stt.text,
+    interviewerTurn: res.interviewerTurn,
+    interviewerAudioBase64,
+    classification: res.classification,
+    done: res.done,
+    latencyMs,
   };
 }
 

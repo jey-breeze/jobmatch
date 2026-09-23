@@ -67,6 +67,15 @@ const csp = [
   .join("; ");
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // The coach's voice turn posts a recorded answer to a Server Action as
+    // multipart form-data. The action caps the audio itself at 3 MB; this
+    // raises Next's 1 MB default to 4 MB so the cap governs, with headroom for
+    // the multipart boundary and part-header overhead on top of the audio.
+    serverActions: {
+      bodySizeLimit: "4mb",
+    },
+  },
   async headers() {
     return [
       {
