@@ -3,6 +3,7 @@ import type { AdapterContext } from '@/lib/types';
 import { remotiveAdapter } from '../adapters/remotive';
 import { greenhouseAdapter } from '../adapters/greenhouse';
 import { leverAdapter } from '../adapters/lever';
+import { usajobsAdapter } from '../adapters/usajobs';
 
 /** Builds a fake `ctx.fetch` that ignores the URL and always returns `body`. */
 function fakeFetch(body: unknown, ok = true, status = 200): AdapterContext['fetch'] {
@@ -187,5 +188,124 @@ describe('leverAdapter.fetchJobs', () => {
 
   it('throws when company is missing', async () => {
     await expect(leverAdapter.fetchJobs({}, baseCtx())).rejects.toThrow(/company/);
+  });
+});
+
+// A fake USAJOBS API that honors Page + ResultsPerPage against `total`
+// synthetic postings, so pagination can be tested. `counter.pages` records
+// how many requests were made.
+function usaFetch(total: number, counter?: { pages: number }): AdapterContext['fetch'] {
+  return (async (url: string) => {
+    const u = new URL(url);
+    const page = Number(u.searchParams.get('Page') ?? '1');
+    const per = Number(u.searchParams.get('ResultsPerPage') ?? '25');
+    if (counter) counter.pages += 1;
+    const start = (page - 1) * per;
+    const items: Array<Record<string, unknown>> = [];
+    for (let i = start; i < Math.min(start + per, total); i++) {
+      items.push({
+        MatchedObjectDescriptor: {
+          PositionID: `PID-${i}`,
+          PositionTitle: `Program Manager ${i}`,
+          OrganizationName: `Agency ${i}`,
+          PositionLocationDisplay: 'Washington, District of Columbia',
+          PositionURI: `https://www.usajobs.gov/job/${i}`,
+          PublicationStartDate: '2026-09-20T00:00:00Z',
+          UserArea: { Details: { JobSummary: 'Federal program management role.' } },
+          PositionRemuneration: [
+            { MinimumRange: '100000', MaximumRange: '150000', RateIntervalCode: 'Per Year' },
+          ],
+        },
+      });
+    }
+    return { ok: true, status: 200, json: async () => ({ SearchResult: { SearchResultItems: items } }) } as Response;
+  }) as AdapterContext['fetch'];
+}
+
+const USA_CONFIG = { api_key: 'k', email: 'test@example.gov' };
+
+describe('usajobsAdapter.fetchJobs', () => {
+  it('maps fields and filters rows missing title/company/url', async () => {
+    const body = {
+      SearchResult: {
+        SearchResultItems: [
+          {
+            MatchedObjectDescriptor: {
+              PositionID: 'PID-1',
+              PositionTitle: 'Data Scientist',
+              OrganizationName: 'Department of Energy',
+              PositionLocationDisplay: 'Washington, District of Columbia',
+              PositionURI: 'https://www.usajobs.gov/job/1',
+              PublicationStartDate: '2026-09-20T00:00:00Z',
+              UserArea: { Details: { JobSummary: 'Do science.' } },
+              PositionRemuneration: [{ MinimumRange: '120000', MaximumRange: '160000', RateIntervalCode: 'Per Year' }],
+            },
+          },
+          // Missing OrganizationName -> filtered out, not passed through as "".
+          {
+            MatchedObjectDescriptor: {
+              PositionTitle: 'Ghost Role',
+              PositionURI: 'https://www.usajobs.gov/job/2',
+            },
+          },
+        ],
+      },
+    };
+    const jobs = await usajobsAdapter.fetchJobs(USA_CONFIG, baseCtx({ fetch: fakeFetch(body) }));
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0].title).toBe('Data Scientist');
+    expect(jobs[0].company).toBe('Department of Energy');
+    expect(jobs[0].url).toBe('https://www.usajobs.gov/job/1');
+    expect(typeof jobs[0].salary_min).toBe('number');
+  });
+
+  it('throws when no API key is available', async () => {
+    const savedKey = process.env.USAJOBS_API_KEY;
+    const savedEmail = process.env.USAJOBS_EMAIL;
+    delete process.env.USAJOBS_API_KEY;
+    delete process.env.USAJOBS_EMAIL;
+    try {
+      await expect(usajobsAdapter.fetchJobs({}, baseCtx({ fetch: usaFetch(10) }))).rejects.toThrow(/API key/);
+    } finally {
+      if (savedKey !== undefined) process.env.USAJOBS_API_KEY = savedKey;
+      if (savedEmail !== undefined) process.env.USAJOBS_EMAIL = savedEmail;
+    }
+  });
+
+  it('defaults max jobs to ctx.limit when unset (unchanged behavior)', async () => {
+    const counter = { pages: 0 };
+    const jobs = await usajobsAdapter.fetchJobs(USA_CONFIG, baseCtx({ limit: 50, fetch: usaFetch(500, counter) }));
+    expect(jobs).toHaveLength(50);
+    expect(counter.pages).toBe(1); // one page of 50 reaches the default target
+  });
+
+  it('paginates across pages up to max_results', async () => {
+    const counter = { pages: 0 };
+    const jobs = await usajobsAdapter.fetchJobs(
+      { ...USA_CONFIG, max_results: '120', page_size: '50' },
+      baseCtx({ fetch: usaFetch(500, counter) }),
+    );
+    expect(jobs).toHaveLength(120);
+    expect(counter.pages).toBe(3); // 50 + 50 + 20
+    // Distinct postings across pages, not the first page repeated.
+    expect(new Set(jobs.map((j) => j.url)).size).toBe(120);
+  });
+
+  it('stops on a short page before reaching max_results', async () => {
+    const counter = { pages: 0 };
+    const jobs = await usajobsAdapter.fetchJobs(
+      { ...USA_CONFIG, max_results: '300', page_size: '50' },
+      baseCtx({ fetch: usaFetch(70, counter) }),
+    );
+    expect(jobs).toHaveLength(70);
+    expect(counter.pages).toBe(2); // page 2 is short (20 < 50), so it stops
+  });
+
+  it('clamps page size to 500 and max results to the hard ceiling', async () => {
+    const jobs = await usajobsAdapter.fetchJobs(
+      { ...USA_CONFIG, page_size: '9999', max_results: '99999' },
+      baseCtx({ fetch: usaFetch(1000) }),
+    );
+    expect(jobs).toHaveLength(500); // hard ceiling caps the run
   });
 });
