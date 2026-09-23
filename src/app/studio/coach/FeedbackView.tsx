@@ -108,6 +108,11 @@ function AnswerCard({
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
             A version in your own words
           </p>
+          {fb.rewriteSource && (
+            <p className="mb-1.5 text-[12px] font-medium text-accent">
+              Built from your story: {fb.rewriteSource}
+            </p>
+          )}
           <p className="text-[13px] leading-relaxed text-foreground">{fb.rewrite}</p>
         </div>
       )}
@@ -175,8 +180,9 @@ export function FeedbackView({
   answers: Record<string, string>;
 }) {
   const track = useTrack();
-  const mountedAt = useRef(Date.now());
+  const mountedAt = useRef(0);
   useEffect(() => {
+    mountedAt.current = Date.now();
     return () => {
       track('coach_feedback_viewed', { session_id: sessionId, dwell_ms: Date.now() - mountedAt.current });
     };

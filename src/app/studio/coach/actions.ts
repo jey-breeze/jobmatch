@@ -539,10 +539,20 @@ export async function endSession(sessionId: string): Promise<{ feedback: Session
   const { session, turns } = loaded;
   const plan = session.plan as unknown as CoachPlan;
 
+  // The user's saved stories, so scoring can offer to reuse one as a rewrite
+  // when it fits a question's target — the story bank feeding the next session.
+  const { data: storyRows } = await supabase
+    .from('coach_stories')
+    .select('title, competency, body')
+    .eq('user_id', user.id)
+    .order('updated_at', { ascending: false })
+    .limit(50);
+  const stories = (storyRows ?? []).map((s) => ({ title: s.title, competency: s.competency, body: s.body }));
+
   const briefLoaded = session.job_id ? await loadCoachBrief(supabase, user.id, session.job_id) : null;
   const feedback: SessionFeedback =
     briefLoaded && !('error' in briefLoaded)
-      ? await scoreSession(briefLoaded.brief, plan, turns, briefLoaded.resumeText)
+      ? await scoreSession(briefLoaded.brief, plan, turns, briefLoaded.resumeText, stories)
       : {
           answers: [],
           overall: '',
@@ -608,5 +618,46 @@ export async function saveStory(
   if (error || !data) return { error: 'Could not save the story.' };
 
   revalidatePath('/studio/coach');
+  revalidatePath('/studio/coach/stories');
   return { id: data.id };
+}
+
+export async function updateStory(
+  id: string,
+  fields: { title?: string; body?: string; competency?: string | null },
+): Promise<{ ok: true } | { error: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'You must be signed in.' };
+
+  const patch: { title?: string; body?: string; competency?: string | null } = {};
+  if (fields.title !== undefined) {
+    const title = fields.title.trim().slice(0, 120);
+    if (!title) return { error: 'A story needs a title.' };
+    patch.title = title;
+  }
+  if (fields.body !== undefined) patch.body = fields.body.slice(0, 4000);
+  if (fields.competency !== undefined) patch.competency = fields.competency?.trim() ? fields.competency.trim().slice(0, 60) : null;
+
+  const { error } = await supabase.from('coach_stories').update(patch).eq('id', id).eq('user_id', user.id);
+  if (error) return { error: 'Could not update the story.' };
+
+  revalidatePath('/studio/coach/stories');
+  return { ok: true };
+}
+
+export async function deleteStory(id: string): Promise<{ ok: true } | { error: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'You must be signed in.' };
+
+  const { error } = await supabase.from('coach_stories').delete().eq('id', id).eq('user_id', user.id);
+  if (error) return { error: 'Could not delete the story.' };
+
+  revalidatePath('/studio/coach/stories');
+  return { ok: true };
 }

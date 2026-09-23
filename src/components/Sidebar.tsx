@@ -107,18 +107,31 @@ function SidebarInner({
 
       <nav className="flex flex-col gap-1">
         {LINKS.map((l) => (
-          <Link key={l.key} href={l.href} className={linkClass(l.key)}>
-            <span className="min-w-0 flex-1 truncate">{l.label}</span>
-            {l.soon ? (
-              // A live link, not a grayed stub: the pages behind these say
-              // what is coming, and a click on one is a demand signal we
-              // record. Dead-looking nav erodes trust; an honest teaser
-              // does not.
-              <span className="ml-2 shrink-0 rounded-full bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent">
-                soon
-              </span>
+          <div key={l.key} className="flex flex-col gap-1">
+            <Link href={l.href} className={linkClass(l.key)}>
+              <span className="min-w-0 flex-1 truncate">{l.label}</span>
+              {l.soon ? (
+                // A live link, not a grayed stub: the pages behind these say
+                // what is coming, and a click on one is a demand signal we
+                // record. Dead-looking nav erodes trust; an honest teaser
+                // does not.
+                <span className="ml-2 shrink-0 rounded-full bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent">
+                  soon
+                </span>
+              ) : null}
+            </Link>
+            {/* Secondary link under the coach, not a top-level item: the story
+                bank is a companion to practice, reachable but not competing for
+                the eye with the main sections. */}
+            {l.key === 'interview-coach' ? (
+              <Link
+                href="/studio/coach/stories"
+                className="ml-3 rounded-lg px-3 py-1.5 text-[13px] font-medium text-foreground/60 transition hover:bg-border/50 hover:text-foreground"
+              >
+                Story bank
+              </Link>
             ) : null}
-          </Link>
+          </div>
         ))}
         {isAdmin ? (
           <Link href="/admin/review" className={linkClass('admin')}>
