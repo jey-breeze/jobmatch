@@ -60,7 +60,7 @@ export default async function InterviewCoachPage({ searchParams }: PageProps) {
   } = await supabase.auth.getUser();
   if (!user) redirect('/login');
 
-  const [jobRow, matchRow, resumeRow, status, priorCount] = await Promise.all([
+  const [jobRow, matchRow, resumeRow, status, drillStatus, priorCount] = await Promise.all([
     supabase.from('jobs').select('title, company, location, synopsis').eq('id', jobId).maybeSingle(),
     supabase
       .from('job_matches')
@@ -75,6 +75,7 @@ export default async function InterviewCoachPage({ searchParams }: PageProps) {
       .eq('is_active', true)
       .maybeSingle(),
     entitlementStatus(supabase, user.id, 'coach_sessions'),
+    entitlementStatus(supabase, user.id, 'coach_drill'),
     supabase
       .from('coach_sessions')
       .select('id', { count: 'exact', head: true })
@@ -133,6 +134,7 @@ export default async function InterviewCoachPage({ searchParams }: PageProps) {
           synopsis: job.synopsis ?? null,
         }}
         status={status}
+        drillRemaining={drillStatus.remaining}
         priorSessionCount={priorCount.count ?? 0}
         voiceEnabled={isVoiceEnabled()}
       />

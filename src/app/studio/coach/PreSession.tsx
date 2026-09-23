@@ -10,18 +10,21 @@ import type { EntitlementStatus } from '@/lib/entitlements/status';
  */
 export function PreSession({
   status,
+  drillRemaining,
   priorSessionCount,
   starting,
   voiceEnabled,
   onStart,
 }: {
   status: EntitlementStatus;
+  drillRemaining: number;
   priorSessionCount: number;
   starting: boolean;
   voiceEnabled: boolean;
   onStart: (kind: 'session' | 'drill', mode: CoachMode) => void;
 }) {
   const remaining = status.remaining;
+  const drillAvailable = drillRemaining > 0;
 
   return (
     <div className="rounded-2xl border border-border bg-surface p-6">
@@ -39,10 +42,13 @@ export function PreSession({
         </li>
       </ul>
 
-      <p className="mt-4 text-[12.5px] text-muted">
-        {remaining} of {status.limit} practice sessions left this month
-        {status.resetsOn ? <> · resets {status.resetsOn}</> : null}
-      </p>
+      <div className="mt-4 space-y-0.5 text-[12.5px] text-muted">
+        <p>
+          {remaining} of {status.limit} practice sessions left this month
+          {status.resetsOn ? <>, resets {status.resetsOn}</> : null}
+        </p>
+        {drillAvailable ? <p>{drillRemaining} quick drill available</p> : null}
+      </div>
 
       <div className="mt-5 flex flex-wrap items-center gap-2.5">
         <button
@@ -65,8 +71,9 @@ export function PreSession({
         )}
         <button
           type="button"
-          disabled={starting}
+          disabled={starting || !drillAvailable}
           onClick={() => onStart('drill', 'text')}
+          title={drillAvailable ? undefined : 'Your one quick drill has been used'}
           className="rounded-xl border border-border bg-surface px-4 py-2 text-[13px] font-semibold text-foreground transition duration-120 hover:bg-background disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
         >
           Practice one question

@@ -35,11 +35,13 @@ function scoreBg(score: number) {
 export function CoachClient({
   job,
   status,
+  drillRemaining,
   priorSessionCount,
   voiceEnabled,
 }: {
   job: CoachJob;
   status: EntitlementStatus;
+  drillRemaining: number;
   priorSessionCount: number;
   voiceEnabled: boolean;
 }) {
@@ -105,6 +107,7 @@ export function CoachClient({
       {phase === 'pre' && (
         <PreSession
           status={status}
+          drillRemaining={drillRemaining}
           priorSessionCount={priorSessionCount}
           starting={starting}
           voiceEnabled={voiceEnabled}
