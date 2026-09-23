@@ -34,6 +34,15 @@ export const DESCRIPTION_DAILY_CALL_CAP = 120;
  * does per call. A low cap makes re-upload loops cheap to absorb.
  */
 export const OCR_DAILY_CALL_CAP = 8;
+/**
+ * Per-user, per-day ceiling for the interview coach's LLM calls (answer
+ * classification per turn, session scoring). The monthly entitlement already
+ * bounds sessions, but this is the spend backstop for a single runaway day —
+ * claimed against the same daily counter as the paths above, with its own cap.
+ * When it is spent, a turn advances on the deterministic path (no pushback) and
+ * a session ends unscored, rather than the coach failing.
+ */
+export const COACH_DAILY_CALL_CAP = 40;
 
 /**
  * Atomically reserve up to `want` LLM calls against today's per-user budget.

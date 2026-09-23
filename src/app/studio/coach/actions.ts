@@ -32,6 +32,7 @@ import { transcribe } from '@/lib/voice/stt';
 import { synthesize } from '@/lib/voice/tts';
 import { claimEntitlement } from '@/lib/entitlements/claim';
 import { entitlementStatus, type EntitlementStatus } from '@/lib/entitlements/status';
+import { claimLlmCalls, COACH_DAILY_CALL_CAP } from '@/lib/matching/llmBudget';
 import { track } from '@/lib/analytics/track';
 
 type TurnInsert = Database['public']['Tables']['coach_turns']['Insert'];
@@ -254,7 +255,16 @@ async function advanceAndPersist(
     ? turns.filter((t) => t.role === 'interviewer' && t.kind === 'followup' && t.idx > lastQuestion.idx).length
     : 0;
 
-  const result = await nextTurn({ plan, currentIndex, priorFollowups, answerText: text });
+  // Spend backstop: reserve one coach LLM call against the per-user daily cap.
+  // When it is spent the turn still advances, on the deterministic path.
+  const llmClaim = await claimLlmCalls(supabase, userId, 1, COACH_DAILY_CALL_CAP);
+  const result = await nextTurn({
+    plan,
+    currentIndex,
+    priorFollowups,
+    answerText: text,
+    allowLlm: llmClaim.granted > 0,
+  });
   const currentQuestion = plan.questions[currentIndex];
   const baseIdx = nextIdxOf(turns);
   const done = result.decision.kind === 'end';
@@ -549,7 +559,12 @@ export async function endSession(sessionId: string): Promise<{ feedback: Session
     .limit(50);
   const stories = (storyRows ?? []).map((s) => ({ title: s.title, competency: s.competency, body: s.body }));
 
-  const briefLoaded = session.job_id ? await loadCoachBrief(supabase, user.id, session.job_id) : null;
+  // The scoring pass is one Sonnet call; reserve it against the daily coach
+  // cap. When the budget is spent, end the session unscored rather than skip
+  // the cap.
+  const scoreClaim = await claimLlmCalls(supabase, user.id, 1, COACH_DAILY_CALL_CAP);
+  const briefLoaded =
+    scoreClaim.granted > 0 && session.job_id ? await loadCoachBrief(supabase, user.id, session.job_id) : null;
   const feedback: SessionFeedback =
     briefLoaded && !('error' in briefLoaded)
       ? await scoreSession(briefLoaded.brief, plan, turns, briefLoaded.resumeText, stories)
