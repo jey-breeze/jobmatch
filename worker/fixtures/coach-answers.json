@@ -1,0 +1,355 @@
+{
+  "_note": "Hand-labeled starter set for the coach classifier eval. These labels are a first pass written by Claude, NOT ground truth: Jesse must read every entry and relabel by hand before the agreement number is trusted. The classes follow prompts/classify.ts: story = one specific past incident with what the candidate did; pseudo_story = a generic pattern of how they usually act (no single incident); self_description = a trait claim with no incident. hasResult = the answer says what changed or how it turned out. Mix: 20 stories, 15 pseudo-stories, 15 self-descriptions; at least 10 are deliberately hard (stories with no result, pseudo-stories that name a company but describe no incident, self-descriptions containing a number).",
+  "answers": [
+    {
+      "id": "story-01",
+      "question": "Tell me about a time you had a conflict with a teammate.",
+      "answer": "On the Blue Cart pricing project last spring, our analyst and I disagreed on whether to model churn monthly or quarterly. I pulled the two of us into a room on a Tuesday afternoon, put both cohorts on the whiteboard, and we ran the numbers side by side. The monthly view showed a seasonality spike we had both been arguing about blindly. We agreed to go monthly, and the revised forecast came within 3 percent of actuals that quarter, which the VP flagged in the review.",
+      "label": "story",
+      "hasResult": true
+    },
+    {
+      "id": "story-02",
+      "question": "Describe a time you failed.",
+      "answer": "In my second year I ran a student-club fundraiser and set a 12,000 dollar goal. I booked the venue before confirming sponsors, and two dropped out three weeks before the event. We raised only 4,000 and I had to cover part of the deposit from the club treasury. Afterward I rebuilt our sponsor pipeline so commitments were signed before any spending, and the next event cleared its goal.",
+      "label": "story",
+      "hasResult": true
+    },
+    {
+      "id": "story-03",
+      "question": "Tell me about a time you led without formal authority.",
+      "answer": "As an intern at Delta Logistics I noticed the weekly ops report took a full day to assemble by hand. I had no mandate to change it, so I built a small spreadsheet macro on my own time, showed it to two coordinators, and asked them to try it for a week. It cut the job to under an hour. By the end of the summer the whole team of six had adopted it and the manager asked me to document it for the next intern.",
+      "label": "story",
+      "hasResult": true
+    },
+    {
+      "id": "story-04",
+      "question": "Give me an example of a measurable result you drove.",
+      "answer": "At my consulting firm I owned the analysis for a retail client's returns problem. I pulled 18 months of SKU-level data, found that three product categories drove 60 percent of returns, and recommended tightening the size guide and photos for those. The client piloted it in the third quarter and returns in those categories fell from 22 percent to 15 percent, worth about 900,000 dollars annualized.",
+      "label": "story",
+      "hasResult": true
+    },
+    {
+      "id": "story-05",
+      "question": "Tell me about a difficult client situation.",
+      "answer": "A healthcare client's CFO wanted our recommendation cut from twelve slides to three the night before the steering committee. I stayed late with my manager, and rather than just deleting content I rebuilt the deck around one decision slide with the detail moved to an appendix. The hardest part was agreeing on what we were willing to drop, because each workstream lead thought their section was the load-bearing one. I made the call to lead with the financial case since that was what the committee actually had to approve. The CFO opened with our slide the next morning and the committee approved the 2 million dollar spend on the spot, and she asked us to run the rollout.",
+      "label": "story",
+      "hasResult": true
+    },
+    {
+      "id": "story-06",
+      "question": "Tell me about a disagreement on a team.",
+      "answer": "During the capstone project two of us wanted to interview customers first and the other two wanted to start with the financial model. I argued for customer interviews and walked through why our assumptions were shaky without them. We went back and forth for most of a Thursday meeting and eventually split the team so both tracks ran in parallel. I am honestly not sure which approach ended up mattering more; the semester ended before we could really tell.",
+      "label": "story",
+      "hasResult": false
+    },
+    {
+      "id": "story-07",
+      "question": "Describe a professional failure.",
+      "answer": "I owned the migration of our team's reporting from one tool to another at the bank. I underestimated how many legacy dashboards people still used and cut over on a Friday. Monday morning several managers could not find their numbers and I spent the week rebuilding views one by one. It got resolved eventually but I never measured how much time we lost, and I left the firm before the dust fully settled.",
+      "label": "story",
+      "hasResult": false
+    },
+    {
+      "id": "story-08",
+      "question": "When did you influence peers without being their manager?",
+      "answer": "On a cross-functional launch at Nomad Software the marketing and engineering leads kept missing each other's deadlines. I was not senior to either, but I started a shared five-line status note every Monday and asked each side to fill in one blocker. Within a month the launch dates stopped slipping and we shipped the beta a week early.",
+      "label": "story",
+      "hasResult": true
+    },
+    {
+      "id": "story-09",
+      "question": "Tell me about a time you improved a metric.",
+      "answer": "I ran support operations at a Series B startup. Average first-response time was nine hours and customers were churning over it. I reorganized the queue by severity and wrote two triage templates the team could send in one click. Over the next two months first response dropped to under two hours and our CSAT rose from 78 to 88.",
+      "label": "story",
+      "hasResult": true
+    },
+    {
+      "id": "story-10",
+      "question": "Describe a time you won a client's trust.",
+      "answer": "A skeptical manufacturing client had been burned by consultants before and made that clear in the kickoff. In week one, instead of presenting a big deck, I spent two days on their floor with a stopwatch mapping the actual line. When I showed the bottleneck at station four using their own timing data rather than a benchmark, the plant manager finally leaned in and started correcting my notes, which was the moment it turned. We cut cycle time 12 percent over the engagement and they signed a second phase.",
+      "label": "story",
+      "hasResult": true
+    },
+    {
+      "id": "story-11",
+      "question": "Tell me about resolving tension on a team.",
+      "answer": "Two engineers on my scrum team stopped speaking after a code review got personal. I asked each of them privately what they actually disagreed on, and it turned out to be a naming convention, not competence. I proposed we vote as a team and write the standard down. They shook on it, and our review cycle time went back to normal within the sprint.",
+      "label": "story",
+      "hasResult": true
+    },
+    {
+      "id": "story-12",
+      "question": "Tell me about a bad call you made.",
+      "answer": "I greenlit a feature for our app based on three loud customer emails. We spent a full sprint building it and fewer than 1 percent of users ever touched it. I killed it after a month, and from then on I required at least a short survey before we committed engineering time. The next two bets both cleared 20 percent adoption.",
+      "label": "story",
+      "hasResult": true
+    },
+    {
+      "id": "story-13",
+      "question": "Tell me about rallying people you did not manage.",
+      "answer": "At the nonprofit I volunteered with, I thought our donor thank-you process was too slow, so I drafted a new template and pitched it to the two staff coordinators over coffee. They seemed interested and said they would try it. I moved cities shortly after and lost touch with the group, so I do not actually know whether they kept using it.",
+      "label": "story",
+      "hasResult": false
+    },
+    {
+      "id": "story-14",
+      "question": "Walk me through a number you moved.",
+      "answer": "As a brand manager I inherited a product with flat sales. I ran a price test across 40 stores, found demand was inelastic up to a threshold, and raised price 8 percent on the premium line. Revenue on that line grew 14 percent over two quarters with no volume loss.",
+      "label": "story",
+      "hasResult": true
+    },
+    {
+      "id": "story-15",
+      "question": "Tell me about a hard client conversation.",
+      "answer": "I had to tell a client that their pet initiative was losing money. I built the profit-and-loss line by line, walked their director through it, and proposed sunsetting it and redeploying the budget. It was tense and she pushed back twice, but she agreed, and the freed budget funded a channel that returned three times its cost within a year.",
+      "label": "story",
+      "hasResult": true
+    },
+    {
+      "id": "story-16",
+      "question": "Tell me about a conflict over priorities.",
+      "answer": "My manager and a partner team both wanted my two-person analytics pod for the same two weeks. I laid out the tradeoff explicitly: whichever we chose, the other slipped. I proposed we take the partner team's revenue-critical ask first and that I would personally cover a lightweight version of my manager's report on the side. Both got what they needed and the revenue report shipped on time.",
+      "label": "story",
+      "hasResult": true
+    },
+    {
+      "id": "story-17",
+      "question": "Tell me about a mistake that had a real cost.",
+      "answer": "I sent a client deliverable with a broken formula in the summary tab. They caught it before I did. I owned it the same day, sent a corrected version with a note on exactly what changed, and added a peer-check step to our process. We did not lose the account, and no similar error shipped again that year.",
+      "label": "story",
+      "hasResult": true
+    },
+    {
+      "id": "story-18",
+      "question": "Tell me about influencing upward or sideways.",
+      "answer": "During due diligence our team was about to skip interviewing the target company's frontline staff to save time. I was not the deal lead, but I pushed for two days of site visits and volunteered to run them myself. Those visits surfaced a retention risk nobody had priced in, which changed our valuation by about 15 percent, and the partner cited it in the final memo.",
+      "label": "story",
+      "hasResult": true
+    },
+    {
+      "id": "story-19",
+      "question": "Tell me about a time you managed a demanding stakeholder.",
+      "answer": "A client sponsor kept changing the scope every week. I set up a standing Friday call and a written change log so each new request had to be traded against something already in the plan. He pushed back at first but started using it himself. The project was still ongoing when I rolled off the engagement, so I cannot point to how it finished.",
+      "label": "story",
+      "hasResult": false
+    },
+    {
+      "id": "story-20",
+      "question": "Describe an outcome you can quantify.",
+      "answer": "I led a warehouse slotting redesign at a distribution center. Using six months of pick data, I moved the top 100 SKUs closer to the packing stations. Picker travel dropped noticeably and orders picked per hour rose from 62 to 78 within a month of the change.",
+      "label": "story",
+      "hasResult": true
+    },
+    {
+      "id": "pseudo-01",
+      "question": "How do you handle conflict on a team?",
+      "answer": "Whenever there is tension I usually start by pulling the two people aside separately so nobody feels defensive. Then I try to find the one thing they actually agree on and build out from there. I have found that most conflicts are really about unclear ownership, so I push the group to write down who decides what. It works more often than not.",
+      "label": "pseudo_story",
+      "hasResult": false
+    },
+    {
+      "id": "pseudo-02",
+      "question": "How do you deal with failure?",
+      "answer": "My general approach when something fails is to not dwell on it. I take a day, write down what I would do differently, and then share that with the team so the same thing does not happen again. I think failures are mostly just data, and I try to treat them that way every single time.",
+      "label": "pseudo_story",
+      "hasResult": false
+    },
+    {
+      "id": "pseudo-03",
+      "question": "How do you lead without authority?",
+      "answer": "Typically I lead by making myself useful first. I will take on the annoying task that nobody else wants, and that earns me the credibility to suggest changes later. I never try to boss peers around; I just model the behavior I want and let the results speak. That is usually enough to bring people along.",
+      "label": "pseudo_story",
+      "hasResult": false
+    },
+    {
+      "id": "pseudo-04",
+      "question": "Tell me about driving results at your company.",
+      "answer": "At McKinsey we were always focused on measurable impact, and that shaped how I work. The way I generally operate is to define the metric up front, baseline it, and then track it every week. I keep dashboards for everything I own and I review them constantly. Numbers keep everyone honest, so that is how I run any project.",
+      "label": "pseudo_story",
+      "hasResult": false
+    },
+    {
+      "id": "pseudo-05",
+      "question": "How do you build client relationships?",
+      "answer": "During my time at Deloitte, my philosophy with clients was always trust first. I make a point to listen far more than I talk in the first few meetings, learn their world, and only then bring any recommendations. I stay reachable and I never surprise them in front of their own boss. That is how I keep clients happy on every engagement.",
+      "label": "pseudo_story",
+      "hasResult": false
+    },
+    {
+      "id": "pseudo-06",
+      "question": "Describe how you approach disagreements.",
+      "answer": "I tend to assume good intent and ask a lot of questions before I stake out a position. If two people are stuck, I will reframe it as a shared problem rather than a fight between them. Usually once people feel genuinely heard they are willing to compromise, so I lean pretty hard on that.",
+      "label": "pseudo_story",
+      "hasResult": false
+    },
+    {
+      "id": "pseudo-07",
+      "question": "How do you recover from setbacks?",
+      "answer": "At Amazon we had a strong culture of writing postmortems, and I carried that habit with me everywhere since. Whenever a project of mine slips, I write up the root cause without blaming anyone and circulate it to the team. I believe in failing fast and documenting what happened, so that is my standard move.",
+      "label": "pseudo_story",
+      "hasResult": false
+    },
+    {
+      "id": "pseudo-08",
+      "question": "How do you get buy-in from peers?",
+      "answer": "My go-to is to socialize an idea one-on-one before any big meeting, so there are no surprises in the room. By the time it is presented, half the people already agree with it. I also give credit generously, which makes people want to work with me again. That approach rarely fails for me.",
+      "label": "pseudo_story",
+      "hasResult": false
+    },
+    {
+      "id": "pseudo-09",
+      "question": "How do you think about metrics?",
+      "answer": "I am a big believer in picking one north-star metric and not drowning in vanity numbers. Generally I will instrument the whole funnel, find the biggest drop-off point, and focus the team's energy there. I revisit the metric every quarter to make sure it still reflects the goal we actually care about.",
+      "label": "pseudo_story",
+      "hasResult": false
+    },
+    {
+      "id": "pseudo-10",
+      "question": "How do you handle a difficult client?",
+      "answer": "When a client gets difficult, I usually slow down instead of speeding up. I will get the concern in writing, mirror it back to make sure I understand it, and then propose two options rather than one. Giving them a real choice tends to defuse things. I do this pretty consistently and it holds up.",
+      "label": "pseudo_story",
+      "hasResult": false
+    },
+    {
+      "id": "pseudo-11",
+      "question": "How do you keep a team aligned?",
+      "answer": "I like to over-communicate, honestly. I will send a short weekly recap of the decisions we made so nobody is working off old information. If I sense friction starting I address it early rather than letting it fester into something bigger. Alignment is mostly about repetition, in my experience.",
+      "label": "pseudo_story",
+      "hasResult": false
+    },
+    {
+      "id": "pseudo-12",
+      "question": "What is your relationship with risk and failure?",
+      "answer": "I try to take smart risks and accept that some of them will fail. My habit is to cap the downside first, and then move fast. When something clearly is not working I cut it quickly rather than throwing good money after bad. I have basically made that a personal rule.",
+      "label": "pseudo_story",
+      "hasResult": false
+    },
+    {
+      "id": "pseudo-13",
+      "question": "How do you influence across an organization?",
+      "answer": "Back at Google I learned that influence comes from data, not from title. So my usual playbook now is to bring a crisp one-pager with the evidence to anyone I am trying to persuade. I keep it short and let the facts carry it rather than my opinion. That has worked for me across a lot of teams.",
+      "label": "pseudo_story",
+      "hasResult": false
+    },
+    {
+      "id": "pseudo-14",
+      "question": "How do you drive measurable improvement?",
+      "answer": "Generally I start by finding where the single biggest inefficiency is, quantifying what it costs us, and then attacking that first. I am allergic to boiling the ocean, so I always sequence the work by impact. I keep a running tally of the savings so the value stays visible to leadership.",
+      "label": "pseudo_story",
+      "hasResult": false
+    },
+    {
+      "id": "pseudo-15",
+      "question": "How do you earn a skeptical client's trust?",
+      "answer": "With a skeptical client I usually under-promise early and then over-deliver on something small and fast, so they see proof before they have to believe anything I say. Then I build from that first win. I never lead with a big claim I cannot back up. It is a pattern that has served me really well.",
+      "label": "pseudo_story",
+      "hasResult": false
+    },
+    {
+      "id": "selfdesc-01",
+      "question": "How are you in a conflict?",
+      "answer": "I am honestly really good at handling conflict. I am the kind of person people come to when things get tense, because I stay calm and I am naturally diplomatic about it. I do not take things personally, and I am great at seeing both sides of any argument.",
+      "label": "self_description",
+      "hasResult": false
+    },
+    {
+      "id": "selfdesc-02",
+      "question": "How do you handle failure?",
+      "answer": "I am extremely resilient. Setbacks just do not rattle me the way they seem to rattle most people. I have always been someone who bounces back fast and stays optimistic no matter what is going on around me. Grit is probably my single strongest trait.",
+      "label": "self_description",
+      "hasResult": false
+    },
+    {
+      "id": "selfdesc-03",
+      "question": "Are you a leader?",
+      "answer": "Absolutely, I am a natural leader even without a title attached. In fact I would say 9 times out of 10 I am the person who ends up organizing the group whether or not anyone asked me to. People just gravitate toward me and I am completely comfortable taking charge.",
+      "label": "self_description",
+      "hasResult": false
+    },
+    {
+      "id": "selfdesc-04",
+      "question": "Are you analytical?",
+      "answer": "Very. I am a numbers person right down to my core. I would estimate that about 80 percent of my thinking is quantitative on any given problem. I am the one who always asks for the underlying data, and I am extremely comfortable living in a spreadsheet. Analysis is easily my strength.",
+      "label": "self_description",
+      "hasResult": false
+    },
+    {
+      "id": "selfdesc-05",
+      "question": "Are you good with clients?",
+      "answer": "Clients genuinely love me. I am warm, I am a strong communicator, and I build rapport really quickly with almost anyone. I have always been a people person and it shows in how much clients end up trusting me. Relationship-building is definitely my superpower.",
+      "label": "self_description",
+      "hasResult": false
+    },
+    {
+      "id": "selfdesc-06",
+      "question": "How are you on a team?",
+      "answer": "I am a great team player, full stop. I am collaborative, easygoing, and I genuinely put the group ahead of myself. People tell me I am the glue on basically any team I join. I bring good energy and I have a very low ego about credit.",
+      "label": "self_description",
+      "hasResult": false
+    },
+    {
+      "id": "selfdesc-07",
+      "question": "How do you deal with mistakes?",
+      "answer": "I am a perfectionist, so honestly I make very few mistakes, maybe 1 or 2 a year that actually matter. And when I do make one, I own it immediately and completely. I am extremely accountable and I hold myself to a very high bar at all times.",
+      "label": "self_description",
+      "hasResult": false
+    },
+    {
+      "id": "selfdesc-08",
+      "question": "Can you influence people?",
+      "answer": "Definitely. I am very persuasive and pretty charismatic, if I am being honest. I can read a room almost instantly and adjust how I am coming across. People find me credible, and they tend to follow my lead even when I am not the one in charge. Influence just comes naturally to me.",
+      "label": "self_description",
+      "hasResult": false
+    },
+    {
+      "id": "selfdesc-09",
+      "question": "How rigorous are you?",
+      "answer": "I am incredibly detail-oriented and rigorous. Precision genuinely matters to me and I never let sloppy numbers get through on my watch. I am the person who catches the error that everyone else on the team missed. Rigor is just part of who I am.",
+      "label": "self_description",
+      "hasResult": false
+    },
+    {
+      "id": "selfdesc-10",
+      "question": "How do you handle demanding clients?",
+      "answer": "I am completely unflappable with demanding clients. I am patient, I am thick-skinned, and I never let the pressure show on my face. I actually enjoy the tougher personalities. Staying poised under fire is one of my defining strengths as a professional.",
+      "label": "self_description",
+      "hasResult": false
+    },
+    {
+      "id": "selfdesc-11",
+      "question": "Are you diplomatic?",
+      "answer": "Very much so. I am tactful and I have high emotional intelligence, which people notice quickly. I can disagree with someone without ever making them feel attacked. People describe me as fair and even-handed, and I think that description is accurate.",
+      "label": "self_description",
+      "hasResult": false
+    },
+    {
+      "id": "selfdesc-12",
+      "question": "How adaptable are you?",
+      "answer": "Extremely adaptable. Change actually energizes me rather than stressing me out. I am very comfortable with ambiguity and I tend to thrive right when the original plan falls apart. Flexibility has been one of my top strengths for as long as I can remember.",
+      "label": "self_description",
+      "hasResult": false
+    },
+    {
+      "id": "selfdesc-13",
+      "question": "What kind of leader are you?",
+      "answer": "I am a servant leader through and through. Across the roughly 5 teams I have been part of, I have always been the person that others rely on when it counts. I lead by example and I put the people around me first. It is just my natural style.",
+      "label": "self_description",
+      "hasResult": false
+    },
+    {
+      "id": "selfdesc-14",
+      "question": "Are you results-driven?",
+      "answer": "Hugely. I am competitive by nature and I am a little obsessed with outcomes. I set a very high bar for myself and I do not stop until I have hit it. Being driven is probably the first word anyone who knows me would use to describe me.",
+      "label": "self_description",
+      "hasResult": false
+    },
+    {
+      "id": "selfdesc-15",
+      "question": "Why are you good in client-facing roles?",
+      "answer": "Because I am genuinely likeable and trustworthy. I have a calm presence, I listen well, and I make people feel comfortable almost right away. Clients open up to me quickly. I have always been strong at the human side of business, and that does not really change.",
+      "label": "self_description",
+      "hasResult": false
+    }
+  ]
+}
