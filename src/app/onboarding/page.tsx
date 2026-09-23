@@ -3,6 +3,13 @@ import { createClient, getUser } from '@/lib/supabase/server';
 import { getIndexSize } from '@/lib/onboarding/counts';
 import { OnboardingFlow } from './OnboardingFlow';
 
+// The résumé upload action runs on this route: storage upload, an LLM parse,
+// and a rescore of existing matches. Give it headroom above the platform
+// default so a slow parse degrades into the parse-failed screen rather than a
+// killed function (a 500, which surfaces as the bare error boundary). 60s is
+// the Vercel Hobby ceiling.
+export const maxDuration = 60;
+
 /**
  * The onboarding flow (design handoff, direction 3a).
  *
