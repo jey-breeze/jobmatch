@@ -26,12 +26,15 @@ export function AudioPlayer({
   src,
   autoPlay = false,
   onEnded,
+  onStarted,
   label = 'Replay',
 }: {
   base64?: string | null;
   src?: string | null;
   autoPlay?: boolean;
   onEnded?: () => void;
+  /** Fired when playback actually begins — used to time the perceived wait. */
+  onStarted?: () => void;
   label?: string;
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -65,7 +68,14 @@ export function AudioPlayer({
 
   return (
     <span className="inline-flex items-center gap-2">
-      <audio ref={audioRef} onEnded={onEnded} onPlay={() => setNeedsTap(false)} />
+      <audio
+        ref={audioRef}
+        onEnded={onEnded}
+        onPlay={() => {
+          setNeedsTap(false);
+          onStarted?.();
+        }}
+      />
       <button
         type="button"
         onClick={() => void audioRef.current?.play().catch(() => setNeedsTap(true))}

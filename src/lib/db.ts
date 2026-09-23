@@ -381,6 +381,7 @@ export type Database = {
           status: string;
           plan: Json;
           feedback: Json | null;
+          next_audio_cache: Json | null;
           turn_count: number;
           started_at: string;
           completed_at: string | null;
@@ -396,6 +397,7 @@ export type Database = {
           status?: string;
           plan?: Json;
           feedback?: Json | null;
+          next_audio_cache?: Json | null;
           turn_count?: number;
           started_at?: string;
           completed_at?: string | null;
@@ -416,6 +418,7 @@ export type Database = {
           text: string;
           duration_ms: number | null;
           latency_ms: number | null;
+          perceived_ms: number | null;
           classification: Json | null;
           created_at: string;
         };
@@ -430,6 +433,7 @@ export type Database = {
           text: string;
           duration_ms?: number | null;
           latency_ms?: number | null;
+          perceived_ms?: number | null;
           classification?: Json | null;
           created_at?: string;
         };

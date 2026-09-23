@@ -18,6 +18,7 @@
     "backfill-job-facts": "tsx worker/backfill-job-facts.ts",
     "backfill-salary": "tsx worker/backfill-salary.ts",
     "coach-eval": "node --conditions=react-server --import tsx worker/coach-eval.ts",
+    "coach-latency": "tsx worker/coach-latency.ts",
     "voice-smoke": "node --conditions=react-server --import tsx worker/voice-smoke.ts"
   },
   "dependencies": {

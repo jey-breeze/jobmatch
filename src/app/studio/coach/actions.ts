@@ -9,6 +9,7 @@
  */
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import type { Database, Json } from '@/lib/db';
 import type {
@@ -22,6 +23,7 @@ import type {
 import { loadCoachBrief } from '@/lib/coach/load-brief';
 import { buildPlan } from '@/lib/coach/plan';
 import { nextTurn } from '@/lib/coach/turn';
+import { interviewerLine, DETERMINISTIC_FOLLOWUP_LINES } from '@/lib/coach/prompts/interviewer';
 import { classifyAnswer } from '@/lib/coach/classify';
 import { scoreSession } from '@/lib/coach/score';
 import { deliveryStats } from '@/lib/coach/delivery';
@@ -58,6 +60,48 @@ async function loadSession(supabase: SupabaseServer, userId: string, sessionId: 
 }
 
 const nextIdxOf = (turns: CoachTurn[]): number => turns.reduce((m, t) => Math.max(m, t.idx), -1) + 1;
+
+// ─────────────────────────────────────────────────────────── voice audio cache
+
+/**
+ * Per-instance memo of synthesized interviewer lines, keyed by the exact text.
+ * The interviewer's lines are deterministic — classic questions, gap questions,
+ * and the three follow-up lines are identical across users and turns — so once
+ * one is synthesized this instance never pays for it again. Bounded so a
+ * long-lived instance cannot grow without limit.
+ */
+const audioMemo = new Map<string, string>();
+
+async function synthCached(text: string): Promise<string | null> {
+  const hit = audioMemo.get(text);
+  if (hit !== undefined) return hit;
+  const tts = await synthesize(text);
+  if (!tts) return null;
+  const b64 = tts.audio.toString('base64');
+  if (audioMemo.size >= 200) audioMemo.clear();
+  audioMemo.set(text, b64);
+  return b64;
+}
+
+/** The base64 MP3 stashed on the session for this exact line, or null on a miss. */
+function readNextAudioCache(session: SessionRow, text: string): string | null {
+  const cache = session.next_audio_cache as { text?: string; audio?: string } | null;
+  return cache && cache.text === text && typeof cache.audio === 'string' ? cache.audio : null;
+}
+
+/**
+ * The advance line the engine will speak the next time it moves off the question
+ * now being asked, so it can be synthesized ahead of the candidate's answer.
+ * Null at the end of the plan. `askedQuestionId` is the question the next answer
+ * belongs to (the one just asked); its ack seed is that question's index.
+ */
+function nextAdvanceLine(plan: CoachPlan, askedQuestionId: string | null): { text: string } | null {
+  if (!askedQuestionId) return null;
+  const askedIndex = plan.questions.findIndex((q) => q.id === askedQuestionId);
+  const nextQ = askedIndex >= 0 ? plan.questions[askedIndex + 1] : undefined;
+  if (!nextQ) return null;
+  return { text: interviewerLine({ kind: 'advance' }, nextQ, askedIndex) };
+}
 
 // ─────────────────────────────────────────────────────────────── start
 
@@ -131,8 +175,30 @@ export async function startSession(
   // just leaves the audio null and the client shows the text.
   let firstTurnAudioBase64: string | null = null;
   if (mode === 'voice' && isVoiceEnabled()) {
-    const tts = await synthesize(firstQuestion.text);
-    if (tts) firstTurnAudioBase64 = tts.audio.toString('base64');
+    firstTurnAudioBase64 = await synthCached(firstQuestion.text);
+
+    // After the response is sent — while they read and answer the first
+    // question — cache the second question's audio so the first advance is fast
+    // too, and warm the follow-up lines.
+    const secondLine = nextAdvanceLine(plan, firstQuestion.id);
+    const sessionId = session.id;
+    after(async () => {
+      try {
+        let cacheValue: { text: string; audio: string } | null = null;
+        if (secondLine) {
+          const cachedAudio = await synthCached(secondLine.text);
+          if (cachedAudio) cacheValue = { text: secondLine.text, audio: cachedAudio };
+        }
+        await supabase
+          .from('coach_sessions')
+          .update({ next_audio_cache: cacheValue as unknown as Json })
+          .eq('id', sessionId)
+          .eq('user_id', user.id);
+        await Promise.all(DETERMINISTIC_FOLLOWUP_LINES.map((l) => synthCached(l)));
+      } catch (err) {
+        console.error('[coach] first-question pre-synthesis failed', err);
+      }
+    });
   }
 
   revalidatePath('/studio/coach');
@@ -142,18 +208,30 @@ export async function startSession(
 
 // ─────────────────────────────────────────────────────────────── answer
 
+interface AdvanceResult {
+  interviewerTurn: CoachTurn | null;
+  classification: AnswerClassification;
+  done: boolean;
+  /** The interviewer's next line as a base64 MP3, or null (text-only or failed). */
+  audioBase64: string | null;
+  /** The question the next answer belongs to; drives the pre-synthesis cache. */
+  nextQuestionId: string | null;
+}
+
 /**
  * Advance the session by one candidate answer: run the turn engine, then write
  * the candidate turn (and the interviewer's reply, unless the plan is done) as
  * one append. Shared by the text and voice actions so both take exactly the same
  * turn-engine path and row shapes.
  *
- * coach_turns is append-only, so anything stamped on a row must be known before
- * the insert. `beforePersist` is the hook for that: it runs after the
- * interviewer line is chosen but before the write, receives that line (null when
- * the session ends), and returns the latency to record on the interviewer turn.
- * The voice action uses it to synthesize the audio and fold that time into the
- * measured latency; the text action passes no hook.
+ * For voice (`wantAudio`), the interviewer audio and the database writes run
+ * concurrently, and the audio is served from the session's pre-synthesis cache
+ * when the engine advances to the question that was synthesized ahead of time —
+ * otherwise it is synthesized now (memoized). coach_turns is append-only, so the
+ * metrics stamped on the rows must be known before the insert: `latencyMs` is
+ * the server's decision time (STT plus the turn engine), measured by the caller;
+ * the user-felt wait is captured client-side as `perceivedMs` on the candidate
+ * turn instead.
  */
 async function advanceAndPersist(
   supabase: SupabaseServer,
@@ -163,12 +241,11 @@ async function advanceAndPersist(
   text: string,
   opts: {
     candidateDurationMs?: number | null;
-    beforePersist?: (interviewerText: string | null) => Promise<number | null>;
+    candidatePerceivedMs?: number | null;
+    latencyMs?: number | null;
+    wantAudio?: boolean;
   } = {},
-): Promise<
-  | { interviewerTurn: CoachTurn | null; classification: AnswerClassification; done: boolean }
-  | { error: string }
-> {
+): Promise<AdvanceResult | { error: string }> {
   const plan = session.plan as unknown as CoachPlan;
   const questionTurns = turns.filter((t) => t.role === 'interviewer' && t.kind === 'question');
   const currentIndex = Math.max(0, questionTurns.length - 1);
@@ -187,10 +264,6 @@ async function advanceAndPersist(
     result.decision.kind === 'followup_concise';
   const interviewerText = done ? null : result.interviewerText;
 
-  // Runs before the write so its cost (audio synthesis) is inside the latency
-  // stamped on the row, which append-only forbids updating afterward.
-  const latencyMs = opts.beforePersist ? await opts.beforePersist(interviewerText) : null;
-
   const rows: TurnInsert[] = [
     {
       session_id: session.id,
@@ -201,6 +274,7 @@ async function advanceAndPersist(
       question_id: currentQuestion?.id ?? null,
       text,
       duration_ms: opts.candidateDurationMs ?? null,
+      perceived_ms: opts.candidatePerceivedMs ?? null,
       classification: result.classification as unknown as Json,
     },
   ];
@@ -213,27 +287,47 @@ async function advanceAndPersist(
       kind: isFollowup ? 'followup' : 'question',
       question_id: result.nextQuestionId,
       text: result.interviewerText,
-      latency_ms: latencyMs,
+      latency_ms: opts.latencyMs ?? null,
     });
   }
 
-  const { data: inserted, error } = await supabase.from('coach_turns').insert(rows).select('*');
-  if (error) return { error: 'Could not record the answer. Please try again.' };
+  // Serve the interviewer audio from the pre-synthesis cache on an advance, and
+  // otherwise synthesize it now — but concurrently with the writes, never in
+  // series, so the audio and the persistence share one wait.
+  let cachedAudio: string | null = null;
+  let synthText: string | null = null;
+  if (opts.wantAudio && interviewerText) {
+    cachedAudio = readNextAudioCache(session, interviewerText);
+    if (!cachedAudio) synthText = interviewerText;
+  }
 
-  await supabase
-    .from('coach_sessions')
-    .update({ turn_count: session.turn_count + rows.length })
-    .eq('id', session.id)
-    .eq('user_id', userId);
+  const writeWork = (async (): Promise<{ inserted: CoachTurn[] } | { error: string }> => {
+    const { data, error } = await supabase.from('coach_turns').insert(rows).select('*');
+    if (error) return { error: 'Could not record the answer. Please try again.' };
+    await supabase
+      .from('coach_sessions')
+      .update({ turn_count: session.turn_count + rows.length })
+      .eq('id', session.id)
+      .eq('user_id', userId);
+    return { inserted: (data ?? []).map(rowToTurn) };
+  })();
+
+  const [writeResult, synthResult] = await Promise.all([
+    writeWork,
+    synthText ? synthCached(synthText) : Promise.resolve<string | null>(cachedAudio),
+  ]);
+  if ('error' in writeResult) return { error: writeResult.error };
 
   revalidatePath('/studio/coach');
   if (session.application_id) revalidatePath('/tracker');
 
-  const interviewerRow = inserted?.find((t) => t.role === 'interviewer');
+  const interviewerRow = writeResult.inserted.find((t) => t.role === 'interviewer');
   return {
-    interviewerTurn: done || !interviewerRow ? null : rowToTurn(interviewerRow),
+    interviewerTurn: done || !interviewerRow ? null : interviewerRow,
     classification: result.classification,
     done,
+    audioBase64: opts.wantAudio ? synthResult : null,
+    nextQuestionId: result.nextQuestionId,
   };
 }
 
@@ -252,7 +346,9 @@ export async function submitAnswer(
   const { session, turns } = loaded;
   if (session.status !== 'active') return { error: 'This session has ended.' };
 
-  return advanceAndPersist(supabase, user.id, session, turns, text);
+  const res = await advanceAndPersist(supabase, user.id, session, turns, text);
+  if ('error' in res) return res;
+  return { interviewerTurn: res.interviewerTurn, classification: res.classification, done: res.done };
 }
 
 // ─────────────────────────────────────────────────────────── answer (voice)
@@ -308,33 +404,62 @@ export async function submitAnswerAudio(
   // rejected before we spend a transcription call on it.
   if (!isVoiceEnabled()) return { error: 'voice_unavailable' };
 
+  // The wait the user felt on the previous turn (stop-tap to first audio),
+  // measured client-side and stored on this answer's candidate turn.
+  const perceivedRaw = form.get('perceived_ms');
+  const perceivedMs =
+    typeof perceivedRaw === 'string' && /^\d+$/.test(perceivedRaw)
+      ? Math.min(600_000, Number.parseInt(perceivedRaw, 10))
+      : null;
+
   const audio = Buffer.from(await file.arrayBuffer());
   const stt = await transcribe(audio, mime);
   if (!stt) return { error: 'stt_failed' };
 
-  let interviewerAudioBase64: string | null = null;
-  let latencyMs = 0;
+  // The server's decision latency: entry through transcription and the turn
+  // engine, which is what precedes any audio. Synthesis runs concurrently with
+  // the writes below, so it is not on this figure.
+  const decisionLatencyMs = Math.round(performance.now() - t0);
 
   const res = await advanceAndPersist(supabase, user.id, session, turns, stt.text, {
     candidateDurationMs: stt.durationMs,
-    beforePersist: async (interviewerText) => {
-      if (interviewerText) {
-        const tts = await synthesize(interviewerText);
-        if (tts) interviewerAudioBase64 = tts.audio.toString('base64');
-      }
-      latencyMs = Math.round(performance.now() - t0);
-      return latencyMs;
-    },
+    candidatePerceivedMs: perceivedMs,
+    latencyMs: decisionLatencyMs,
+    wantAudio: true,
   });
   if ('error' in res) return res;
+
+  // After the response is sent — while the candidate is answering — synthesize
+  // the next planned question and stash it on the session, so the next advance
+  // serves audio from cache instead of waiting on TTS. Warm the follow-up lines
+  // too; they are identical for everyone.
+  const plan = session.plan as unknown as CoachPlan;
+  const nextLine = res.done ? null : nextAdvanceLine(plan, res.nextQuestionId);
+  after(async () => {
+    try {
+      let cacheValue: { text: string; audio: string } | null = null;
+      if (nextLine) {
+        const cachedAudio = await synthCached(nextLine.text);
+        if (cachedAudio) cacheValue = { text: nextLine.text, audio: cachedAudio };
+      }
+      await supabase
+        .from('coach_sessions')
+        .update({ next_audio_cache: cacheValue as unknown as Json })
+        .eq('id', session.id)
+        .eq('user_id', user.id);
+      await Promise.all(DETERMINISTIC_FOLLOWUP_LINES.map((l) => synthCached(l)));
+    } catch (err) {
+      console.error('[coach] pre-synthesis failed', err);
+    }
+  });
 
   return {
     transcript: stt.text,
     interviewerTurn: res.interviewerTurn,
-    interviewerAudioBase64,
+    interviewerAudioBase64: res.audioBase64,
     classification: res.classification,
     done: res.done,
-    latencyMs,
+    latencyMs: Math.round(performance.now() - t0),
   };
 }
 
