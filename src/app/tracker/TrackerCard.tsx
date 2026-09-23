@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { cx } from '@/components/ui';
 import { ageTone, bandFor, daysBetween, formatAge, type Band } from './ageing';
-import type { ApplicationCard } from './board';
+import { readinessNote, type ApplicationCard } from './board';
 
 /**
  * A role on the tracker board.
@@ -84,20 +84,24 @@ export function TrackerCard({
           ) : null}
         </div>
 
-        {/* Only surfaces once a role reaches Interview: practice is a
-            reason to open the coach on this exact job, keyed to the gap.
-            draggable={false} so a click navigates rather than starting a
-            card drag; stopPropagation keeps the parent's drag handlers off
+        {/* Only surfaces once a role reaches Interview: where the user stands
+            for this interview, then a way to change it. The readiness note is
+            plain text, no colour or badge — the count and the number are the
+            message. draggable={false} so a click navigates rather than starting
+            a card drag; stopPropagation keeps the parent's drag handlers off
             the link. */}
         {card.stage === 'interview' && card.jobId ? (
-          <Link
-            href={`/studio/coach?job_id=${card.jobId}&application_id=${card.id}`}
-            draggable={false}
-            onClick={(e) => e.stopPropagation()}
-            className="mt-2.5 inline-flex items-center gap-1 rounded-md bg-accent/10 px-2.5 py-1 text-[12px] font-semibold text-accent transition hover:bg-accent/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            {card.coachSessions > 0 ? `Practice again (${card.coachSessions})` : 'Practice'}
-          </Link>
+          <div className="mt-2.5">
+            <p className="m-0 text-[11.5px] text-muted">{readinessNote(card.coach)}</p>
+            <Link
+              href={`/studio/coach?job_id=${card.jobId}&application_id=${card.id}`}
+              draggable={false}
+              onClick={(e) => e.stopPropagation()}
+              className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-accent/10 px-2.5 py-1 text-[12px] font-semibold text-accent transition hover:bg-accent/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              {card.coach.sessions > 0 ? `Practice again (${card.coach.sessions})` : 'Practice'}
+            </Link>
+          </div>
         ) : null}
       </div>
 

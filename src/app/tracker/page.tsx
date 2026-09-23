@@ -4,7 +4,24 @@ import { createClient } from '@/lib/supabase/server';
 import type { ApplicationStage } from '@/lib/types';
 import { getLocalToday } from '@/lib/timezone';
 import { stageEnteredAt } from './ageing';
-import { countDueActions, type ApplicationCard } from './board';
+import {
+  countDueActions,
+  summarizeCoachSessions,
+  type ApplicationCard,
+  type CoachSessionSummary,
+} from './board';
+import type { SessionFeedback } from '@/lib/types';
+
+/** Mean content score across a session's answers, or null when it was not scored. */
+function meanContentScore(feedback: unknown): number | null {
+  const answers = (feedback as SessionFeedback | null)?.answers;
+  if (!Array.isArray(answers) || answers.length === 0) return null;
+  const scores = answers
+    .map((a) => a.contentScore)
+    .filter((n): n is number => typeof n === 'number' && Number.isFinite(n));
+  if (scores.length === 0) return null;
+  return scores.reduce((sum, n) => sum + n, 0) / scores.length;
+}
 import { TrackerBoard } from './TrackerBoard';
 import { TrackerAgenda } from './TrackerAgenda';
 import { TrackerEmpty } from './TrackerEmpty';
@@ -59,20 +76,27 @@ export default async function TrackerPage({
     }
   }
 
-  // How many coach sessions each application has, for the Practice link. One
-  // query over the user's rows scoped to these applications; RLS scopes it too.
-  const coachByApplication = new Map<string, number>();
+  // Coach readiness per application: one query over the user's sessions scoped
+  // to these applications (RLS scopes it too). The mean content score of each
+  // session is computed here from its feedback; board.ts reduces the set to the
+  // card's readiness.
+  const coachByApplication = new Map<string, CoachSessionSummary[]>();
   const appIds = (apps ?? []).map((a) => a.id);
   if (appIds.length > 0) {
     const { data: coachRows } = await supabase
       .from('coach_sessions')
-      .select('application_id')
+      .select('application_id, created_at, completed_at, feedback')
       .eq('user_id', user.id)
       .in('application_id', appIds);
     for (const row of coachRows ?? []) {
-      if (row.application_id) {
-        coachByApplication.set(row.application_id, (coachByApplication.get(row.application_id) ?? 0) + 1);
-      }
+      if (!row.application_id) continue;
+      const list = coachByApplication.get(row.application_id) ?? [];
+      list.push({
+        createdAt: row.created_at,
+        completedAt: row.completed_at,
+        meanContentScore: meanContentScore(row.feedback),
+      });
+      coachByApplication.set(row.application_id, list);
     }
   }
 
@@ -100,7 +124,7 @@ export default async function TrackerPage({
       nextActionDate: a.next_action_date,
       nextActionNote: a.next_action_note,
       stageEnteredAt: stageEnteredAt(eventsByApplication.get(a.id) ?? [], a.stage),
-      coachSessions: coachByApplication.get(a.id) ?? 0,
+      coach: summarizeCoachSessions(coachByApplication.get(a.id) ?? []),
     };
   });
 
