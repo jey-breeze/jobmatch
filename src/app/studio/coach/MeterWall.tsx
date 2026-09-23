@@ -9,8 +9,8 @@ export function MeterWall({ status }: { status: EntitlementStatus }) {
     <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
       <p className="text-lg font-semibold text-foreground">You have used this month&rsquo;s practice sessions</p>
       <p className="max-w-sm text-sm text-muted">
-        You have used all {status.limit} practice sessions this month
-        {status.resetsOn ? <>, and they reset on {status.resetsOn}</> : null}. During the beta there is
+        You have used this month&rsquo;s {status.limit} practice sessions.
+        {status.resetsOn ? <> They reset on {status.resetsOn}.</> : null} During the beta there is
         nothing to buy; if you need more before then, tell Jesse.
       </p>
       <Link
