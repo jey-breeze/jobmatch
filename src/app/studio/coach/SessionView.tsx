@@ -64,6 +64,12 @@ export function SessionView({
   const startedAt = useRef(0);
   const blobUrlsRef = useRef<string[]>([]);
 
+  // Perceived wait = stop-tap to first interviewer audio. Measured here and sent
+  // with the following answer so the server can store it on that turn.
+  const stopTapAt = useRef<number | null>(null);
+  const awaitingFirstAudio = useRef(false);
+  const perceivedPending = useRef<number | null>(null);
+
   useEffect(() => {
     startedAt.current = Date.now();
     const t = setInterval(() => setElapsed(Math.floor((Date.now() - startedAt.current) / 1000)), 1000);
@@ -146,6 +152,10 @@ export function SessionView({
       const ext = baseMime.includes('mp4') ? 'mp4' : baseMime.includes('ogg') ? 'ogg' : 'webm';
       const fd = new FormData();
       fd.append('audio', new File([clip], `answer.${ext}`, { type: baseMime }));
+      if (perceivedPending.current !== null) {
+        fd.append('perceived_ms', String(perceivedPending.current));
+        perceivedPending.current = null;
+      }
       const blobUrl = URL.createObjectURL(clip);
 
       const res = await submitAnswerAudio(sessionId, fd);
@@ -277,7 +287,17 @@ export function SessionView({
           <p className="text-[17px] font-semibold leading-snug text-foreground">{currentLine}</p>
           {mode === 'voice' && currentAudio && (
             <span className="shrink-0">
-              <AudioPlayer base64={currentAudio} autoPlay label="Replay question" />
+              <AudioPlayer
+                base64={currentAudio}
+                autoPlay
+                label="Replay question"
+                onStarted={() => {
+                  if (awaitingFirstAudio.current && stopTapAt.current !== null) {
+                    perceivedPending.current = Math.round(performance.now() - stopTapAt.current);
+                    awaitingFirstAudio.current = false;
+                  }
+                }}
+              />
             </span>
           )}
         </div>
@@ -377,7 +397,11 @@ export function SessionView({
             <div className="flex flex-col items-center gap-3 py-2">
               <button
                 type="button"
-                onClick={stopRecording}
+                onClick={() => {
+                  stopTapAt.current = performance.now();
+                  awaitingFirstAudio.current = true;
+                  stopRecording();
+                }}
                 className="flex h-16 w-full max-w-xs items-center justify-center gap-2 rounded-2xl bg-danger px-6 text-base font-bold text-white shadow-sm transition active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
               >
                 <span aria-hidden="true">■</span> Tap when done

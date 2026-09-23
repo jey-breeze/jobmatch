@@ -17,6 +17,12 @@ const FOLLOWUP_RESULT = 'And what came of it? What changed because of what you d
 const FOLLOWUP_CONCISE = 'Give me the thirty second version of that.';
 const CLOSING = "That's everything I wanted to cover. Give me a moment to pull your feedback together.";
 
+/**
+ * The three follow-up lines, fixed and identical for every user. The voice
+ * action pre-warms their synthesized audio so a follow-up never waits on TTS.
+ */
+export const DETERMINISTIC_FOLLOWUP_LINES = [FOLLOWUP_INCIDENT, FOLLOWUP_RESULT, FOLLOWUP_CONCISE];
+
 export function interviewerLine(
   decision: TurnDecision,
   nextQuestion: CoachQuestion | null,
