@@ -45,3 +45,6 @@ next-env.d.ts
 
 # Ephemeral per-run output (uploaded as a GitHub Actions artifact instead)
 worker/registry/data/unresolved-companies.csv
+
+# Coach metrics output
+worker/out/
