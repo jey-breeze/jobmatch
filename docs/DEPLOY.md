@@ -32,11 +32,18 @@ Before clicking Deploy, add these under **Environment Variables** (all environme
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `sb_publishable_h8J2-L3JUjWClurgN0qQQA_ECLnxnGO` |
 | `SUPABASE_SERVICE_ROLE_KEY` | from step 1 |
 | `ANTHROPIC_API_KEY` | from step 1 (optional) |
+| `GROQ_API_KEY` | [console.groq.com](https://console.groq.com) → API keys. **Optional** — drives the interview coach's speech-to-text (Whisper). |
+| `DEEPGRAM_API_KEY` | [console.deepgram.com](https://console.deepgram.com) → API keys. **Optional** — drives the interview coach's text-to-speech (Aura). |
 | `CRON_SECRET` | any long random string — `openssl rand -hex 32` |
 | `NEXT_PUBLIC_SITE_URL` | your deployed URL, e.g. `https://jobmatch.vercel.app` |
 
 The two `NEXT_PUBLIC_*` values are inlined at **build** time — if you add them after the
 first deploy, redeploy so they take effect.
+
+The interview coach's **voice** mode turns on only when both `GROQ_API_KEY` and
+`DEEPGRAM_API_KEY` are set; with either missing the coach stays text-only and
+nothing errors. Set alerts and hard monthly caps on both provider accounts (see
+`docs/COACH-PILOT.md`).
 
 ## 4. Point Supabase Auth at the deployed URL
 
@@ -74,3 +81,10 @@ Without this, magic links and email confirmations bounce back to `localhost`.
   and has been deleted. Sign up normally to test the app.
 - **Storage**: the `resumes` bucket is private, with RLS keyed to the `{user_id}/…` path
   prefix. Nothing extra to configure.
+- **Microphone (interview coach voice)**: `next.config.ts` sets
+  `Permissions-Policy: microphone=(self)` (camera, geolocation, and payment stay
+  denied) and adds `media-src 'self' blob: data:` to the CSP so recorded answers
+  and synthesized audio work. The mic is scoped to this origin's own frames; no
+  external origin is added to `connect-src` — the coach's voice round-trips go
+  through this app's own Server Actions. Nothing to configure at deploy time; it
+  is in the committed config.

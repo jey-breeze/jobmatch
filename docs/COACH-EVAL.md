@@ -46,7 +46,7 @@ this section whenever the fixtures or the classify prompt change.
 | self_description precision / recall | 100.0% / 100.0% | 0.90 recall |
 | hasResult agreement | 76.0% | informational |
 
-_Last run: 2026-09-22, `claude-haiku-4-5`, on the starter labels below._
+_Last run: 2026-09-23, `claude-haiku-4-5`, on the starter labels below (re-run for the Step 21 pilot checklist; unchanged)._
 
 `hasResult` is reported for information only and does not gate: the fixtures
 carry it so a future turn-engine eval can use it, but the rubric gate is about

@@ -57,6 +57,9 @@ export interface TurnState {
   /** Follow-ups already asked on the current question (0 or 1). */
   priorFollowups: number;
   answerText: string;
+  /** False when the per-user daily coach LLM budget is spent; classification
+   *  then falls back to the deterministic path. Defaults to allowed. */
+  allowLlm?: boolean;
 }
 
 export interface TurnResult {
@@ -70,11 +73,11 @@ export interface TurnResult {
 
 /** Classify, decide, phrase. The only async part is the classifier. */
 export async function nextTurn(state: TurnState): Promise<TurnResult> {
-  const { plan, currentIndex, priorFollowups, answerText } = state;
+  const { plan, currentIndex, priorFollowups, answerText, allowLlm = true } = state;
   const currentQuestion = plan.questions[currentIndex];
   const remainingQuestions = plan.questions.length - currentIndex - 1;
 
-  const classification = await classifyAnswer(currentQuestion, answerText);
+  const classification = await classifyAnswer(currentQuestion, answerText, allowLlm);
   const decision = decideTurn(currentQuestion, classification, priorFollowups, remainingQuestions);
 
   const isFollowup =

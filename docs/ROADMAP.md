@@ -45,9 +45,32 @@ about what age of posting stops mattering, and deletion cannot be undone. The
 non-destructive options are archiving descriptions to Supabase Storage (a
 separate 1 GB quota, nothing lost) or paying for disk.
 
+**Migration history gap.** 32 migrations were applied directly through the
+Supabase MCP between 2026-08-19 and 2026-08-25 and are **not** in
+`supabase/migrations/`. The live schema is therefore ahead of the tracked
+migrations for that window. Decide whether to export them (dump the applied DDL
+back into timestamped files) so a fresh environment can be rebuilt from the repo
+alone. The coach's own migrations (`20260921000100`–`20260921000400`) are all in
+the repo; this gap predates the coach.
+
 ---
 
 ## Deferred, with triggers
+
+### Full-duplex voice for the interview coach
+
+The coach ships turn-based in v1 (tap to answer, tap to stop, hear the next
+question). Full-duplex — barge-in, voice-activity detection, the interviewer and
+candidate able to talk over each other — needs a WebRTC layer (LiveKit or
+Pipecat) and a persistent worker, which is a materially larger surface with more
+failure modes.
+
+**Trigger to build it:** perceived p50 latency above 4 seconds after Step 16's
+optimizations (measure with `npm run coach-latency`), or user feedback that the
+turn-taking feels mechanical. The cheaper intermediate step to try first is
+**streaming STT during the answer** (transcribe as they speak rather than after
+they stop) — it cuts 1 to 2 seconds off the perceived wait but needs a
+temp-token endpoint and a vendor origin added to `connect-src` in the CSP.
 
 ### Batch retrain from decision history (`replayLearning`)
 

@@ -38,9 +38,12 @@ function buildClassifyPrompt(question: CoachQuestion, answerText: string): strin
 export async function classifyAnswer(
   question: CoachQuestion,
   answerText: string,
+  allowLlm = true,
 ): Promise<AnswerClassification> {
   const wordCount = countWords(answerText);
-  if (!isLlmEnabled()) return unclassified(wordCount);
+  // `allowLlm` is false when the per-user daily coach budget is spent: fall back
+  // to the safe unclassified result so the turn advances without a model call.
+  if (!allowLlm || !isLlmEnabled()) return unclassified(wordCount);
 
   const result = await structured({
     schema: ClassificationSchema,
