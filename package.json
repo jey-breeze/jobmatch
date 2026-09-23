@@ -17,7 +17,8 @@
     "import-resolved": "tsx worker/import-resolved.ts",
     "backfill-job-facts": "tsx worker/backfill-job-facts.ts",
     "backfill-salary": "tsx worker/backfill-salary.ts",
-    "coach-eval": "node --conditions=react-server --import tsx worker/coach-eval.ts"
+    "coach-eval": "node --conditions=react-server --import tsx worker/coach-eval.ts",
+    "voice-smoke": "node --conditions=react-server --import tsx worker/voice-smoke.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",
