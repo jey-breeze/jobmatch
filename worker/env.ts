@@ -23,6 +23,27 @@ function loadLocalEnvOnce(): void {
   }
 }
 
+/**
+ * Load `.env.local` into `process.env` for any key not already set. Local dev
+ * only: in CI the file is absent and env comes from job secrets, which the
+ * per-key guard below never overwrites. Use this from workers that need a key
+ * but no Supabase client (e.g. the coach eval, which only calls Claude).
+ */
+export function loadLocalEnv(): void {
+  try {
+    for (const line of readFileSync('.env.local', 'utf8').split('\n')) {
+      const t = line.trim();
+      if (!t || t.startsWith('#') || !t.includes('=')) continue;
+      const i = t.indexOf('=');
+      const key = t.slice(0, i).trim();
+      const value = t.slice(i + 1).trim().replace(/^["']|["']$/g, '');
+      if (!(key in process.env)) process.env[key] = value;
+    }
+  } catch {
+    // No .env.local — expected in CI, where env is provided directly.
+  }
+}
+
 /** Service-role client for the worker. Bypasses RLS; writes jobs + job_sources only. */
 export function getWorkerClient(): SupabaseClient<Database> {
   loadLocalEnvOnce();

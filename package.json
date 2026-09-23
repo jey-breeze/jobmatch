@@ -16,7 +16,8 @@
     "seed-list": "tsx worker/seed-list.ts",
     "import-resolved": "tsx worker/import-resolved.ts",
     "backfill-job-facts": "tsx worker/backfill-job-facts.ts",
-    "backfill-salary": "tsx worker/backfill-salary.ts"
+    "backfill-salary": "tsx worker/backfill-salary.ts",
+    "coach-eval": "node --conditions=react-server --import tsx worker/coach-eval.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",
