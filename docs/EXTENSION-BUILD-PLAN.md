@@ -36,20 +36,26 @@ phase.
 
 ## Read first (before writing any step)
 
-`CLAUDE.md`, and these existing pieces the plan reuses — confirm their exact
-interfaces at build time rather than assuming:
+`CLAUDE.md`, and these existing pieces the plan reuses. The exact symbols are
+named below (verified against the current code); still read them, because the
+friend's résumé domain moves independently:
 
-- `src/lib/ingestion/normalize.ts` — normalization and the job fingerprint (the
-  dedup key). Capture must reuse this fingerprint so a captured job merges with
-  the same job if ingestion already has it.
-- `src/lib/matching/score.ts` — scoring a (user, job) into a `job_matches` row.
+- `src/lib/ingestion/normalize.ts` — `fingerprint(job)` (SHA-256 of canonical
+  company | title | coarsened location) is the dedup key; capture must reuse it.
+- `src/lib/ingestion/runner.ts` — `upsertJobs(supabase, ingested, companyId)` →
+  the `ingest_jobs` RPC. This is the only sanctioned path into `jobs`.
+- `src/lib/matching/score.ts` — `loadMatchProfile`, `loadScoringState`,
+  `computeMatch(job, profile, state)` (pure), and `scoreNewJobsForUser(supabase,
+  userId, opts)`.
 - `src/app/api/cron/ingest/route.ts` — the header-authenticated route + service
-  client pattern.
-- `src/app/studio/resume/actions.ts` and `src/lib/documents/brief.ts` — the
-  résumé tailor the Pro feature reuses (the friend's domain; do not fork it,
-  call it).
-- `src/lib/entitlements/limits.ts` — plans and caps; the Pro tier is a new plan
-  key here, never a rewrite.
+  client pattern to copy.
+- `src/app/studio/resume/actions.ts` — `tailorResume(jobId, mode)` returning
+  `TailorResult { content: TailorContent; documentId }`. **It resolves the user
+  from the session**, so it needs the Step 2.2 refactor. Do not fork it.
+- `src/app/studio/resume/TailorClient.tsx` — the client-only `downloadDocx` OOXML
+  builder to lift into a shared server-capable renderer (Step 2.3).
+- `src/lib/entitlements/limits.ts` — `ENTITLEMENTS`, `ACTIVE_PLAN` (hardcoded
+  `'beta'`), `limitFor`. The Pro tier is a new plan key, never a rewrite.
 - `src/lib/matching/llmBudget.ts` — `claimLlmCalls`, the per-user daily spend
   backstop the capture and tailor calls must claim against.
 - The `jobs` (global, service-role only), `job_matches` (per-user), and
@@ -128,6 +134,11 @@ the user's email.
 
 ## Phase 1 — Capture a job (feed + tracker)
 
+The pipeline reuses `src/lib/ingestion/` end to end — the capture route builds
+the same `IngestedJob` shape an adapter produces and pushes it through the exact
+dedup/insert path, so a captured job merges cleanly with the same job if
+ingestion already has it.
+
 ### Step 1.1 — Read the job off the page
 **Goal.** The content script hands the popup `{ url, title, text }`.
 **Files.** `extension/content/extract.ts`, popup wiring.
@@ -136,88 +147,167 @@ overrides can target the JD container for cleaner text; generic is the default.
 **Acceptance.** On three different job sites, the popup shows a sensible title
 and a non-empty JD excerpt.
 
-### Step 1.2 — The capture endpoint
-**Goal.** Turn a captured page into a scored job the feed shows.
-**Files.** `src/app/api/ext/capture/route.ts`; a small "page → job" adapter under
-`src/lib/ingestion/` (LLM structured-extract of `{title, company, location,
-description}` via `structured()`, with a cheap fallback of document title + host).
-**Pipeline:** validate token → `claimLlmCalls` → extract fields → reuse
-`normalize.ts` to fingerprint → look up `jobs` by fingerprint (dedup vs the global
-index) → reuse existing row or **service-role insert** a new `jobs` row with a
-`capture` provenance marker → `score.ts` → upsert `job_matches` (status
-`pending`).
+### Step 1.2 — Add an `extension` job source (migration)
+**Goal.** A captured job is attributable and never confused with an ingested feed.
+**Why.** `jobs.source_type` is the `job_source_type` enum
+(`remotive | remoteok | greenhouse | lever | ashby | adzuna | usajobs |
+linkedin_email`) — there is no manual/capture value today.
+**Files.** migration adding `'extension'` to the `job_source_type` enum; regen
+`src/lib/db.ts`. `source_name` carries the page host.
+**Acceptance.** A `jobs` row can be written with `source_type = 'extension'`.
+
+### Step 1.3 — Page → IngestedJob adapter
+**Goal.** Turn `{ url, title, text }` into the shape ingestion already consumes.
+**Files.** `src/lib/ingestion/adapters/capture.ts` producing an `IngestedJob`
+(the adapter output type in `src/lib/types.ts`): `title, company, location,
+description, url`, `source_type: 'extension'`, `source_name: <host>`,
+`external_id: url`. Extract `{ title, company, location, description }` from the
+page text with `structured()` (guarded); cheap fallback = the page's `title` +
+host as company + `text` as description.
+**Acceptance.** A captured page yields a well-formed `IngestedJob` with a sensible
+title and company.
+
+### Step 1.4 — The capture endpoint (feed)
+**Goal.** Turn the `IngestedJob` into a scored job the feed shows.
+**Files.** `src/app/api/ext/capture/route.ts` (header-auth + service client, like
+`api/cron/ingest/route.ts`).
+**Pipeline (all reuse, exact calls):**
+1. validate bearer token → `userId`; `claimLlmCalls(service, userId, 1, cap)`;
+2. build the `IngestedJob` (1.3);
+3. `upsertJobs(service, [job], null)` — this fingerprints via
+   `fingerprint()` (SHA-256 of canonical **company | title | coarsened
+   location**), applies `dealbreakerFlags()` + `extractJobFacts()`, and calls the
+   `ingest_jobs` RPC, which is dedup-safe (an existing fingerprint refreshes only
+   `last_seen_at`/`is_open`);
+4. the RPC returns only the **count of new rows, not the id** — so
+   `select id, fingerprint from jobs where fingerprint = <fp>` to get `jobId`
+   (and `alreadyExisted = newCount === 0`);
+5. score just this job: `loadMatchProfile(service, userId)` +
+   `loadScoringState(service, userId)` + `computeMatch(jobRow, profile, state)`,
+   then `job_matches.upsert({ user_id, job_id, score, reasoning, signals,
+   scored_by, model }, { onConflict: 'user_id,job_id' })`. (Prefer this targeted
+   single-job score over `scoreNewJobsForUser`, which would rescore every unseen
+   job on each capture.)
 **Returns.** `{ ok, jobId, score, alreadyExisted }`.
-**Acceptance.** Capturing a real posting creates (or reuses) a `jobs` row and a
-pending `job_matches` row; the job appears in the feed with a score; a second
-capture of the same URL reuses the row.
+**Acceptance.** Capturing a posting creates (or reuses) a `jobs` row with
+`source_type 'extension'` and writes a `job_matches` row; the job appears in the
+feed with a score; recapturing the same URL reuses the row (`alreadyExisted`).
 
-### Step 1.3 — Record to the tracker
+### Step 1.5 — Record to the tracker
 **Goal.** From the popup, add the captured job to the tracker at a chosen stage.
-**Files.** extend `capture/route.ts` (or a sibling `POST /api/ext/track`) to
-create an `applications` row for `{ job_id, stage }`; popup UI with a small stage
-picker (Saved / Applied).
-**Acceptance.** Choosing "Applied" in the popup creates an interview-pipeline
-card on the tracker for that job; the readiness/Practice affordances built in the
-coach's Step 10/18 apply to it automatically.
+**Files.** extend the capture route (or `POST /api/ext/track`); popup stage picker
+(Saved / Applied).
+**Reuse the feed's exact pattern** (`src/app/feed/actions.ts`):
+`applications.upsert({ user_id, job_id, stage }, { onConflict: 'user_id,job_id',
+ignoreDuplicates: true })` then an advance-only `.update({ stage }).lt('stage',
+stage)`. Stages: `saved | applied | interview | offer | closed`.
+`application_events` is written by a DB trigger — nothing to insert.
+**Acceptance.** Choosing "Applied" creates/advances the tracker card; the coach
+readiness note and Practice link (Steps 10/18) attach to it automatically.
 
-### Step 1.4 — Popup result
-**Goal.** Close the loop visibly.
-Show the match score, the chosen tracker stage, and an "Open in Weave →" deep
-link (`/feed?job=<id>` or `/tracker`).
+### Step 1.6 — Popup result
+Show the match score, the chosen stage, and an "Open in Weave →" deep link
+(`/feed?job=<id>` or `/tracker`).
 **Acceptance.** One click captures, scores, optionally tracks, and links back.
 
 ---
 
 ## Phase 2 — Tailored résumé for Pro/lifetime, with format choice and drag-to-upload
 
-### Step 2.1 — The Pro plan
-**Goal.** A real entitlement the server enforces.
-**Files.** `src/lib/entitlements/limits.ts` (add a `pro` / `lifetime` plan with the
-tailoring allowance); resolve a user's plan server-side.
-**Acceptance.** A free user is refused tailoring by the endpoint; a Pro user is
-allowed; the check is server-side, not in the extension.
+Two facts from the codebase shape this phase:
+- **The tailor resolves the user from the session, not a parameter.** The action
+  is `tailorResume(jobId: string, mode: 'polish' | 'rewrite')`; it calls
+  `supabase.auth.getUser()` internally and fetches the `jobs` row, the
+  `job_matches` row, the latest `resumes` row, and the `profiles` row itself. A
+  token-authed route has no cookie session, so it cannot call it as-is (Step 2.2).
+- **Nothing renders a file server-side.** `tailorResume` returns structured
+  `TailorContent` only. DOCX is built **client-side** in
+  `studio/resume/TailorClient.tsx` (`downloadDocx`, hand-rolled OOXML + `jszip`);
+  there is **no PDF** anywhere, and `src/lib/documents/render-shared.ts` is unused.
+  So the file bytes are net-new work (Step 2.3).
 
-### Step 2.2 — The tailor endpoint
-**Goal.** JD + the user's active résumé → a tailored résumé file.
+Tailoring requires a captured `jobId` (it reads that job's row and match) — so
+Phase 1 capture runs first, and the popup's "Tailor" acts on the returned `jobId`.
+
+### Step 2.1 — Per-user plans (prerequisite)
+**Goal.** A Pro/lifetime entitlement the server can read per user.
+**Why.** Today `ACTIVE_PLAN = 'beta'` is a hardcoded constant and there is **no
+per-user plan lookup** — every account is beta, and `tailored_pairs` is
+`Infinity` there.
+**Files.** migration `profiles.plan text not null default 'beta'` (values
+`beta | pro | lifetime`); in `src/lib/entitlements/limits.ts` add `pro`/`lifetime`
+plans to `ENTITLEMENTS` and replace the `ACTIVE_PLAN` path with a
+`planForUser(...)` + `limitFor(plan, key)` lookup, beta as default. No billing yet
+(Stripe is deferred in ROADMAP) — the plan is set by an admin grant for now.
+**Acceptance.** A user's plan resolves server-side; beta users are refused
+tailoring, granted users allowed; **the coach's beta caps are byte-for-byte
+unchanged** (this module is shared).
+
+### Step 2.2 — Refactor the tailor to accept an explicit user
+**Goal.** Make the tailor callable from a token-authed route without a cookie.
+**Files.** In `src/app/studio/resume/actions.ts`, extract the core into
+`tailorResumeForUser(supabase, userId, jobId, mode): Promise<TailorResult |
+TailorError>` (the current logic, with `userId` and the client passed in). The
+existing `'use server' tailorResume(jobId, mode)` becomes a thin wrapper that
+resolves the user and calls the core.
+**Acceptance.** The web résumé builder is unchanged; the core is callable with an
+explicit `userId` + a service client.
+
+### Step 2.3 — Shared résumé renderers (DOCX extracted, PDF new)
+**Goal.** Produce real PDF/DOCX bytes from `TailorContent`, callable server-side.
+**Files.**
+- `src/lib/documents/docx.ts` — lift the OOXML+`jszip` builder out of
+  `TailorClient.tsx` into `buildResumeDocx(content: TailorContent):
+  Promise<Uint8Array>` (`jszip` runs in Node), and point `TailorClient` at it too
+  (removing the duplication).
+- `src/lib/documents/pdf.ts` — new `buildResumePdf(content): Promise<Uint8Array>`
+  using **`pdf-lib`** (pure JS, works on Vercel serverless and in the browser;
+  one new dependency), laying out the `TailorContent` sections.
+**Acceptance.** Both builders produce openable files from a sample
+`TailorContent`; the web DOCX download uses the shared builder and is unchanged.
+
+### Step 2.4 — The tailor endpoint
+**Goal.** Captured `jobId` + the user's résumé → a tailored file in the chosen
+format.
 **Files.** `src/app/api/ext/tailor/route.ts`.
-**Pipeline:** validate token → check Pro plan → `claimLlmCalls` → **call the
-existing résumé tailor** (`studio/resume` action / its underlying lib — do not
-reimplement) with the captured JD → apply the résumé fact-guard → render to the
-requested format → return the bytes (`application/pdf` or the DOCX mime) plus a
-suggested filename.
-**Request carries `format`** (see 2.3).
-**Acceptance.** For a Pro user, the endpoint returns a valid, openable PDF and a
-valid DOCX for the same JD, both grounded in the user's real résumé.
+**Request.** `{ jobId, mode: 'polish' | 'rewrite', format: 'pdf' | 'docx' }`.
+**Pipeline:** validate token → `userId` → **plan must be pro/lifetime** (2.1),
+else `{ ok: false, error: 'upgrade' }` → `claimLlmCalls` → require the résumé
+exists, else `{ ok: false, error: 'no_resume' }` (popup deep-links to Settings) →
+`tailorResumeForUser(service, userId, jobId, mode)` (2.2) → render with
+`buildResumePdf` / `buildResumeDocx` (2.3) by `format` → return the bytes
+(`application/pdf` or the DOCX mime) + a suggested filename.
+**Acceptance.** A Pro user gets a valid, openable PDF and a valid DOCX for the
+same captured job, both grounded in their real résumé (the tailor's fact
+discipline carries through); a free user is refused server-side.
 
-### Step 2.3 — Format selector in the popup
-**Goal.** The user chooses the output format before generating.
-**Files.** popup UI.
-A **segmented toggle** (`PDF | DOCX`) is the clearest control for two options and
-scales if a third format (plain text) is ever added; a slider is possible but
-reads worse for discrete named formats — recommend the toggle, your call. The
-selected value is sent as `format` on the tailor request and remembered in
-`chrome.storage` as the default for next time.
+### Step 2.5 — Format selector in the popup
+**Goal.** The user chooses the format before generating.
+A **segmented `PDF | DOCX` toggle** — the clearest control for two named formats,
+and it scales if a third (plain text) is added; a slider reads worse for discrete
+options (recommend the toggle, your call). The value is sent as `format` and
+remembered in `chrome.storage` as the default.
 **Acceptance.** Flipping the toggle and generating produces the matching file
-type; the choice persists across popups.
+type; the choice persists.
 
-### Step 2.4 — Drag the résumé into the site's uploader
+### Step 2.6 — Drag the résumé into the site's uploader
 **Goal.** Get the generated file into the job site's own upload control.
 **Files.** `extension/content/dropchip.ts`.
+The popup fetches the bytes from `/api/ext/tailor` and hands them to the content
+script, which builds a `new File([bytes], filename, { type })`.
 **Primary technique — user-initiated drag (most compatible):** the content script
-injects a small draggable chip into the page ("⬇ Drag your tailored résumé");
-on `dragstart` it attaches the generated `File` to the drag's `DataTransfer`. The
-user drops it on the site's dropzone, which receives a genuine, user-initiated
-drop with a real file. The chip must be **in the page** (content script), not in
-the popup — you cannot drag from the popup into the page.
+injects a small draggable chip into the page ("⬇ Drag your tailored résumé"); on
+`dragstart` it attaches the `File` to `dataTransfer`. The user drops it on the
+site's dropzone, which receives a genuine, user-initiated drop with a real file.
+The chip must be **in the page** (content script), not the popup — you cannot drag
+from the popup into the page.
 **Fallback — download + browse (always present):** a Download button hands over
-the file; the user picks it with the site's normal file dialog. Ships on 100% of
-sites and is the safety net when a dropzone is custom.
-**Optional per-site enhancement:** for a tested `<input type="file">`, a content
-script may set `input.files` from a `DataTransfer` and dispatch `change` to
-auto-attach with no dragging. Do NOT rely on this generally — it breaks on
-custom/React/SDK uploaders (see Appendix A).
-**Acceptance.** On a site with a standard dropzone, dragging the chip attaches
-the tailored file; on any site, the download fallback works.
+the file; the user picks it with the site's normal dialog. Ships on 100% of sites.
+**Optional per-site enhancement:** for a tested `<input type="file">`, set
+`input.files` from a `DataTransfer` and dispatch `change` to auto-attach. Do NOT
+rely on this generally — it breaks on custom/React/SDK uploaders (Appendix A).
+**Acceptance.** On a standard dropzone the chip attaches the file; on any site the
+download fallback works.
 
 ---
 
@@ -233,6 +323,10 @@ does not carry.
 LinkedIn/GitHub/portfolio URLs, work authorization, sponsorship needed,
 optional EEO self-ID the user may leave blank); a Settings page to fill it once.
 The résumé signal supplies work history; this supplies the form-header fields.
+**Confirmed need.** `profiles` carries only `full_name`, `email`, and `locations`
+— there is **no phone and no links column** anywhere structured (they exist only
+inside the résumé's `raw_text` or the LLM-derived `TailorHeader`). So this store
+is required, not optional, for autofill to have a reliable source.
 **Acceptance.** The user fills it once; the endpoint can return it (scoped to the
 token's user) for the extension to use.
 
@@ -286,17 +380,33 @@ packaging, materially more work.
 - **Credentials, payment, and CAPTCHAs are off-limits** for the extension to fill
   or solve, by policy, the same as in the app.
 
-## Appendix B — Open decisions to confirm at build time
+## Appendix B — Decisions (resolved by a code pass) and what is still open
 
-1. **Extraction depth for capture** — LLM structured-extract (robust, costs a
-   call) vs. cheap title+host with user edit. Recommend LLM with the cheap
-   fallback.
-2. **`jobs` provenance** — how a `capture`-sourced job is marked and whether it
-   interacts with `job_sources`; confirm the exact `jobs` schema before the
-   insert.
-3. **Tailor reuse** — the precise interface of the existing résumé tailor so the
-   endpoint calls it rather than duplicating it (the friend's domain).
-4. **Pro plan shape** — which entitlement key gates tailoring, and whether
-   lifetime and Pro differ in allowance.
-5. **Which ATSes get first-class overrides** — pick the two or three that carry
-   the most of your users' applications before writing per-site code.
+Resolved after reading the current code — baked into Phases 1–2 above:
+- **Capture provenance:** add `'extension'` to the `job_source_type` enum;
+  `source_name` carries the host (Step 1.2). Reuse `upsertJobs` → the `ingest_jobs`
+  RPC; SELECT by fingerprint for the id (Step 1.4).
+- **Tailor reuse:** `tailorResume(jobId, mode)` resolves the user from the
+  session, so refactor a `tailorResumeForUser(supabase, userId, jobId, mode)`
+  core the route can call (Step 2.2). It returns `TailorContent` only — no file.
+- **Rendering:** no server renderer exists; DOCX is a client-only builder in
+  `TailorClient.tsx`, no PDF. Extract a shared `buildResumeDocx` and add a
+  `pdf-lib` `buildResumePdf` (Step 2.3). **New dependency: `pdf-lib`.**
+- **Pro plan:** there is no per-user plan today (`ACTIVE_PLAN = 'beta'`, hardcoded).
+  Add `profiles.plan` + a `planForUser` lookup and a `pro`/`lifetime` plan in
+  `limits.ts` (Step 2.1). Beta's coach numbers must stay identical.
+- **Autofill source:** `profiles` has no phone/links, so an `application_profile`
+  store is required (Step 3.1), not optional.
+
+Still open, to decide before or during the build:
+1. **PDF layout fidelity** — how close the `pdf-lib` résumé should look to the
+   DOCX (a plain one-column layout is enough for v1; ATS parsers care about text,
+   not design).
+2. **Pro/lifetime allowance** — is tailoring unmetered for Pro, or capped like the
+   coach? And how a plan gets granted before Stripe exists (admin toggle vs. a
+   simple redemption code).
+3. **Which ATSes get first-class overrides** — pick the two or three that carry
+   most of your users' applications before writing per-site extraction/autofill.
+4. **Where scoring runs for capture** — the targeted single-job path (Step 1.4) vs.
+   letting `scoreNewJobsForUser` sweep; the targeted path is recommended for
+   latency.
