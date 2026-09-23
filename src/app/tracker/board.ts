@@ -20,8 +20,50 @@ export interface ApplicationCard {
    * something other than the stage change.
    */
   stageEnteredAt: string | null;
-  /** How many coach sessions this application has, for the Practice link. */
-  coachSessions: number;
+  /** Interview-coach readiness for this application: how much practice and how
+   *  the last scored session went. */
+  coach: CoachReadiness;
+}
+
+/** One coach session, trimmed to what the readiness summary needs. */
+export interface CoachSessionSummary {
+  createdAt: string;
+  completedAt: string | null;
+  /** Mean content score of that session's answers, or null when unscored. */
+  meanContentScore: number | null;
+}
+
+/** What the tracker shows about practice for one application. */
+export interface CoachReadiness {
+  sessions: number;
+  lastContentScore: number | null;
+  lastPracticedAt: string | null;
+}
+
+/**
+ * Reduce a card's coach sessions to its readiness: how many, when it was last
+ * practiced, and the mean content score of the most recent session that was
+ * actually scored (an abandoned or unscored session still counts toward the
+ * total and the timestamp, but not the score). Pure, so it is unit-tested with
+ * hand-built sessions.
+ */
+export function summarizeCoachSessions(rows: CoachSessionSummary[]): CoachReadiness {
+  if (rows.length === 0) return { sessions: 0, lastContentScore: null, lastPracticedAt: null };
+  const at = (r: CoachSessionSummary) => r.completedAt ?? r.createdAt;
+  const byRecency = [...rows].sort((a, b) => (at(a) < at(b) ? 1 : at(a) > at(b) ? -1 : 0));
+  const lastScored = byRecency.find((r) => r.meanContentScore !== null);
+  return {
+    sessions: rows.length,
+    lastContentScore: lastScored ? Math.round(lastScored.meanContentScore as number) : null,
+    lastPracticedAt: at(byRecency[0]),
+  };
+}
+
+/** The one-line readiness note on an interview-stage card. */
+export function readinessNote(c: CoachReadiness): string {
+  if (c.sessions === 0) return 'Not practiced yet';
+  const times = c.sessions === 1 ? 'once' : c.sessions === 2 ? 'twice' : `${c.sessions} times`;
+  return c.lastContentScore !== null ? `Practiced ${times}, last score ${c.lastContentScore}` : `Practiced ${times}`;
 }
 
 export interface StageColumn {
