@@ -8,6 +8,12 @@ import type { NextConfig } from "next";
  * download path; the referrer policy keeps job URLs and query strings off
  * third-party sites. Permissions-Policy denies hardware this app never uses.
  *
+ * The microphone is the one exception: it is allowed but scoped to
+ * `microphone=(self)`, so only this origin's own frames may prompt for it and
+ * no embedded third party can. The interview coach records the candidate's
+ * answers in the browser; camera, geolocation and payment stay fully denied
+ * because nothing here uses them.
+ *
  * The CSP is deliberately conservative but must allow what Next and Supabase
  * actually need:
  *   - 'unsafe-inline'/'unsafe-eval' in script-src: Next's dev overlay and
@@ -15,7 +21,11 @@ import type { NextConfig } from "next";
  *     change — it needs the proxy to mint a per-request nonce.
  *   - connect-src must include the Supabase project origin (REST, auth,
  *     storage, realtime) — read from the public env var so it follows the
- *     project rather than being hardcoded.
+ *     project rather than being hardcoded. The coach's voice round-trips go
+ *     through this app's own Server Actions, so no external origin is added
+ *     here: in v1 the browser talks only to this app.
+ *   - media-src 'self' blob: data: so the interviewer's synthesized audio can
+ *     play from a blob URL built in the browser.
  *   - fonts.googleapis.com / fonts.gstatic.com for Baloo 2.
  */
 const supabaseOrigin = (() => {
@@ -48,6 +58,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https:",
+  "media-src 'self' blob: data:",
   `connect-src 'self' ${supabaseOrigin} ${socketOrigins} https://fonts.googleapis.com https://fonts.gstatic.com`
     .replace(/\s+/g, " ")
     .trim(),
@@ -71,7 +82,7 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           {
             key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=(), payment=()",
+            value: "camera=(), microphone=(self), geolocation=(), payment=()",
           },
         ],
       },
