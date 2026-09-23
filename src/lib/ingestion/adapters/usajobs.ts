@@ -1,23 +1,30 @@
 import type { IngestedJob, JobSourceAdapter, SourceConfigField } from '@/lib/types';
 import { inferRemoteModeFrom, normalizeText, parseSalaryFigures, truncateDescription, stripBoilerplate } from '../normalize';
 import type { SalaryUnit } from '../normalize';
+import { MBA_FEDERAL_TITLES, parseTitleList } from '../title-presets';
 
 /**
- * GET https://data.usajobs.gov/api/search?Keyword={query}&ResultsPerPage={n}&Page={p}
+ * GET https://data.usajobs.gov/api/search?PositionTitle={title}&ResultsPerPage={n}&Page={p}
  *   headers: Host: data.usajobs.gov, User-Agent: {email}, Authorization-Key: {api_key}
  * NOT verified live — USAJOBS requires a registered API key tied to an
  * email address, which this environment doesn't have. Mapping below follows
  * the published USAJOBS Search API docs
  * (https://developer.usajobs.gov/api-reference/get-api-search).
  *
- * A single keyword search on USAJOBS returns far more than one page, so this
- * adapter paginates: it requests `page_size` results per call (up to the API's
- * 500 max) and walks `Page` 1, 2, 3… until it has collected `max_results` for
- * the run or a short page signals the end. Both are per-source config; if unset,
- * `max_results` falls back to the runner's per-source limit, so an existing
- * source's volume is unchanged until it opts in. A hard ceiling caps a single
- * run — federal descriptions are long, and the database has limited headroom
- * (see docs/ROADMAP.md), so raise it deliberately.
+ * What it searches, in order of precedence:
+ *   1. `titles` — one `PositionTitle` search per title. PositionTitle matches the
+ *      posting's title only, so "Program Manager" returns program manager jobs,
+ *      not every posting that mentions program managers in its body.
+ *   2. `query` — a single `Keyword` search, which matches the whole posting
+ *      (title and description). Kept so existing sources behave exactly as before.
+ *   3. neither — the MBA/business title preset (title-presets.ts), rather than an
+ *      unfiltered pull of the entire board.
+ *
+ * Volume: each search paginates (`page_size` per request, `Page` 1, 2, 3…). The
+ * run-wide `max_results` budget is shared across searches and re-split as it
+ * goes, so a title with few postings hands its unused share to the titles after
+ * it. Postings that match more than one title are kept once. If unset,
+ * `max_results` falls back to the runner's per-source limit.
  */
 
 interface UsaJobsRemuneration {
@@ -46,13 +53,21 @@ interface UsaJobsResponse {
   SearchResult?: { SearchResultItems?: UsaJobsSearchResultItem[] };
 }
 
+/** One search to run: which API field, and the value to search it for. */
+interface Search {
+  field: 'PositionTitle' | 'Keyword';
+  value: string;
+}
+
 /** USAJOBS accepts at most 500 results per request. */
 const MAX_PAGE_SIZE = 500;
 const DEFAULT_PAGE_SIZE = 100;
-/** Per-run ceiling on total jobs, to protect the database from a runaway pull. */
+/** Per-run ceiling on total jobs, a guard against a runaway pull. */
 const HARD_MAX_RESULTS = 500;
-/** Safety bound on page walks (with a `since` filter many pages may be skips). */
+/** Page-walk bound per search (with a `since` filter many pages may be skips). */
 const MAX_PAGES = 25;
+/** Request bound for the whole run, across every search. */
+const MAX_REQUESTS = 60;
 
 const configFields: SourceConfigField[] = [
   {
@@ -69,9 +84,17 @@ const configFields: SourceConfigField[] = [
     required: false,
   },
   {
+    key: 'titles',
+    label: 'Job titles',
+    placeholder: 'e.g. Program Analyst, Budget Analyst, Economist',
+    help: 'Comma-separated titles, each matched against the posting title. Leave blank (and the keyword blank) to use the MBA/business title preset.',
+    required: false,
+  },
+  {
     key: 'query',
-    label: 'Search keyword',
+    label: 'Search keyword (broad)',
     placeholder: 'e.g. data scientist',
+    help: 'Full-text search across the whole posting. Ignored when job titles are set.',
     required: false,
   },
   {
@@ -83,7 +106,7 @@ const configFields: SourceConfigField[] = [
   {
     key: 'max_results',
     label: 'Max jobs per run',
-    help: `Total to pull each run across pages (up to ${HARD_MAX_RESULTS}). Higher pulls more of the board but adds storage. Blank follows the system per-source limit.`,
+    help: `Total to pull each run across all titles and pages (up to ${HARD_MAX_RESULTS}). Blank follows the system per-source limit.`,
     required: false,
   },
 ];
@@ -114,6 +137,15 @@ function numberOrNull(value: string | undefined): number | null {
 function intConfig(raw: string | undefined, fallback: number): number {
   const n = raw?.trim() ? Number.parseInt(raw, 10) : NaN;
   return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+/** The searches a source's config asks for — see the precedence note above. */
+export function searchesFor(config: Record<string, string | undefined>): Search[] {
+  const titles = parseTitleList(config.titles);
+  if (titles.length > 0) return titles.map((value) => ({ field: 'PositionTitle', value }));
+  const keyword = config.query?.trim();
+  if (keyword) return [{ field: 'Keyword', value: keyword }];
+  return MBA_FEDERAL_TITLES.map((value) => ({ field: 'PositionTitle', value }));
 }
 
 /** Map one search result to an IngestedJob, or null if unusable / too old. */
@@ -180,44 +212,61 @@ export const usajobsAdapter: JobSourceAdapter = {
     if (!apiKey) throw new Error('USAJobs: no API key — set USAJOBS_API_KEY in the environment');
     if (!email) throw new Error('USAJobs: no registered email — set USAJOBS_EMAIL in the environment');
 
-    const query = config.query?.trim();
+    const searches = searchesFor(config);
     const target = Math.min(HARD_MAX_RESULTS, intConfig(config.max_results, ctx.limit));
-    const pageSize = Math.min(MAX_PAGE_SIZE, target, intConfig(config.page_size, DEFAULT_PAGE_SIZE));
-
+    const configuredPageSize = intConfig(config.page_size, DEFAULT_PAGE_SIZE);
     const sinceMs = ctx.since ? new Date(ctx.since).getTime() : null;
+
     const jobs: IngestedJob[] = [];
+    const seenUrls = new Set<string>();
+    let requests = 0;
 
-    for (let page = 1; page <= MAX_PAGES && jobs.length < target; page++) {
-      const params = new URLSearchParams();
-      if (query) params.set('Keyword', query);
-      params.set('ResultsPerPage', String(pageSize));
-      params.set('Page', String(page));
+    for (let s = 0; s < searches.length && jobs.length < target && requests < MAX_REQUESTS; s++) {
+      const search = searches[s];
+      // Re-split what is left across the searches still to run, so a title
+      // with few postings passes its unused share on.
+      const budget = Math.ceil((target - jobs.length) / (searches.length - s));
+      const pageSize = Math.min(MAX_PAGE_SIZE, budget, configuredPageSize);
+      let taken = 0;
 
-      const res = await ctx.fetch(`https://data.usajobs.gov/api/search?${params.toString()}`, {
-        headers: {
-          Host: 'data.usajobs.gov',
-          'User-Agent': email,
-          'Authorization-Key': apiKey,
-        },
-      });
-      if (!res.ok) {
-        throw new Error(`USAJobs: request failed with status ${res.status}`);
+      for (let page = 1; page <= MAX_PAGES && taken < budget && requests < MAX_REQUESTS; page++) {
+        const params = new URLSearchParams();
+        params.set(search.field, search.value);
+        params.set('ResultsPerPage', String(pageSize));
+        params.set('Page', String(page));
+
+        requests += 1;
+        const res = await ctx.fetch(`https://data.usajobs.gov/api/search?${params.toString()}`, {
+          headers: {
+            Host: 'data.usajobs.gov',
+            'User-Agent': email,
+            'Authorization-Key': apiKey,
+          },
+        });
+        if (!res.ok) {
+          throw new Error(`USAJobs: request failed with status ${res.status}`);
+        }
+
+        const data = (await res.json()) as UsaJobsResponse;
+        const items = data.SearchResult?.SearchResultItems;
+        if (!Array.isArray(items)) {
+          throw new Error('USAJobs: malformed response, expected .SearchResult.SearchResultItems[]');
+        }
+
+        for (const wrapper of items) {
+          const job = mapItem(wrapper, sinceMs);
+          // The same posting can match several titles; keep it once.
+          if (job && !seenUrls.has(job.url)) {
+            seenUrls.add(job.url);
+            jobs.push(job);
+            taken += 1;
+          }
+          if (taken >= budget || jobs.length >= target) break;
+        }
+
+        // A short page means this search has no more results to walk.
+        if (items.length < pageSize) break;
       }
-
-      const data = (await res.json()) as UsaJobsResponse;
-      const items = data.SearchResult?.SearchResultItems;
-      if (!Array.isArray(items)) {
-        throw new Error('USAJobs: malformed response, expected .SearchResult.SearchResultItems[]');
-      }
-
-      for (const wrapper of items) {
-        const job = mapItem(wrapper, sinceMs);
-        if (job) jobs.push(job);
-        if (jobs.length >= target) break;
-      }
-
-      // A short page means there are no more results to walk.
-      if (items.length < pageSize) break;
     }
 
     return jobs;
