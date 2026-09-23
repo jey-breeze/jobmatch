@@ -19,6 +19,7 @@ function card(partial: Partial<ApplicationCard>): ApplicationCard {
     nextActionDate: null,
     nextActionNote: null,
     stageEnteredAt: null,
+    coachSessions: 0,
     ...partial,
   };
 }

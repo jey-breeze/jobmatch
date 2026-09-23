@@ -130,6 +130,42 @@ export async function loadHome(): Promise<HomeData | null> {
     });
   }
 
+  // Interviews with no practice yet. The coach is keyed to the same match gap
+  // the decision card scores, so the run before the interview is the point.
+  // Sorted by next_action_date ascending (nulls last) so the soonest interview
+  // leads; each carries ageDays 0 so sortNeedsYou keeps that order.
+  const interviewApps = applications.filter((a) => a.stage === 'interview' && a.job_id);
+  if (interviewApps.length > 0) {
+    const { data: coachRows } = await supabase
+      .from('coach_sessions')
+      .select('application_id')
+      .eq('user_id', user.id)
+      .in(
+        'application_id',
+        interviewApps.map((a) => a.id),
+      );
+    const practiced = new Set((coachRows ?? []).flatMap((r) => (r.application_id ? [r.application_id] : [])));
+    const jobByJobId = new Map(
+      rows.flatMap((r) => (r.job_id ? [[r.job_id, { title: r.title, company: r.company }] as const] : [])),
+    );
+    const needPractice = interviewApps
+      .filter((a) => !practiced.has(a.id))
+      .sort((x, y) => (x.next_action_date ?? '9999').localeCompare(y.next_action_date ?? '9999'));
+    for (const a of needPractice) {
+      const job = a.job_id ? jobByJobId.get(a.job_id) : null;
+      needsYou.push({
+        id: `practice-${a.id}`,
+        kind: 'practice_before_interview',
+        title: 'Practice before your interview',
+        detail: job?.company ? `${job.company} · run a coached session first` : 'Run a coached session first',
+        ageDays: 0,
+        overdue: false,
+        href: `/studio/coach?job_id=${a.job_id}&application_id=${a.id}`,
+        actionLabel: 'Practice',
+      });
+    }
+  }
+
   // Contact follow-ups. Merged into the same list on purpose — a date is a
   // date, whichever table it came from.
   for (const c of contacts ?? []) {

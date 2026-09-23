@@ -59,6 +59,23 @@ export default async function TrackerPage({
     }
   }
 
+  // How many coach sessions each application has, for the Practice link. One
+  // query over the user's rows scoped to these applications; RLS scopes it too.
+  const coachByApplication = new Map<string, number>();
+  const appIds = (apps ?? []).map((a) => a.id);
+  if (appIds.length > 0) {
+    const { data: coachRows } = await supabase
+      .from('coach_sessions')
+      .select('application_id')
+      .eq('user_id', user.id)
+      .in('application_id', appIds);
+    for (const row of coachRows ?? []) {
+      if (row.application_id) {
+        coachByApplication.set(row.application_id, (coachByApplication.get(row.application_id) ?? 0) + 1);
+      }
+    }
+  }
+
   const jobById = new Map<string, { title: string; company: string; url: string | null }>();
   const scoreByJob = new Map<string, number>();
   if (jobIds.length > 0) {
@@ -83,6 +100,7 @@ export default async function TrackerPage({
       nextActionDate: a.next_action_date,
       nextActionNote: a.next_action_note,
       stageEnteredAt: stageEnteredAt(eventsByApplication.get(a.id) ?? [], a.stage),
+      coachSessions: coachByApplication.get(a.id) ?? 0,
     };
   });
 
