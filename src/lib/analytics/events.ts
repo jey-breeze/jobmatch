@@ -155,7 +155,9 @@ export interface EventProps {
   coach_mic_denied: { session_id: string };
   coach_voice_fallback_to_text: {
     session_id: string;
-    reason: 'mic_denied' | 'stt_failed' | 'tts_failed' | 'user_choice';
+    // 'voice_unavailable' covers both the server reporting voice off (a key
+    // pulled mid-session) and a browser that cannot record at all.
+    reason: 'mic_denied' | 'stt_failed' | 'tts_failed' | 'voice_unavailable' | 'user_choice';
   };
   coach_feedback_viewed: { session_id: string; dwell_ms: number };
   coach_retry_prompted: { session_id: string; question_id: string };

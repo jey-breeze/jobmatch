@@ -1,23 +1,25 @@
 'use client';
 
-import { cx } from '@/components/ui';
+import type { CoachMode } from '@/lib/types';
 import type { EntitlementStatus } from '@/lib/entitlements/status';
 
 /**
- * The pre-session screen: the contract stated plainly, the meter, and the two
- * ways in (a full session or a single-question drill). Voice is shown but
- * disabled until Step 15 wires it up.
+ * The pre-session screen: the contract stated plainly, the meter, and the ways
+ * in — a full session or a single-question drill, in text or (when the server
+ * has voice keys) by voice.
  */
 export function PreSession({
   status,
   priorSessionCount,
   starting,
+  voiceEnabled,
   onStart,
 }: {
   status: EntitlementStatus;
   priorSessionCount: number;
   starting: boolean;
-  onStart: (kind: 'session' | 'drill') => void;
+  voiceEnabled: boolean;
+  onStart: (kind: 'session' | 'drill', mode: CoachMode) => void;
 }) {
   const remaining = status.remaining;
 
@@ -30,7 +32,11 @@ export function PreSession({
         <li>About 15 minutes, 8 questions.</li>
         <li>Half come from where your resume and this role do not yet line up.</li>
         <li>Pause any time, or ask for a moment to think. No clock pressure.</li>
-        <li>You type your answers this time. Speaking out loud is coming soon.</li>
+        <li>
+          {voiceEnabled
+            ? 'Answer by typing, or out loud with the microphone. Voice records only while you are answering and is never stored.'
+            : 'You type your answers this time. Speaking out loud is coming soon.'}
+        </li>
       </ul>
 
       <p className="mt-4 text-[12.5px] text-muted">
@@ -42,28 +48,29 @@ export function PreSession({
         <button
           type="button"
           disabled={starting}
-          onClick={() => onStart('session')}
+          onClick={() => onStart('session', 'text')}
           className="flex items-center justify-center gap-2 rounded-xl bg-[linear-gradient(180deg,var(--accent-strong),var(--accent-dark))] px-5 py-2 text-sm font-bold text-accent-fg shadow-sm transition duration-120 hover:brightness-105 active:translate-y-px disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
         >
           {starting ? 'Starting…' : 'Start practice'}
         </button>
+        {voiceEnabled && (
+          <button
+            type="button"
+            disabled={starting}
+            onClick={() => onStart('session', 'voice')}
+            className="flex items-center justify-center gap-2 rounded-xl border border-accent/40 bg-accent-soft px-4 py-2 text-[13px] font-bold text-accent-dark transition duration-120 hover:brightness-[.98] active:translate-y-px disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+          >
+            <span aria-hidden="true">🎙</span> Practice out loud
+          </button>
+        )}
         <button
           type="button"
           disabled={starting}
-          onClick={() => onStart('drill')}
+          onClick={() => onStart('drill', 'text')}
           className="rounded-xl border border-border bg-surface px-4 py-2 text-[13px] font-semibold text-foreground transition duration-120 hover:bg-background disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
         >
           Practice one question
         </button>
-        <span
-          className={cx(
-            'inline-flex items-center rounded-xl border border-dashed border-border px-4 py-2 text-[13px] font-medium text-muted',
-          )}
-          aria-disabled="true"
-          title="Voice practice is coming"
-        >
-          🎙 Voice practice is coming
-        </span>
       </div>
     </div>
   );
