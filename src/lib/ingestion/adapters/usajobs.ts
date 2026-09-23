@@ -41,15 +41,15 @@ const configFields: SourceConfigField[] = [
   {
     key: 'api_key',
     label: 'USAJOBS API key',
-    help: 'Register at developer.usajobs.gov — the key is tied to the email below.',
-    required: true,
+    help: 'Optional here — leave blank to use the USAJOBS_API_KEY environment variable (preferred, keeps the key out of the database).',
+    required: false,
     secret: true,
   },
   {
     key: 'email',
     label: 'Registered email',
-    help: 'Sent as the User-Agent header; must match the email the API key was issued to.',
-    required: true,
+    help: 'Optional here — leave blank to use USAJOBS_EMAIL. Must match the email the API key was issued to.',
+    required: false,
   },
   {
     key: 'query',
@@ -88,10 +88,13 @@ export const usajobsAdapter: JobSourceAdapter = {
   keyless: false,
   configFields,
   async fetchJobs(config, ctx): Promise<IngestedJob[]> {
-    const apiKey = config.api_key?.trim();
-    const email = config.email?.trim();
-    if (!apiKey) throw new Error('USAJobs: missing required config value "api_key"');
-    if (!email) throw new Error('USAJobs: missing required config value "email"');
+    // Prefer server environment variables so the key never sits in the
+    // job_sources table, where the client can read its own rows via RLS.
+    // A per-source config value still wins if one was set deliberately.
+    const apiKey = config.api_key?.trim() || process.env.USAJOBS_API_KEY?.trim();
+    const email = config.email?.trim() || process.env.USAJOBS_EMAIL?.trim();
+    if (!apiKey) throw new Error('USAJobs: no API key — set USAJOBS_API_KEY in the environment');
+    if (!email) throw new Error('USAJobs: no registered email — set USAJOBS_EMAIL in the environment');
 
     const params = new URLSearchParams();
     const query = config.query?.trim();
