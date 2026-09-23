@@ -18,7 +18,7 @@ export const STREAK_DAYS = 7;
 // ------------------------------------------------------------- needs you
 
 /** Why an item is asking for attention. Ordering and copy derive from this. */
-export type NeedsYouKind = 'follow_up' | 'contact' | 'offer' | 'closed';
+export type NeedsYouKind = 'follow_up' | 'contact' | 'offer' | 'closed' | 'practice_before_interview';
 
 export interface NeedsYouItem {
   id: string;

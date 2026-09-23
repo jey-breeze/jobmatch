@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { cx } from '@/components/ui';
 import { ageTone, bandFor, daysBetween, formatAge, type Band } from './ageing';
 import type { ApplicationCard } from './board';
@@ -82,6 +83,22 @@ export function TrackerCard({
             </span>
           ) : null}
         </div>
+
+        {/* Only surfaces once a role reaches Interview: practice is a
+            reason to open the coach on this exact job, keyed to the gap.
+            draggable={false} so a click navigates rather than starting a
+            card drag; stopPropagation keeps the parent's drag handlers off
+            the link. */}
+        {card.stage === 'interview' && card.jobId ? (
+          <Link
+            href={`/studio/coach?job_id=${card.jobId}&application_id=${card.id}`}
+            draggable={false}
+            onClick={(e) => e.stopPropagation()}
+            className="mt-2.5 inline-flex items-center gap-1 rounded-md bg-accent/10 px-2.5 py-1 text-[12px] font-semibold text-accent transition hover:bg-accent/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            {card.coachSessions > 0 ? `Practice again (${card.coachSessions})` : 'Practice'}
+          </Link>
+        ) : null}
       </div>
 
       <BandRow band={band} />

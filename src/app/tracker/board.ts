@@ -20,6 +20,8 @@ export interface ApplicationCard {
    * something other than the stage change.
    */
   stageEnteredAt: string | null;
+  /** How many coach sessions this application has, for the Practice link. */
+  coachSessions: number;
 }
 
 export interface StageColumn {

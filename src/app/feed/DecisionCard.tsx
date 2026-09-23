@@ -278,6 +278,13 @@ export function DecisionCardView({
         >
           Tailor resume
         </Link>
+        {' · '}
+        <Link
+          href={`/studio/coach?job_id=${job.job_id}`}
+          className="rounded-[3px] font-bold text-accent hover:underline hover:underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+        >
+          Practice interview
+        </Link>
       </p>
 
       <div className="fixed inset-x-0 bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-border bg-surface px-[18px] pb-[calc(10px+env(safe-area-inset-bottom))] pt-[10px] shadow-[0_-6px_20px_-12px_rgba(42,35,32,.3)] md:static md:mt-[22px] md:border-0 md:border-t md:px-0 md:pb-0 md:pt-[18px] md:shadow-none">
@@ -320,6 +327,13 @@ export function DecisionCardView({
             className="rounded-[3px] font-bold text-accent hover:underline hover:underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
           >
             Tailor resume
+          </Link>
+          {' · '}
+          <Link
+            href={`/studio/coach?job_id=${job.job_id}`}
+            className="rounded-[3px] font-bold text-accent hover:underline hover:underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+          >
+            Practice interview
           </Link>
         </span>
       </div>
