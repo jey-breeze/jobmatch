@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { cx } from '@/components/ui';
-import type { CoachPlan, SessionFeedback } from '@/lib/types';
+import type { CoachMode, CoachPlan, SessionFeedback } from '@/lib/types';
 import type { EntitlementStatus } from '@/lib/entitlements/status';
 import { startSession } from './actions';
 import { PreSession } from './PreSession';
@@ -36,22 +36,30 @@ export function CoachClient({
   job,
   status,
   priorSessionCount,
+  voiceEnabled,
 }: {
   job: CoachJob;
   status: EntitlementStatus;
   priorSessionCount: number;
+  voiceEnabled: boolean;
 }) {
   const [phase, setPhase] = useState<'pre' | 'session' | 'feedback'>('pre');
   const [limit, setLimit] = useState<EntitlementStatus | null>(null);
-  const [session, setSession] = useState<{ sessionId: string; plan: CoachPlan; firstText: string } | null>(null);
+  const [session, setSession] = useState<{
+    sessionId: string;
+    plan: CoachPlan;
+    firstText: string;
+    firstAudioBase64: string | null;
+    mode: CoachMode;
+  } | null>(null);
   const [feedback, setFeedback] = useState<{ fb: SessionFeedback; answers: Record<string, string> } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, startStart] = useTransition();
 
-  function begin(kind: 'session' | 'drill') {
+  function begin(kind: 'session' | 'drill', mode: CoachMode) {
     setError(null);
     startStart(async () => {
-      const res = await startSession(job.jobId, job.applicationId, 'text', kind);
+      const res = await startSession(job.jobId, job.applicationId, mode, kind);
       if ('error' in res) {
         if (res.error === 'limit' && res.status) {
           setLimit(res.status);
@@ -60,7 +68,13 @@ export function CoachClient({
         setError(res.error);
         return;
       }
-      setSession({ sessionId: res.sessionId, plan: res.plan, firstText: res.firstTurn.text });
+      setSession({
+        sessionId: res.sessionId,
+        plan: res.plan,
+        firstText: res.firstTurn.text,
+        firstAudioBase64: res.firstTurnAudioBase64,
+        mode,
+      });
       setPhase('session');
     });
   }
@@ -89,7 +103,13 @@ export function CoachClient({
       {error && <p className="rounded-xl border border-danger/30 bg-bad-bg px-4 py-3 text-sm text-danger">{error}</p>}
 
       {phase === 'pre' && (
-        <PreSession status={status} priorSessionCount={priorSessionCount} starting={starting} onStart={begin} />
+        <PreSession
+          status={status}
+          priorSessionCount={priorSessionCount}
+          starting={starting}
+          voiceEnabled={voiceEnabled}
+          onStart={begin}
+        />
       )}
 
       {phase === 'session' && session && (
@@ -97,6 +117,8 @@ export function CoachClient({
           sessionId={session.sessionId}
           plan={session.plan}
           firstInterviewerText={session.firstText}
+          firstInterviewerAudioBase64={session.firstAudioBase64}
+          initialMode={session.mode}
           onComplete={(fb, answers) => {
             setFeedback({ fb, answers });
             setPhase('feedback');

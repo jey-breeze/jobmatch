@@ -3,6 +3,7 @@ import Link from 'next/link';
 
 import { createClient } from '@/lib/supabase/server';
 import { entitlementStatus } from '@/lib/entitlements/status';
+import { isVoiceEnabled } from '@/lib/voice';
 import { TrackView } from '@/lib/analytics/TrackView';
 import { CoachClient } from './CoachClient';
 
@@ -133,6 +134,7 @@ export default async function InterviewCoachPage({ searchParams }: PageProps) {
         }}
         status={status}
         priorSessionCount={priorCount.count ?? 0}
+        voiceEnabled={isVoiceEnabled()}
       />
     </>
   );
