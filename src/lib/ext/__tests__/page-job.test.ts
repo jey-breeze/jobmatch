@@ -77,6 +77,17 @@ describe('interpretPage — structured data', () => {
     expect(many.location).toBe('Boston + 2 more');
   });
 
+  it('drops a spelled-out United States after a named place (Workday)', () => {
+    const posting = {
+      ...POSTING,
+      jobLocation: {
+        '@type': 'Place',
+        address: { addressLocality: 'US, CA, Santa Clara', addressCountry: 'United States of America' },
+      },
+    };
+    expect(interpretPage(page({ jsonLd: [JSON.stringify(posting)] })).location).toBe('US, CA, Santa Clara');
+  });
+
   it('decodes a double-encoded HTML description', () => {
     const job = interpretPage(
       page({ jsonLd: [JSON.stringify({ ...POSTING, description: '&lt;p&gt;Build &amp;amp; ship&lt;/p&gt;' })] }),

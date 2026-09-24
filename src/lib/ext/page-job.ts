@@ -146,7 +146,7 @@ function placeName(value: unknown): string | null {
     const country = typeof a.addressCountry === 'object' ? orgName(a.addressCountry) : str(a.addressCountry);
     const parts = [str(a.addressLocality), str(a.addressRegion), country].filter((p): p is string => Boolean(p));
     // Drop a trailing "US"/"USA" when a city or region is already named.
-    if (parts.length > 1 && /^(US|USA|United States)$/i.test(parts[parts.length - 1])) parts.pop();
+    if (parts.length > 1 && /^(US|USA|United States( of America)?)$/i.test(parts[parts.length - 1])) parts.pop();
     if (parts.length) return parts.join(', ');
   }
   return str(place.name);

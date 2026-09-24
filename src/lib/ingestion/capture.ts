@@ -28,6 +28,7 @@ import {
   type RawPage,
 } from '@/lib/ext/page-job';
 import type { IngestedJob } from '@/lib/types';
+import { resolveKnownAts, type FetchLike } from './capture-resolvers';
 import {
   extractSalaryFromDescription,
   inferRemoteModeFrom,
@@ -184,7 +185,7 @@ export type CaptureResult =
        */
       looksLikeJob: boolean;
       /** Where the fields came from, for logging and the popup. */
-      extraction: 'structured' | 'page' | 'page+llm';
+      extraction: 'ats' | 'structured' | 'page' | 'page+llm';
     }
   | CaptureFailure;
 
@@ -293,11 +294,24 @@ async function refineFromPage(raw: RawPage, page: PageJob) {
 /**
  * The raw page to an IngestedJob.
  *
- * `claimLlm` is only called for a page without structured data, so a JSON-LD
- * page never touches the caller's budget. It resolves true when a call was
- * granted. When it isn't, or the call fails, the page-text reading stands.
+ * A posting on a known ATS (capture-resolvers/) is read from that ATS's API
+ * first, whatever the page looked like; any failure there falls through to the
+ * page. `claimLlm` is only called for a page without structured data, so an
+ * API or JSON-LD capture never touches the caller's budget. It resolves true
+ * when a call was granted. When it isn't, or the call fails, the page-text
+ * reading stands.
  */
-export async function captureJob(raw: RawPage, claimLlm: () => Promise<boolean>): Promise<CaptureResult> {
+export async function captureJob(
+  raw: RawPage,
+  claimLlm: () => Promise<boolean>,
+  fetchImpl: FetchLike = fetch,
+): Promise<CaptureResult> {
+  const resolved = await resolveKnownAts(raw.url, fetchImpl);
+  if (resolved) {
+    const mapped = pageToIngestedJob(resolved.page);
+    if (mapped.ok) return { ...mapped, looksLikeJob: true, extraction: 'ats' };
+  }
+
   const page = interpretPage(raw);
 
   if (page.source === 'structured') {

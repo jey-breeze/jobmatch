@@ -1,0 +1,225 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { RawPage } from '@/lib/ext/page-job';
+
+vi.mock('@/lib/llm', () => ({ structured: vi.fn(async () => null) }));
+
+const { resolveKnownAts, RESOLVERS } = await import('../capture-resolvers');
+const { greenhouseResolver } = await import('../capture-resolvers/greenhouse');
+const { workdayEmployer, workdayResolver } = await import('../capture-resolvers/workday');
+const { captureJob } = await import('../capture');
+
+// Shapes recorded from the live APIs on 2026-09-23, trimmed.
+const WORKDAY_JOB = {
+  jobPostingInfo: {
+    title: 'Software QA Engineer',
+    jobDescription: '<p>NVIDIA has been transforming computer graphics.</p><ul><li>Test drivers</li></ul>',
+    location: 'US, CA, Santa Clara',
+    startDate: '2026-09-23',
+    timeType: 'Full time',
+    externalUrl:
+      'https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/US-CA-Santa-Clara/Software-QA-Engineer_JR2026242',
+    jobReqId: 'JR2026242',
+  },
+  hiringOrganization: { name: '2100 NVIDIA USA', url: '' },
+  similarJobs: [],
+};
+
+const GREENHOUSE_JOB = {
+  id: 8002339003,
+  title: 'Furniture Project/Installation Manager - #925',
+  company_name: 'Allen Integrated Solutions',
+  location: { name: 'Washington, District of Columbia, United States' },
+  absolute_url: 'https://job-boards.greenhouse.io/allenintegratedsolutions/jobs/8002339003',
+  first_published: '2026-09-22T10:14:59-04:00',
+  updated_at: '2026-09-22T10:14:59-04:00',
+  content: '&lt;p&gt;&lt;strong&gt;Installation Manager&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Lead installs.&lt;/p&gt;',
+};
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('workdayResolver.requestFor', () => {
+  const request = (u: string) => workdayResolver.requestFor(new URL(u));
+  const API = 'https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/NVIDIAExternalCareerSite/job/';
+
+  it('resolves the job page, the split view, localized paths and the apply page', () => {
+    expect(
+      request('https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/US-CA-Santa-Clara/Software-QA-Engineer_JR2026242'),
+    ).toBe(`${API}Software-QA-Engineer_JR2026242`);
+    expect(
+      request('https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/details/Software-QA-Engineer_JR2026242'),
+    ).toBe(`${API}Software-QA-Engineer_JR2026242`);
+    expect(
+      request(
+        'https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite/job/US-CA-Santa-Clara/Compensation-Analyst_JR2021092-1/apply',
+      ),
+    ).toBe(`${API}Compensation-Analyst_JR2021092-1`);
+  });
+
+  it('ignores search pages, other hosts and plain http', () => {
+    expect(request('https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite')).toBeNull();
+    expect(request('https://evil.example.com/Site/job/x/Job_1')).toBeNull();
+    expect(request('https://nvidia.wd5.myworkdayjobs.com.evil.com/Site/job/x/Job_1')).toBeNull();
+    expect(request('http://nvidia.wd5.myworkdayjobs.com/Site/job/x/Job_1')).toBeNull();
+  });
+
+  it('never builds a request from unsafe path segments', () => {
+    expect(request('https://nvidia.wd5.myworkdayjobs.com/Site/details/..')).toBeNull();
+    expect(request('https://nvidia.wd5.myworkdayjobs.com/Site/job/x/Job_1%2F..%2Fadmin')).toBeNull();
+    expect(request('https://nvidia.wd5.myworkdayjobs.com/Site/details/%2e%2e')).toBeNull();
+  });
+});
+
+describe('workdayEmployer', () => {
+  it('recovers the brand from legal-entity names', () => {
+    expect(workdayEmployer('2100 NVIDIA USA', 'nvidia')).toBe('NVIDIA');
+    expect(workdayEmployer('100 Salesforce, Inc.', 'salesforce')).toBe('Salesforce');
+    expect(workdayEmployer('1114 Target Enterprise Inc', 'target')).toBe('Target');
+    expect(workdayEmployer('ADUS-Adobe Inc.', 'adobe')).toBe('Adobe');
+    expect(workdayEmployer('Wells Fargo Bank, N.A.', 'wellsfargo')).toBe('Wells Fargo');
+  });
+
+  it('falls back to the cleaned entity name, then the tenant', () => {
+    expect(workdayEmployer('310 Acme Holdings, Inc.', 'acmecareers')).toBe('Acme Holdings');
+    expect(workdayEmployer(null, 'target')).toBe('Target');
+  });
+});
+
+describe('workdayResolver.parse', () => {
+  const splitView = new URL(
+    'https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/details/Software-QA-Engineer_JR2026242',
+  );
+
+  it('maps the posting and moves a split-view capture to its job URL', () => {
+    expect(workdayResolver.parse(WORKDAY_JOB, splitView)).toMatchObject({
+      url: WORKDAY_JOB.jobPostingInfo.externalUrl,
+      title: 'Software QA Engineer',
+      company: 'NVIDIA',
+      location: 'US, CA, Santa Clara',
+      datePosted: '2026-09-23',
+      employmentType: 'full time',
+      source: 'structured',
+    });
+  });
+
+  it('lists extra locations and marks remote roles', () => {
+    const body = {
+      ...WORKDAY_JOB,
+      jobPostingInfo: {
+        ...WORKDAY_JOB.jobPostingInfo,
+        location: 'San Francisco',
+        additionalLocations: ['San Jose', 'Seattle'],
+        remoteType: 'Fully Remote',
+      },
+    };
+    expect(workdayResolver.parse(body, splitView)?.location).toBe('Remote · San Francisco + 2 more');
+  });
+
+  it('keeps the page URL when externalUrl points elsewhere, and rejects bad bodies', () => {
+    const body = { ...WORKDAY_JOB, jobPostingInfo: { ...WORKDAY_JOB.jobPostingInfo, externalUrl: 'https://evil.com/x' } };
+    expect(workdayResolver.parse(body, splitView)?.url).toBe(splitView.toString());
+    expect(workdayResolver.parse({ error: 'not found' }, splitView)).toBeNull();
+  });
+});
+
+describe('greenhouseResolver', () => {
+  it('builds the board API request for board and embed URLs', () => {
+    const request = (u: string) => greenhouseResolver.requestFor(new URL(u));
+    const API = 'https://boards-api.greenhouse.io/v1/boards/acme/jobs/123';
+    expect(request('https://job-boards.greenhouse.io/acme/jobs/123')).toBe(API);
+    expect(request('https://boards.greenhouse.io/acme/jobs/123?gh_src=x')).toBe(API);
+    expect(request('https://boards.greenhouse.io/embed/job_app?for=acme&token=123')).toBe(API);
+    expect(request('https://job-boards.greenhouse.io/acme')).toBeNull();
+    expect(request('https://job-boards.greenhouse.io/acme/jobs/abc')).toBeNull();
+    expect(request('https://acme.com/careers?gh_jid=123')).toBeNull();
+  });
+
+  it('maps fields the way the Greenhouse feed adapter does', () => {
+    const page = greenhouseResolver.parse(GREENHOUSE_JOB, new URL(GREENHOUSE_JOB.absolute_url));
+    expect(page).toMatchObject({
+      url: GREENHOUSE_JOB.absolute_url,
+      title: 'Furniture Project/Installation Manager - #925',
+      company: 'Allen Integrated Solutions',
+      location: 'Washington, District of Columbia, United States',
+      datePosted: '2026-09-22T10:14:59-04:00',
+    });
+    expect(page?.description).toBe('Installation Manager\nLead installs.');
+  });
+});
+
+describe('resolveKnownAts', () => {
+  it('has a resolver for each ATS it claims', () => {
+    expect(RESOLVERS.map((r) => r.name)).toEqual(['workday', 'greenhouse']);
+  });
+
+  it('makes one bounded, no-redirect request and returns the posting', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(GREENHOUSE_JOB));
+    const result = await resolveKnownAts(GREENHOUSE_JOB.absolute_url, fetchMock);
+    expect(result?.resolver).toBe('greenhouse');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.redirect).toBe('error');
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('does nothing for URLs no resolver claims', async () => {
+    const fetchMock = vi.fn();
+    expect(await resolveKnownAts('https://jobs.lever.co/acme/1', fetchMock)).toBeNull();
+    expect(await resolveKnownAts('not a url', fetchMock)).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('returns null, logged, on a 404, a network error or a bad body', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const url = GREENHOUSE_JOB.absolute_url;
+    expect(await resolveKnownAts(url, async () => jsonResponse({}, 404))).toBeNull();
+    expect(
+      await resolveKnownAts(url, async () => {
+        throw new TypeError('fetch failed');
+      }),
+    ).toBeNull();
+    expect(await resolveKnownAts(url, async () => jsonResponse({ nope: true }))).toBeNull();
+    expect(log).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('captureJob with a known ATS', () => {
+  const splitViewPage: RawPage = {
+    url: 'https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/details/Software-QA-Engineer_JR2026242',
+    docTitle: 'Search for Jobs',
+    ogTitle: 'CAREERS AT NVIDIA',
+    ogSiteName: null,
+    h1: 'CAREERS AT NVIDIA',
+    jsonLd: [],
+    mainText: '2000 JOBS FOUND\nSoftware QA Engineer\nSenior Applied AI Engineer\n...',
+  };
+
+  it('reads a Workday split view from the API, not the page, with no LLM claim', async () => {
+    const claim = vi.fn(async () => true);
+    const result = await captureJob(splitViewPage, claim, async () => jsonResponse(WORKDAY_JOB));
+    expect(claim).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      ok: true,
+      extraction: 'ats',
+      job: {
+        title: 'Software QA Engineer',
+        company: 'NVIDIA',
+        url: WORKDAY_JOB.jobPostingInfo.externalUrl,
+        source_name: 'nvidia.wd5.myworkdayjobs.com',
+      },
+    });
+  });
+
+  it('falls back to reading the page when the API fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const claim = vi.fn(async () => false);
+    const result = await captureJob(splitViewPage, claim, async () => jsonResponse({}, 503));
+    expect(claim).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ ok: true, extraction: 'page' });
+  });
+});
