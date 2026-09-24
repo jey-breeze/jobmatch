@@ -10,7 +10,7 @@ import {
 } from '@/lib/types';
 import { dealbreakerFlags } from '@/lib/matching/features';
 import { extractJobFacts } from './job-facts';
-import { fingerprint } from './normalize';
+import { fingerprint, storableText } from './normalize';
 import { ADAPTERS, getAdapter } from './registry';
 
 /**
@@ -660,26 +660,30 @@ export async function upsertJobs(
 
   if (byFingerprint.size === 0) return 0;
 
+  // One posting with a character Postgres or JSON can't carry fails the whole
+  // batch, so text is cleaned here, after fingerprinting (a hash, unaffected).
+  const text = (v: string | null) => (v === null ? null : storableText(v));
+
   const rows: IngestJobRow[] = Array.from(byFingerprint.entries()).map(([fp, job]) => ({
     fingerprint: fp,
     source_type: job.source_type,
-    source_name: job.source_name,
-    external_id: job.external_id,
-    title: job.title,
-    company: job.company,
+    source_name: text(job.source_name),
+    external_id: text(job.external_id),
+    title: storableText(job.title),
+    company: storableText(job.company),
     // Resolved from the job_source this fetch ran against, not parsed out of
     // `source_name`. For ATS boards the source IS the company, so this is a
     // real key rather than a name match — matching on the company text only
     // resolved 55% and would have been a guess besides.
     company_id: companyId,
-    location: job.location,
+    location: text(job.location),
     remote_mode: job.remote_mode,
     salary_min: job.salary_min,
     salary_max: job.salary_max,
     salary_currency: job.salary_currency,
     salary_period: job.salary_period ?? 'year',
-    description: job.description,
-    url: job.url,
+    description: text(job.description),
+    url: storableText(job.url),
     posted_at: job.posted_at,
     // Computed here rather than in SQL so the stored flags and the scorer share
     // one definition of each pattern (see dealbreakerFlags). Onboarding counts

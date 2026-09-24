@@ -6,6 +6,7 @@ import {
   normalizeText,
   parseSalary,
   parseSalaryFigures,
+  storableText,
   truncateDescription,
   MAX_DESCRIPTION_CHARS,
 } from '../normalize';
@@ -351,5 +352,28 @@ describe('salary plausibility floor', () => {
 
   it('leaves an absent salary absent', () => {
     expect(parseSalaryFigures(null, null, 'year', 'USD')).toMatchObject({ min: null, max: null });
+  });
+});
+
+describe('text Postgres and JSON can store', () => {
+  it('never cuts a description between the halves of an emoji', () => {
+    // An emoji (two UTF-16 units) straddling the limit: loopio's real case.
+    const text = 'a'.repeat(MAX_DESCRIPTION_CHARS - 1) + '😀' + 'tail';
+    const cut = truncateDescription(text) ?? '';
+    expect(cut).toBe('a'.repeat(MAX_DESCRIPTION_CHARS - 1));
+    expect(() => JSON.parse(JSON.stringify(cut))).not.toThrow();
+    expect(/[\uD800-\uDBFF]$/.test(cut)).toBe(false);
+  });
+
+  it('still cuts at the limit when no emoji is in the way', () => {
+    expect(truncateDescription('b'.repeat(MAX_DESCRIPTION_CHARS + 50))).toHaveLength(MAX_DESCRIPTION_CHARS);
+  });
+
+  it('drops NUL characters and lone surrogates, and keeps whole emoji', () => {
+    expect(storableText('AI in Recruitment \uD83D')).toBe('AI in Recruitment ');
+    expect(storableText('\uDE00 stray low half')).toBe(' stray low half');
+    expect(storableText('Nul\u0000 byte')).toBe('Nul byte');
+    expect(storableText('Rocket 🚀 launch')).toBe('Rocket 🚀 launch');
+    expect(storableText('plain')).toBe('plain');
   });
 });
