@@ -11,6 +11,24 @@
   </head>
   <body>
     <main id="app" aria-live="polite"></main>
+    <form id="mock-form" hidden style="position:absolute;left:420px;top:24px;width:320px;padding:16px;background:#fff;font:13px sans-serif;border-radius:8px">
+      <p style="margin:0 0 8px;font-weight:600">Mock application (?form=1)</p>
+      <label>Resume/CV * <input type="file" id="resume" accept=".pdf,.doc,.docx"></label>
+      <p id="resume-shows">No file</p>
+      <label>Cover letter <input type="file" id="cover" accept=".pdf,.doc,.docx"></label>
+      <p id="cover-shows">No file</p>
+    </form>
+    <script>
+      if (new URLSearchParams(location.search).get('form')) {
+        const form = document.getElementById('mock-form');
+        form.hidden = false;
+        for (const id of ['resume', 'cover']) {
+          document.getElementById(id).addEventListener('change', (e) => {
+            document.getElementById(id + '-shows').textContent = e.target.files[0]?.name ?? 'No file';
+          });
+        }
+      }
+    </script>
     <script>
       // Dev-only preview of the popup outside Chrome. Copied into dist/ by
       // `npm run build:dev` and served by `node serve.mjs`. Stubs chrome.* and
@@ -69,7 +87,12 @@
         },
         // ?page=job | text | notjob | restricted — what the active tab "contains".
         scripting: {
-          executeScript: async () => {
+          executeScript: async ({ func, args }) => {
+            // The résumé card (dropchip.ts) runs right here, as it would on the job site.
+            if (args) {
+              window.__closed = false;
+              return [{ result: func(...args) }];
+            }
             const p = new URLSearchParams(location.search).get('page') || 'job';
             if (p === 'restricted') throw new Error('Cannot access a chrome:// URL');
             const base = { url: 'https://boards.greenhouse.io/acme/jobs/123', docTitle: 'Job Application for Senior Product Manager at Acme', ogTitle: null, ogSiteName: null, h1: null, jsonLd: [], mainText: '' };

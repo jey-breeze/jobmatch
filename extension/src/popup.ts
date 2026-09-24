@@ -9,6 +9,7 @@ import {
 } from '../../src/lib/ext/protocol';
 import { fetchMe, saveJob, trackJob, type ApiError, type MeResult } from './api';
 import { collectPage } from './collect';
+import { showDropChip } from './dropchip';
 import { API_BASE, SETTINGS_URL, connectUrl } from './config';
 import { recallSaved, rememberSaved } from './saved';
 import { clearToken, getToken, setToken } from './storage';
@@ -410,6 +411,32 @@ function startTailor(jobId: string) {
     .catch((error: unknown) => console.warn('[weave] tailor request', error));
 }
 
+/** A problem putting the file on the page, shown under the file card. */
+let placeNotice: Notice | null = null;
+
+/**
+ * Put the tailored résumé on the job site's own page (dropchip.ts), where it
+ * can be attached to the application's résumé field or dragged onto an upload
+ * box. activeTab covers the tab the icon was clicked on. The popup then closes
+ * so the page is in reach.
+ */
+async function placeOnPage(job: Extract<TailorJob, { status: 'done' }>) {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab?.id === undefined) throw new Error('no active tab');
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: showDropChip,
+      args: [{ data: job.data, filename: job.filename, mime: job.mime }],
+    });
+    window.close();
+  } catch (error) {
+    console.warn('[weave] could not place the résumé on the page', error);
+    placeNotice = { tone: 'error', text: 'Weave can’t reach this page. Download the file and upload it on the site instead.' };
+    rerender();
+  }
+}
+
 function download(job: Extract<TailorJob, { status: 'done' }>) {
   const url = URL.createObjectURL(new Blob([new Uint8Array(fromBase64(job.data))], { type: job.mime }));
   const a = Object.assign(document.createElement('a'), { href: url, download: job.filename });
@@ -471,9 +498,16 @@ function tailorSection(saved: CaptureSaved): HTMLElement {
               .filter(Boolean)
               .join(' · '),
           ),
-          button(`Download ${FORMAT_LABEL[done.format]}`, () => download(done)),
+          h(
+            'div',
+            { class: 'row' },
+            button('Use it on this page', () => void placeOnPage(done)),
+            button('Download', () => download(done), 'secondary'),
+          ),
+          h('p', { class: 'muted small' }, 'Puts it on the job site, ready to attach to the application.'),
         )
       : null,
+    done && placeNotice ? notice(placeNotice) : null,
     failure,
     button(
       running ? 'Tailoring…' : done ? `Tailor again as ${FORMAT_LABEL[prefs.format]}` : 'Tailor my résumé',
