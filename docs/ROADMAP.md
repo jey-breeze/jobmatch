@@ -17,9 +17,10 @@ tracker, then a tailored résumé (Pro/lifetime, PDF or DOCX, drag into the
 upload), then autofill. The build plan and its progress are in
 `docs/EXTENSION-BUILD-PLAN.md`. Save, score, track, tailor, attach and autofill
 (Greenhouse, Lever, Ashby) are built and awaiting their first run in real
-Chrome, and so are the API's rate limits and request ids (Step 4.1). Workday
-autofill, the permissions review and privacy policy (4.2) and the store
-listings (4.3) remain.
+Chrome, and so are the API's rate limits and request ids (Step 4.1), the
+privacy policy at `/privacy` and Delete account (4.2). Before the store
+listings (4.3): set `PRIVACY_CONTACT_EMAIL` in Vercel so the policy lists a
+contact. Workday autofill also remains.
 
 The résumé and cover letter builder (`/studio/resume`, `/studio/cover-letter`)
 and the interview coach (`/studio/coach`) are built.

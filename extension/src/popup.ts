@@ -12,7 +12,7 @@ import { fetchMe, fetchProfile, saveJob, trackJob, withReference, type ApiError,
 import type { FillReport } from './autofill/fill';
 import { collectPage } from './collect';
 import { showDropChip } from './dropchip';
-import { API_BASE, SETTINGS_URL, connectUrl } from './config';
+import { API_BASE, PRIVACY_URL, SETTINGS_URL, connectUrl } from './config';
 import { recallSaved, rememberSaved } from './saved';
 import { clearToken, getToken, setToken } from './storage';
 import {
@@ -646,6 +646,16 @@ function fillSection(fill: FillState): HTMLElement {
   );
 }
 
+/** The privacy policy, in a new tab. */
+function privacyLink(): HTMLElement {
+  const link = h('a', { class: 'privacy', href: PRIVACY_URL, target: '_blank', rel: 'noopener' }, 'Privacy');
+  link.addEventListener('click', (e) => {
+    e.preventDefault();
+    void chrome.tabs.create({ url: PRIVACY_URL });
+  });
+  return link;
+}
+
 function body(view: View): HTMLElement {
   switch (view.kind) {
     case 'checking':
@@ -669,6 +679,7 @@ function body(view: View): HTMLElement {
         view.save.kind === 'saved' ? tailorSection(view.save.saved) : null,
         view.page.kind === 'read' ? fillSection(view.fill) : null,
         button('Disconnect this browser', () => void disconnect(), 'link'),
+        privacyLink(),
       );
     }
 
@@ -703,6 +714,7 @@ function body(view: View): HTMLElement {
             button('Connect with Weave', openConnect),
             button('Paste a token instead', () => render({ kind: 'disconnected', paste: true }), 'link'),
           ),
+          privacyLink(),
         );
       }
     // falls through: the paste form

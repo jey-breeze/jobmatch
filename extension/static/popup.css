@@ -398,3 +398,15 @@ input:focus {
 .btn-choice:disabled[aria-pressed='true'] {
   opacity: 1;
 }
+
+.privacy {
+  align-self: flex-start;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.privacy:hover {
+  text-decoration: underline;
+}

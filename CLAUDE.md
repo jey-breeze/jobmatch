@@ -46,7 +46,9 @@ There is no `tailwind.config.js` — don't create one.
    score. Never add a `user_id` to `jobs`.
 3. **`decisions` is an append-only event log.** Never update or delete rows; the
    learning layer trains on the full history. Current status is *derived* — read
-   it from the `job_feed` view, never recompute it ad hoc.
+   it from the `job_feed` view, never recompute it ad hoc. The one exception is
+   a user deleting their account (Settings → Account, `delete_my_account()`),
+   which removes all of that user's rows, decisions included, by cascade.
 4. **Every LLM call is guarded.** `ANTHROPIC_API_KEY` may be absent. Any code
    path that calls Claude must check `isLlmEnabled()` first and fall back to the
    deterministic path. The app must be fully functional with no key.
@@ -105,6 +107,13 @@ src/
   calls `buildResumeDocx`). Change the prompts or the document layout there, in
   one place, so both keep producing the same thing; don't copy them back into a
   page or component.
+- **The privacy policy is part of the product.** `src/app/privacy/page.tsx`
+  states what Weave collects, what it sends to which service, and how long it
+  keeps it. A change that collects something new, adds a third-party service,
+  or changes retention updates that page (and `PRIVACY_UPDATED` in
+  `src/lib/legal.ts`) in the same change. A new user-owned table references
+  `auth.users` with `on delete cascade`, so Delete account keeps removing
+  everything.
 - Errors surface to the user; never swallow into an empty catch.
 - No `any`. No non-null assertions on values that can genuinely be null.
 

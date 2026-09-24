@@ -958,10 +958,58 @@ and 401, and a 429 with `Retry-After` and its log line once the `read` counter
 was set to its limit, while `track` still answered. Harness: `?save=error`
 shows the reference, `?save=limited` the wait.
 
-### Step 4.2 — Permissions review and privacy policy
+### Step 4.2 — Permissions review and privacy policy ✅
 Scope `host_permissions` to the job domains actually supported plus Weave.
 Publish a privacy policy (what the extension reads and sends). These drive store
 approval and user trust.
+
+**Permissions review.** The sketch above expected job-site host permissions;
+none are needed. Everything on a job page happens on the user's click through
+`activeTab`, so the extension still installs with no "read and change your data
+on websites" warning. The manifest now asks for exactly:
+
+| Permission | Why (the justification to paste into the store form) |
+|---|---|
+| `activeTab` | Reads the job posting on the tab where the user clicked the icon, and puts the tailored résumé or their application details on that page, only after that click. |
+| `scripting` | Runs the bundled page reader, résumé card and form filler in that tab (`chrome.scripting.executeScript`). No remote code: every injected script ships in the package. |
+| `storage` | Keeps the connection token (`storage.local`) and, until the browser closes, the tailored file and recently saved pages (`storage.session`). |
+| Host: the Weave origin only | Calls Weave's own API (`/api/ext/*`) with the user's token. |
+| `externally_connectable`: the Weave origin | One-click connect: the Weave settings page hands the new token to the extension. |
+
+Also added: `minimum_chrome_version: 102` (`storage.session` needs it; older
+Chrome would have failed silently) and `homepage_url`. Still deferred, as
+above: `optional_host_permissions` for forms embedded from another site, asked
+for at runtime only if that becomes worth it.
+**Single purpose** (the store asks): save jobs from any career site to your
+Weave job search, and help apply to them with your tailored résumé and your
+details.
+
+**Privacy policy.** `/privacy` (`src/app/privacy/page.tsx`), public, covering
+the whole site with a section on the extension, written from what the code and
+database actually do (checked 2026-09-24): what's collected, what the
+extension reads and sends and when, the Chrome Web Store Limited Use
+statement, the processors (Supabase in us-east-1, Vercel, Anthropic, Groq and
+Deepgram for voice practice, Google sign-in), retention (events 90 days,
+backups 7 days after deletion), and choices. Operators: Jesse Briggs and James
+Boatman. Linked from the landing page, the sign-in pages, Settings → Account
+and the popup. **The contact address is still to set:** the
+`PRIVACY_CONTACT_EMAIL` environment variable in Vercel; until then the page
+says it's being set up. Set it before submitting to any store.
+
+**Delete account** (the policy's way to delete your data): Settings →
+Account. Type your email to enable the button; Weave removes the résumé files
+from Storage, then `delete_my_account()` (migration
+`20260926000200_delete_my_account`, applied live) deletes the jobs only this
+user captured with the extension and the auth user, which cascades to every
+user-owned table (all 21 checked). Signed out and sent to the login page with
+a confirmation. CLAUDE.md's append-only rule on `decisions` now names this as
+its one exception.
+**Verified:** the deletion rehearsed in a rolled-back transaction with a
+throwaway user (user and all rows gone, the capture only they had deleted, a
+capture shared with another user and a feed job kept, anonymous and
+signed-out callers refused); unit tests for the file removal and its order;
+`/privacy` rendered signed out on desktop and mobile; the login confirmation;
+the popup link. The Account page itself needs a signed-in look.
 
 ### Step 4.3: Distribution (store listings)
 **Why stores, not a download.** Chrome, and Edge by default, don't install

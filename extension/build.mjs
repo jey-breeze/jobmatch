@@ -60,6 +60,9 @@ const manifest = {
   version: pkg.version,
   description: pkg.description,
   key: pinned.key,
+  // chrome.storage.session (the tailored file, saved pages) arrived in 102.
+  minimum_chrome_version: '102',
+  homepage_url: origin,
   action: { default_popup: 'popup.html', default_title: 'Weave' },
   background: { service_worker: 'background.js' },
   permissions: ['storage', 'activeTab', 'scripting'],

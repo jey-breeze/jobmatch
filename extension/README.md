@@ -114,6 +114,15 @@ boxes that search as you type (Lever, Ashby), where it picks the suggestion in
 your region. Tested on Greenhouse, Lever and Ashby. Only the top frame is
 reachable, so a form embedded from another site needs opening on its own page.
 
+## Permissions and privacy
+
+The manifest asks for `activeTab`, `scripting` and `storage`, plus host access
+to the Weave origin only, so installing it shows no warning about reading your
+data on websites. What each is for, and the store justifications, are in
+`docs/EXTENSION-BUILD-PLAN.md` (Step 4.2). The privacy policy is the Weave
+site's `/privacy`, linked from the popup; change it when the extension starts
+reading or sending something new.
+
 ## How it talks to Weave
 
 - The token lives in `chrome.storage.local`, so each browser has its own token

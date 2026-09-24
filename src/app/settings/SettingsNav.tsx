@@ -9,6 +9,7 @@ const TABS = [
   { href: '/settings/resume', label: 'Resume' },
   { href: '/settings/applications', label: 'Applications' },
   { href: '/settings/extension', label: 'Extension' },
+  { href: '/settings/account', label: 'Account' },
 ];
 
 export function SettingsNav() {
