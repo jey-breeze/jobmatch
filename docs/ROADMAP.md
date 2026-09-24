@@ -21,23 +21,14 @@ awaiting its first run in real Chrome.
 The résumé and cover letter builder (`/studio/resume`, `/studio/cover-letter`)
 and the interview coach (`/studio/coach`) are built.
 
-**Imports close jobs that are still live. Fix next.** Found 2026-09-23. The
-Greenhouse, Lever and Ashby adapters skip postings older than the source's
-`last_run_at` (`ctx.since`), so after a board's first run its existing jobs are
-never reported again, `last_seen_at` stays at first sight, and
-`reconcileOpenJobs` closes them 5 days later. Evidence: of Greenhouse jobs first
-seen over 5 days ago, 91,345 are closed and 11,360 open; a random 8 of the
-closed had `last_seen_at = first_seen_at`, and 5 of those 8 were still live on
-Greenhouse's API. Fix: report every posting a board still lists (these three
-fetch the whole board in one request anyway, so skipping saves nothing), then
-reopen what closed wrongly. The Workday adapter already works this way.
-
 ---
 
 ## Operational watch
 
-**Database size.** About 393 MB of 500 MB, growing 9 to 23 MB a day. `jobs` is
-371 MB of it, mostly descriptions averaging 3 KB.
+**Database size.** 705 MB on 2026-09-23, `jobs` 677 MB of it (156k rows,
+mostly descriptions). That is past the free plan's 500 MB, so the plan in use
+should be confirmed and the notes below revisited against it. (Was 393 MB on
+2026-08-22.)
 
 `ALTER DATABASE postgres SET default_transaction_read_only = 'off'` is still
 active from the 2026-08-21 incident, so Supabase's own full-disk guard is
@@ -190,6 +181,19 @@ two of us should have it. **The custom domain comes first**: the API origin is
 baked into every build, so moving off `jobmatch-phi-azure.vercel.app` after
 publishing forces an update and strands anyone who hasn't taken it.
 
+### Raise the per-source insert cap
+
+Each source inserts at most its newest 50 postings per run
+(`DEFAULT_LIMIT_PER_SOURCE`); the rest of a big board is only refreshed if
+already known (`touch_jobs`), never added. Sampled 2026-09-23 over 60 random
+global sources: median board 7 open jobs, mean 28, 4 of 60 over 50 (81, 197,
+405, 439). Scaled to ~7,900 sources that is roughly 220k live postings, against
+about 97k reachable under the cap. Lifting it would add on the order of 120k
+rows, very roughly 500 MB at today's ~4.4 KB a row, and more daily writes.
+
+**Revisit when** storage headroom is confirmed (see Database size) or users on
+big employers' boards are missing roles. It is one constant in `runner.ts`.
+
 ### Archive descriptions to object storage
 
 Move `jobs.description` for older postings into Supabase Storage, leaving the
@@ -202,6 +206,14 @@ weeks not months.
 ---
 
 ## Settled, do not relitigate
+
+**A source reports every posting it still lists.** Staleness closes whatever
+no source has reported for 5 days, so an adapter never drops postings by date
+(`AdapterContext.since` is informational). Skipping postings older than the
+last run closed live jobs across Greenhouse, Lever and Ashby until 2026-09-23:
+91k of 103k Greenhouse jobs older than 5 days were closed, and a spot check
+found most of the sampled ones still live. Past the per-source cap, known jobs
+are refreshed (`touch_jobs`), not dropped.
 
 **Seniority is never guessed.** The Level tile shows what the posting stated:
 the title's level word, else "N+ yrs" from `years_experience_min`, else "Not

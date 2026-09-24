@@ -82,7 +82,9 @@ export const leverAdapter: JobSourceAdapter = {
       throw new Error('Lever: malformed response, expected a top-level array');
     }
 
-    const sinceMs = ctx.since ? new Date(ctx.since).getTime() : null;
+    // The whole board arrives in one response, so every posting it lists is
+    // returned: the runner inserts up to its per-source cap and marks the rest
+    // seen, which keeps them open (AdapterContext).
     const jobs: IngestedJob[] = [];
 
     for (const item of data as LeverPosting[]) {
@@ -92,10 +94,6 @@ export const leverAdapter: JobSourceAdapter = {
       if (!title || !url) continue;
 
       const postedAt = typeof item.createdAt === 'number' ? new Date(item.createdAt).toISOString() : null;
-      if (sinceMs != null && postedAt) {
-        const postedMs = new Date(postedAt).getTime();
-        if (!Number.isNaN(postedMs) && postedMs < sinceMs) continue;
-      }
 
       const location = item.categories?.location?.trim() || null;
       const normalizedContent = normalizeText(item.descriptionPlain ?? item.description ?? '');
@@ -129,8 +127,6 @@ export const leverAdapter: JobSourceAdapter = {
         posted_at: postedAt,
         raw: item,
       });
-
-      if (jobs.length >= ctx.limit) break;
     }
 
     return jobs;

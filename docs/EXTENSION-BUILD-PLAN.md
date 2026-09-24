@@ -556,8 +556,9 @@ candidate and, once promoted, a shared source.
   posting withdrawn mid-run is skipped; all failing is a run error.
 - **Does not use `ctx.since` to skip older postings**, unlike the Greenhouse,
   Lever and Ashby adapters. Staleness closes what no source reports for 5
-  days, so a source must report every posting it still sees. See the roadmap:
-  the other adapters' skip is closing live jobs.
+  days, so a source must report every posting it still sees. The other
+  adapters had that skip and were closing live jobs; fixed 2026-09-23
+  (`touch_jobs`, `splitForCap`).
 - Board key `tenant/wdN/site`, lowercased (Workday matches the site
   case-insensitively, verified live), in `board-url.ts` with
   `workdaySiteFromUrl` / `workdaySiteFromSlug`; the capture resolver now uses

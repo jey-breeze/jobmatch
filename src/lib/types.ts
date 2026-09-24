@@ -364,9 +364,20 @@ export interface JobSourceAdapter {
 }
 
 export interface AdapterContext {
-  /** Adapters must respect this — the runner caps per-source volume. */
+  /**
+   * How many postings the runner will insert from this source. An adapter that
+   * pays per posting (a request each, a paged API) fetches no more than this.
+   * An adapter that gets the whole board in one response returns all of it:
+   * the runner inserts the first `limit` and marks the rest seen, so a job
+   * already in the index stays open for as long as its board lists it.
+   */
   limit: number;
-  /** Only return listings posted at/after this ISO timestamp when the API supports it. */
+  /**
+   * When this source last ran. Informational only: never use it to drop
+   * postings. Staleness (`reconcileOpenJobs`) closes any job no source has
+   * reported for a few days, so a source must report every posting it still
+   * lists, old or new. Skipping older ones closed live jobs (found 2026-09-23).
+   */
   since?: string;
   fetch: typeof fetch;
 }
