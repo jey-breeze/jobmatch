@@ -601,7 +601,7 @@ Two facts from the codebase shape this phase:
 Tailoring requires a captured `jobId` (it reads that job's row and match) — so
 Phase 1 capture runs first, and the popup's "Tailor" acts on the returned `jobId`.
 
-### Step 2.1 — Per-user plans (prerequisite)
+### Step 2.1 — Per-user plans (prerequisite) ✅
 **Goal.** A Pro/lifetime entitlement the server can read per user.
 **Why.** Today `ACTIVE_PLAN = 'beta'` is a hardcoded constant and there is **no
 per-user plan lookup** — every account is beta, and `tailored_pairs` is
@@ -614,6 +614,29 @@ plans to `ENTITLEMENTS` and replace the `ACTIVE_PLAN` path with a
 **Acceptance.** A user's plan resolves server-side; beta users are refused
 tailoring, granted users allowed; **the coach's beta caps are byte-for-byte
 unchanged** (this module is shared).
+
+**Built.** Two changes from the sketch:
+- **A `user_plans` table, not `profiles.plan`** (migration
+  `20260924000600_user_plans`, applied live). Users update their own
+  `profiles` row from Settings, so a plan column there would have been
+  theirs to set. `user_plans (user_id, plan, granted_at, note)`: users can
+  read their own row, only the service role writes (verified: a signed-in
+  user's insert, update and delete are all denied). No row is beta, so every
+  existing account is unchanged.
+- **A new entitlement, `extension_tailor`**, rather than gating
+  `tailored_pairs`: beta keeps unmetered tailoring in the web builder; only
+  the extension's tailor is Pro/lifetime. Beta 0, Pro and lifetime unmetered
+  (the daily LLM ceiling still applies). Pro and lifetime otherwise match beta,
+  so coach caps are unchanged for everyone; raise them in `limits.ts`.
+- `limits.ts`: `PLANS`, `Plan`, `isPlan`, `limitFor(key, plan = 'beta')`,
+  `allows(plan, key)`; `ACTIVE_PLAN` is gone. `plan.ts`: `planForUser` fails
+  closed to beta (a read error can't grant a paid feature). `claimEntitlement`
+  and `entitlementStatus` use the user's plan; a limit of 0 refuses without a
+  database call.
+- **Granting a plan:** `npm run grant-plan -- <email> <beta|pro|lifetime>
+  [note]` (`worker/grant-plan.ts`, service role). `beta` removes the row.
+**Verified live:** granting Pro to the owner's account made the server report
+Pro and allow extension tailoring; granting beta reverted it (left on beta).
 
 ### Step 2.2 — Refactor the tailor to accept an explicit user
 **Goal.** Make the tailor callable from a token-authed route without a cookie.

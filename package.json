@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "ingest": "tsx worker/ingest.ts",
     "discover": "tsx worker/discover.ts",
+    "grant-plan": "tsx worker/grant-plan.ts",
     "seed": "tsx worker/seed.ts",
     "seed-list": "tsx worker/seed-list.ts",
     "import-resolved": "tsx worker/import-resolved.ts",
