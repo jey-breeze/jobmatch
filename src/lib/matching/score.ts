@@ -12,7 +12,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
 import {
-  CAPTURED_ORIGIN,
   type Job,
   type MatchProfile,
   type MatchResult,
@@ -197,23 +196,22 @@ export async function loadScoringState(
  * ingested most recently, and matching jobs sat unscored. Scoring by relevance
  * instead of recency is Phase 1 of the feed-quality work.
  *
- * Target titles are user-entered and PostgREST's or() syntax is comma/paren
- * delimited, so each term is reduced to alphanumerics/space/&/- before being
- * wrapped as an ilike pattern. That both prevents filter-injection and keeps a
- * stray comma in a title from silently breaking the query.
+ * Target titles are user-entered and end up inside an ILIKE pattern
+ * (unscored_jobs_for_user), so each is reduced to letters, digits, spaces, &
+ * and - first: no LIKE wildcards (% or _) and nothing else that could change
+ * what the pattern means. Terms under two characters are dropped. An empty
+ * result means no usable titles, and the caller falls back to recency.
  */
-export function buildTitleFilter(targetTitles: string[]): string | null {
-  const patterns = new Set<string>();
+export function titleTerms(targetTitles: string[]): string[] {
+  const terms = new Set<string>();
   for (const raw of targetTitles) {
     const cleaned = raw
       .replace(/[^a-zA-Z0-9 &-]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-    if (cleaned.length < 2) continue;
-    patterns.add(`title.ilike.*${cleaned}*`);
+    if (cleaned.length >= 2) terms.add(cleaned);
   }
-  if (patterns.size === 0) return null;
-  return [...patterns].join(',');
+  return [...terms];
 }
 
 /**
@@ -232,29 +230,19 @@ export async function scoreNewJobsForUser(
 
   const state = await loadScoringState(supabase, userId);
 
-  const { data: scored } = await supabase
-    .from('job_matches')
-    .select('job_id')
-    .eq('user_id', userId);
-  const scoredIds = new Set((scored ?? []).map((r) => r.job_id));
-
-  // Prefer jobs that match the user's target titles; only if they have no
-  // usable titles do we fall back to scoring the newest jobs regardless.
-  const titleFilter = buildTitleFilter(matchProfile.profile.target_titles ?? []);
-
-  // Captured jobs are private to whoever captured them (see CAPTURED_ORIGIN);
-  // the capture route scores them for that user alone.
-  let jobQuery = supabase.from('jobs').select('*').eq('is_open', true).neq('source_type', CAPTURED_ORIGIN);
-  if (titleFilter) {
-    jobQuery = jobQuery.or(titleFilter);
-  }
-
-  const { data: jobs } = await jobQuery
-    .order('posted_at', { ascending: false, nullsFirst: false })
-    .limit(limit + scoredIds.size);
-
-  const pending = (jobs ?? []).filter((j) => !scoredIds.has(j.id)).slice(0, limit);
-  if (pending.length === 0) return 0;
+  // The newest open jobs this user has no match for yet, preferring their
+  // target titles (newest regardless when they have none). Picked inside the
+  // database: reading the user's matches through PostgREST stopped at 1,000
+  // rows, so past that the run re-scored jobs they already had and their feed
+  // stopped filling. Captured jobs (CAPTURED_ORIGIN) are left out there too;
+  // the capture route scores them for their owner alone.
+  const { data: pending, error: pickError } = await supabase.rpc('unscored_jobs_for_user', {
+    p_user_id: userId,
+    p_title_terms: titleTerms(matchProfile.profile.target_titles ?? []),
+    p_limit: limit,
+  });
+  if (pickError) throw new Error(`Failed to pick jobs to score: ${pickError.message}`);
+  if (!pending || pending.length === 0) return 0;
 
   // Heuristic-score everything first — cheap, deterministic, no I/O — then gate
   // the expensive LLM refinement to the most promising candidates, and only as

@@ -1,51 +1,44 @@
 import { describe, expect, it } from 'vitest';
-import { buildTitleFilter } from '../score';
+import { titleTerms } from '../score';
 
-describe('buildTitleFilter', () => {
-  it('builds an ilike OR filter across every target title', () => {
-    const filter = buildTitleFilter(['Customer Success Manager', 'Program Manager']);
-    expect(filter).toBe(
-      'title.ilike.*Customer Success Manager*,title.ilike.*Program Manager*',
-    );
+describe('titleTerms', () => {
+  it('keeps every target title as a term', () => {
+    expect(titleTerms(['Customer Success Manager', 'Program Manager'])).toEqual([
+      'Customer Success Manager',
+      'Program Manager',
+    ]);
   });
 
-  it('returns null when there are no target titles, so the caller falls back to recency', () => {
-    expect(buildTitleFilter([])).toBeNull();
+  it('returns nothing when there are no target titles, so scoring falls back to recency', () => {
+    expect(titleTerms([])).toEqual([]);
   });
 
-  it('returns null when every title sanitizes away to nothing usable', () => {
+  it('drops titles that clean down to nothing usable', () => {
     // A lone punctuation "title" leaves < 2 usable chars.
-    expect(buildTitleFilter(['!', '  ', '.'])).toBeNull();
+    expect(titleTerms(['!', '  ', '.'])).toEqual([]);
   });
 
-  it('neutralizes PostgREST or()-breaking characters in user-entered titles', () => {
-    // Commas and parens are the or() delimiters — a raw title containing them
-    // would silently break (or inject into) the filter. They must be gone.
-    const filter = buildTitleFilter(['Manager, Customer Success (Remote)']);
-    expect(filter).toBe('title.ilike.*Manager Customer Success Remote*');
-    expect(filter).not.toContain('(');
-    expect(filter).not.toContain(')');
-    // the only commas left are the ones this function itself uses as separators
-    expect(filter?.match(/,/g) ?? []).toHaveLength(0);
+  it('strips characters that could change an ILIKE pattern', () => {
+    // % and _ are LIKE wildcards; commas and parens have no place in a title term.
+    expect(titleTerms(['100% Remote_Manager, Customer Success (Remote)'])).toEqual([
+      '100 Remote Manager Customer Success Remote',
+    ]);
   });
 
   it('keeps ampersands and hyphens, which are legitimate in titles', () => {
-    expect(buildTitleFilter(['Research & Development', 'Full-Stack Engineer'])).toBe(
-      'title.ilike.*Research & Development*,title.ilike.*Full-Stack Engineer*',
-    );
+    expect(titleTerms(['Research & Development', 'Full-Stack Engineer'])).toEqual([
+      'Research & Development',
+      'Full-Stack Engineer',
+    ]);
   });
 
   it('collapses internal whitespace and trims', () => {
-    expect(buildTitleFilter(['  Customer   Success  '])).toBe('title.ilike.*Customer Success*');
+    expect(titleTerms(['  Customer   Success  '])).toEqual(['Customer Success']);
   });
 
-  it('de-duplicates titles that reduce to the same pattern', () => {
-    expect(buildTitleFilter(['Customer Success', 'customer, success'])).toBe(
-      'title.ilike.*Customer Success*,title.ilike.*customer success*',
-    );
-    // Exact duplicates collapse to one.
-    expect(buildTitleFilter(['Program Manager', 'Program Manager'])).toBe(
-      'title.ilike.*Program Manager*',
-    );
+  it('de-duplicates titles that clean to the same term', () => {
+    expect(titleTerms(['Program Manager', 'Program Manager'])).toEqual(['Program Manager']);
+    // Case differs, so both stay; the database match is case-insensitive either way.
+    expect(titleTerms(['Customer Success', 'customer, success'])).toEqual(['Customer Success', 'customer success']);
   });
 });
