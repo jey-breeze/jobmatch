@@ -1,8 +1,11 @@
 /**
  * `npm run ingest` — the worker ingest cycle (WORKER-SPEC §6, INGESTION-BUILD-SPEC §6).
  *
- * Fetches every active global (system-owned) job source through the existing
- * adapters, fills the shared `jobs` table, then reconciles staleness. Scoring is
+ * First drains the employer boards extension captures queued (extension plan
+ * Step 1.7) through discovery's validate / gate / promote path, so a board
+ * promoted this morning is ingested in the same run. Then fetches every active
+ * global (system-owned) job source through the existing adapters, fills the
+ * shared `jobs` table, and reconciles staleness. Scoring is
  * deliberately NOT here — new jobs land unscored and the webapp scores them
  * per-user (CLAUDE.md: matching is the webapp's job).
  *
@@ -11,9 +14,45 @@
 
 import { runIngestionForGlobalSources, reconcileOpenJobs } from '@/lib/ingestion/runner';
 import { getWorkerClient } from './env';
+import { PoliteFetcher } from './fetch';
+import { drainBoardQueue } from './registry/board-queue';
+import { loadBlockList } from './registry/candidates';
+import { promoteAllowedCompanies } from './registry/promote';
+
+/** Boards validated per run; each is one throttled ATS request. */
+const MAX_QUEUED_BOARDS = Number(process.env.INGEST_MAX_QUEUED_BOARDS ?? 50);
+
+/**
+ * Boards captured with the extension. Non-fatal like reconcile: a failure here
+ * must not cost the day's ingest, and the queue simply waits for tomorrow.
+ */
+async function drainCapturedBoards(supabase: ReturnType<typeof getWorkerClient>): Promise<void> {
+  try {
+    const blockList = await loadBlockList(supabase);
+    const drain = await drainBoardQueue(supabase, new PoliteFetcher(), blockList, MAX_QUEUED_BOARDS);
+    if (drain.read === 0) {
+      console.log('[ingest] no captured boards queued');
+      return;
+    }
+    const promotion = await promoteAllowedCompanies(supabase, drain.candidates);
+    const c = drain.counts;
+    console.log(
+      `[ingest] captured boards: ${drain.read} queued, ${drain.known} already known; ` +
+        (c
+          ? `valid ${c.valid}, dead ${c.dead}, transient ${c.transient} (kept for next run); ` +
+            `allowed ${c.allowed}, pending ${c.pending}, blocked ${c.blocked}; `
+          : '') +
+        `promoted ${promotion.ownPromoted} to global sources`,
+    );
+  } catch (err) {
+    console.error(`[ingest] captured-board queue failed (non-fatal): ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
 
 async function main(): Promise<void> {
   const supabase = getWorkerClient();
+
+  await drainCapturedBoards(supabase);
 
   console.log('[ingest] fetching global sources…');
   const results = await runIngestionForGlobalSources(supabase);

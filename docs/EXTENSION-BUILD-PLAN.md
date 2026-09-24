@@ -463,7 +463,7 @@ dark) and live on a Workday job through capture → Applied → recapture (statu
 applied, link to the Applied tab), deleted after. The popup itself still needs
 a run in real Chrome.
 
-### Step 1.7: a capture adds the employer's board to the shared index
+### Step 1.7: a capture adds the employer's board to the shared index ✅
 **Why.** A single captured job stays private (Step 1.4): its content may come
 from one user's browser, and nothing keeps it fresh. But a capture on a
 Greenhouse, Lever or Ashby URL names the employer's whole board, and a board
@@ -495,6 +495,35 @@ capture can add an employer's public board to Weave.
 pending `companies` row; after a discovery run the board is a global source and
 its jobs reach other users' feeds; capturing on an already-known board changes
 nothing; an agency board stays blocked.
+
+**Built.** One change from the sketch: a **queue table**, not a pending
+`companies` row. Discovery skips any board that already has a companies row
+(`existingSlugs`), so an unvalidated row would never be checked.
+- **Migration `20260924000300_board_candidates`** (applied live):
+  `'extension'` in `company_discovery_source`; `board_candidates (ats_platform,
+  ats_slug, first_seen_at, captures)`, service-role only, limited to
+  greenhouse / lever / ashby and slug-shaped names; `queue_board_candidate`
+  skips boards discovery already knows and bumps `captures` on a repeat. No
+  user is recorded.
+- **Capture side** (`saveCapture`, best effort): `boardFromUrl` on the page URL
+  and the saved job's URL, then the RPC. `extractSlug` moved from the worker to
+  `src/lib/ingestion/board-url.ts` (the worker re-exports it) so the web app and
+  discovery share one parser; the capture list adds `jobs.lever.co`, which
+  Common Crawl can't see (Lever blocks its crawler), so captures are the only
+  way new Lever boards enter discovery.
+- **Worker side** (`worker/registry/board-queue.ts`): the **daily ingest** run
+  drains up to 50 queued boards first (most-captured first), drops the ones
+  discovery already knows, runs the rest through `processCandidates(...,
+  'extension')` unchanged, and promotes with `promoteAllowedCompanies`, so a
+  board captured today is ingested in tomorrow morning's run. Settled boards
+  leave the queue; a transient failure stays for the next run. Non-fatal: a
+  queue failure never costs the day's ingest.
+**Verified live** (all cleaned up after): a Spotify Lever capture queued
+`lever:spotify`, a second capture made it `captures 2`, a Palantir capture (a
+known board) queued nothing; a drain over a made-up Greenhouse board and a
+known one dequeued both, recording the made-up one as `unreachable`,
+`discovered_via 'extension'`. The positive path (valid → allowed → promoted →
+ingested) is discovery's own, unchanged.
 
 ### Step 1.8: Workday import adapter
 **Why.** Workday runs careers sites for the largest employers (NVIDIA,
@@ -669,11 +698,57 @@ Scope `host_permissions` to the job domains actually supported plus Weave.
 Publish a privacy policy (what the extension reads and sends). These drive store
 approval and user trust.
 
-### Step 4.3 — Store submission
-Chrome Web Store first (Chromium covers Chrome/Edge/Brave/Opera; one-time $5 dev
-fee, review a few days). Firefox next (AMO, free, minor manifest tweaks). Safari
-last and only if wanted — it needs an Apple Developer account ($99/yr) and Xcode
-packaging, materially more work.
+### Step 4.3: Distribution (store listings)
+**Why stores, not a download.** Chrome, and Edge by default, don't install
+extensions from outside their stores for ordinary users; a downloaded package
+only loads through Developer mode → Load unpacked, which warns on every launch,
+never auto-updates, and loses non-technical users at setup. The web app's part
+is a link to the listing, not a file.
+
+**Channels, in order.**
+1. **Chrome Web Store, unlisted** (installable only through the link): the
+   testing channel. Real install, automatic updates, invisible to search.
+   One-time $5 developer fee; review is usually hours to a few days on today's
+   light permissions. Brave, Arc, Opera and Edge install from it too.
+2. **Chrome Web Store, public** once testers are happy.
+3. **Edge Add-ons** (free, same package), optional given (1).
+4. **Firefox Add-ons** (free): `background.scripts` instead of a service
+   worker, a `browser_specific_settings` id; no `externally_connectable`, so
+   Firefox users connect by pasting a token (already supported).
+5. **Safari** last: `xcrun safari-web-extension-converter` wraps the extension
+   in a macOS/iOS app shipped through the App Store; Apple Developer Program
+   $99 a year. Also the only route to iPhone Safari.
+Until (1), a tester gets a zip of `extension/dist` and the README's Load
+unpacked steps.
+
+**Checklist before the first submission.**
+- **Custom domain first.** The API origin is baked into every build (bundle
+  and `host_permissions`). Publishing on `jobmatch-phi-azure.vercel.app` and
+  moving later forces an update and breaks anyone who hasn't taken it. Point
+  `PROD_BASE` in `extension/build.mjs` at the final domain.
+- **Icons:** the manifest has none yet (Chrome shows a letter). 16, 32, 48 and
+  128 px, plus `action.default_icon`.
+- **Privacy policy page** on Weave (Step 4.2): what is read (the page the user
+  clicks the icon on), what is sent (that page's job content, to Weave only),
+  what is stored (the token, locally), and that a capture is private to its
+  user. The store's data-use form must match it.
+- **Manifest:** drop `key` (the store assigns the ID); add the store's ID to
+  `WEAVE_EXTENSION_IDS` in Vercel so one-click connect accepts it
+  (`src/lib/ext/extension-ids.ts`).
+- **Listing:** name, short and long description, category (Productivity),
+  1280×800 screenshots of the popup (the dev harness renders every state),
+  single-purpose statement, support contact.
+- **Web app:** Settings → Extension gets an "Add to Chrome" button to the
+  listing (and the Firefox one when it exists), detected by browser.
+
+**Review risk to plan around.** Phase 3's access to ATS domains
+(`optional_host_permissions`) draws more scrutiny than today's `activeTab`
+plus one host. Request it at runtime when the user turns on on-page features,
+and describe it in the listing before submitting the version that adds it.
+
+**Acceptance.** A tester installs from an unlisted Chrome Web Store link, gets
+updates without doing anything, and connects in one click from the production
+domain.
 
 ---
 

@@ -9,10 +9,15 @@
  * Must run where network egress is open (GitHub Actions), not a restricted env.
  */
 
+import { extractSlug, type BoardPlatform } from '@/lib/ingestion/board-url';
 import type { PoliteFetcher } from '../fetch';
 
+// Slug extraction is shared with the extension capture path, so it lives in
+// src/lib/ingestion/board-url.ts; re-exported for existing callers.
+export { extractSlug };
+
 /** ATS platforms we can discover + validate + ingest through existing adapters. */
-export type DiscoverablePlatform = 'greenhouse' | 'lever' | 'ashby';
+export type DiscoverablePlatform = BoardPlatform;
 
 interface HostSpec {
   platform: DiscoverablePlatform;
@@ -32,48 +37,6 @@ export const ATS_HOSTS: HostSpec[] = [
   { platform: 'greenhouse', host: 'job-boards.greenhouse.io', reserved: new Set(['embed', 'job_board']) },
   { platform: 'ashby', host: 'jobs.ashbyhq.com', reserved: new Set(['embed']) },
 ];
-
-/**
- * Extract the company slug from an ATS board URL. Pure — unit-tested.
- *
- * Slug = first path segment after the host, skipping reserved segments. Handles
- * the Greenhouse `embed/job_board?for={slug}` shape, where the slug is in the
- * `for` query param rather than the path.
- */
-export function extractSlug(rawUrl: string, reserved: Set<string>): string | null {
-  let url: URL;
-  try {
-    url = new URL(rawUrl);
-  } catch {
-    return null;
-  }
-
-  // Greenhouse embed form: /embed/job_board?for=stripe
-  const forParam = url.searchParams.get('for');
-  const segments = url.pathname.split('/').filter(Boolean);
-  if (segments[0] && reserved.has(segments[0])) {
-    return forParam ? sanitizeSlug(forParam) : null;
-  }
-
-  return segments[0] ? sanitizeSlug(segments[0]) : null;
-}
-
-// Standard web-root files Common Crawl indexes on every host (robots.txt,
-// favicon.ico, ...) that pass the identifier check below but are never a
-// company slug. Caught one for real: a "lever" candidate named literally
-// "robots.txt" got validated against Lever's live API and predictably 503'd
-// — wasting a throttled request and getting recorded as a dead company. No
-// real company slug ends in one of these extensions, so this is safe to
-// reject unconditionally rather than needing a per-host reserved-word list.
-const NON_SLUG_EXTENSION_RE = /\.(txt|xml|ico|json|png|jpe?g|gif|webp|svg|css|js|map|pdf|woff2?|ttf)$/;
-
-function sanitizeSlug(slug: string): string | null {
-  const s = slug.toLowerCase().trim();
-  // Slugs are simple identifiers; reject anything with path/query noise.
-  if (!/^[a-z0-9][a-z0-9._-]*$/.test(s)) return null;
-  if (NON_SLUG_EXTENSION_RE.test(s)) return null;
-  return s;
-}
 
 interface CdxOptions {
   /** Override the crawl id; defaults to the latest. */

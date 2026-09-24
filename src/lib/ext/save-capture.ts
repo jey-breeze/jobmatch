@@ -3,6 +3,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
 import { isLlmEnabled } from '@/lib/llm';
+import { boardFromUrl } from '@/lib/ingestion/board-url';
 import { captureJob, urlLookupVariants, type CaptureFailure } from '@/lib/ingestion/capture';
 import { fingerprint } from '@/lib/ingestion/normalize';
 import { upsertJobs } from '@/lib/ingestion/runner';
@@ -25,6 +26,10 @@ import type { CaptureSaved, FeedStatus } from './protocol';
  *   4. Score it for this user alone and write their job_matches row, which is
  *      what puts it in their feed. Captured jobs are private (CAPTURED_ORIGIN),
  *      so no other user is ever scored against one.
+ *   5. Queue the employer's board for discovery when the posting is on a
+ *      Greenhouse, Lever or Ashby board Weave doesn't import yet (Step 1.7).
+ *      Once promoted, every user gets that employer's jobs through the feeds,
+ *      and the next import replaces this private capture with the listing.
  *
  * Runs with the service client (jobs is service-role only); every per-user
  * read and write is scoped to `userId`, which came from the extension token.
@@ -161,6 +166,18 @@ async function whereItStands(
   };
 }
 
+/**
+ * Queue the board behind a captured posting for the worker's discovery pass.
+ * Best effort: the user's save has already succeeded and must not fail over
+ * this. The RPC skips boards discovery already knows, and records no user.
+ */
+async function queueEmployerBoard(supabase: ServiceClient, urls: string[]): Promise<void> {
+  const board = urls.map(boardFromUrl).find((b) => b !== null);
+  if (!board) return;
+  const { error } = await supabase.rpc('queue_board_candidate', { p_platform: board.platform, p_slug: board.slug });
+  if (error) console.error(`[ext-capture] queuing board ${board.platform}:${board.slug} failed: ${error.message}`);
+}
+
 export async function saveCapture(
   supabase: ServiceClient,
   userId: string,
@@ -190,6 +207,7 @@ export async function saveCapture(
 
   const score = await scoreForUser(supabase, userId, jobId, claimLlm);
   const { status, trackerStage } = await whereItStands(supabase, userId, jobId);
+  await queueEmployerBoard(supabase, [raw.url, captured.job.url]);
   // What the feed will show: the stored row when Weave already had the job.
   const shown = existing ?? captured.job;
 
