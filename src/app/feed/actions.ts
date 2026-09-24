@@ -6,7 +6,7 @@ import type { PostingRequirement } from '@/lib/jobs/read-posting';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
 import { applyDecisionLearning } from '@/lib/matching/learning';
 import { scoreNewJobsForUser } from '@/lib/matching/score';
-import { stageForDecision } from '@/lib/tracker/seed';
+import { seedTrackerForDecision } from '@/lib/tracker/seed';
 import type { DecisionAction, MatchResult } from '@/lib/types';
 
 export interface RecordDecisionResult {
@@ -78,26 +78,9 @@ async function seedTrackerFromDecision(
   jobId: string,
   action: DecisionAction,
 ): Promise<void> {
-  const stage = stageForDecision(action);
-  if (!stage) return;
-
-  // 1. Create the card if absent (do nothing on an existing one)...
-  const { error: insertError } = await supabase
-    .from('applications')
-    .upsert({ user_id: userId, job_id: jobId, stage }, { onConflict: 'user_id,job_id', ignoreDuplicates: true });
-
-  // 2. ...then advance only. `stage < target` uses the enum's declaration order,
-  // so a re-save never drags an Interview/Offer card backwards.
-  const { error: advanceError } = await supabase
-    .from('applications')
-    .update({ stage })
-    .eq('user_id', userId)
-    .eq('job_id', jobId)
-    .lt('stage', stage);
-
-  const error = insertError ?? advanceError;
+  const error = await seedTrackerForDecision(supabase, userId, jobId, action);
   if (error) {
-    console.error(`[tracker] seed failed for job ${jobId}: ${error.message}`);
+    console.error(`[tracker] seed failed for job ${jobId}: ${error}`);
   }
 }
 

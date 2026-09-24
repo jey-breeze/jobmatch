@@ -390,7 +390,7 @@ synopsis cleared), capture on a closed feed row (unchanged), counts exclusion.
 two users capture from the same URL is shared between them (the second sees the
 first's reading); there is no per-user capture rate limit yet (Phase 4).
 
-### Step 1.5 — Record to the tracker
+### Step 1.5 — Record to the tracker ✅
 **Goal.** From the popup, add the captured job to the tracker at a chosen stage.
 **Files.** extend the capture route (or `POST /api/ext/track`); popup stage picker
 (Saved / Applied).
@@ -402,10 +402,93 @@ stage)`. Stages: `saved | applied | interview | offer | closed`.
 **Acceptance.** Choosing "Applied" creates/advances the tracker card; the coach
 readiness note and Practice link (Steps 10/18) attach to it automatically.
 
+**Built ✅** `POST /api/ext/track` `{ jobId, stage: 'saved' | 'applied' }` →
+`trackJob` (`src/lib/ext/track.ts`). The server side only; the popup's stage
+picker ships with the popup flow in Step 1.6. One change from the sketch above:
+- **It records a decision, as the feed does.** In the feed, Save and Applied are
+  `decisions` rows: they set the job's `job_feed` status, train the learner
+  (Applied is the strongest signal), and seed the tracker. A tracker-only write
+  would leave the feed calling a job pending while the tracker says Applied, and
+  the learner would never hear of it. So `trackJob` inserts `save` / `applied`
+  and then seeds the card through `seedTrackerForDecision`, now shared with the
+  feed (moved from `feed/actions.ts` to `src/lib/tracker/seed.ts`).
+- A repeat is not a new event: Applied on a job already applied, or Saved on one
+  saved or applied, records nothing (`alreadyRecorded`, from `job_feed` status),
+  so one choice never nudges the learner twice. The card write still runs
+  (advance-only, idempotent); the response reports the card's actual stage.
+- Only a job in the user's feed (`job_matches` row) can be tracked: the
+  authorization, since captured jobs are private and the service client
+  bypasses RLS. 404 otherwise.
+- Learning (`applyDecisionLearning`, which rescores the whole feed) runs in
+  `after()`, so the popup doesn't wait on it.
+**Verified live** on a captured Salesforce Workday job (deleted after, which
+cascades its decisions, card and events; learning state untouched): Saved →
+card saved, status save; Saved again → nothing recorded; Applied → card applied,
+status applied; Applied again → nothing recorded; Saved after Applied → card
+stays applied; an unknown job id → not_found.
+
 ### Step 1.6 — Popup result
 Show the match score, the chosen stage, and an "Open in Weave →" deep link
 (`/feed?job=<id>` or `/tracker`).
 **Acceptance.** One click captures, scores, optionally tracks, and links back.
+
+### Step 1.7: a capture adds the employer's board to the shared index
+**Why.** A single captured job stays private (Step 1.4): its content may come
+from one user's browser, and nothing keeps it fresh. But a capture on a
+Greenhouse, Lever or Ashby URL names the employer's whole board, and a board
+imported as a shared source gives every user all of that employer's jobs,
+with open and close tracking, through the normal feeds. Most captures on those
+ATSes then stop being private rows at all: the next import finds the same
+fingerprint and replaces the capture (`ingest_jobs`, Step 1.4 migration).
+**How (reuse discovery, no parallel path).** Discovery already turns a
+`(platform, slug)` into a shared source: `processCandidates`
+(`worker/registry/candidates.ts`) validates the board against its ATS API, runs
+the recruiting-agency gate (`classifyCompany`, `agency_block_list`), and inserts
+a `companies` row; `promoteAllowedCompanies` (`worker/registry/promote.ts`)
+creates the global `job_sources` row.
+- **Capture side (the web app):** after a capture resolves to a known board,
+  record the candidate: add `'extension'` to the `company_discovery_source`
+  enum and insert a `companies` row `(ats_platform, ats_slug, discovered_via
+  'extension')` with pending status, ignoring the unique-index conflict when
+  the board is already known. Board slug from the URL (`jobs.lever.co/<slug>`,
+  `jobs.ashbyhq.com/<slug>`, `job-boards.greenhouse.io/<slug>`). Nothing is
+  fetched in the request.
+- **Worker side:** the next discovery run validates and gates pending
+  `'extension'` candidates through `processCandidates` and promotes them like
+  any other. Same rules, same block list; an agency's board is never promoted.
+- Anonymous: the `companies` row records that *a* capture found it, never who.
+**Costs.** A board can add a few hundred rows; the 90-day prune
+(`pruneExpiredJobs`) holds the table's size. The privacy policy (Phase 4) says a
+capture can add an employer's public board to Weave.
+**Acceptance.** Capturing a job on a Lever board Weave doesn't import creates a
+pending `companies` row; after a discovery run the board is a global source and
+its jobs reach other users' feeds; capturing on an already-known board changes
+nothing; an agency board stays blocked.
+
+### Step 1.8: Workday import adapter
+**Why.** Workday runs careers sites for the largest employers (NVIDIA,
+Salesforce, Target, Adobe were tested) and has no adapter, so Step 1.7 can't
+add its boards and Workday captures stay private.
+**How.** `src/lib/ingestion/adapters/workday.ts` (a new source type: enum value,
+`JOB_SOURCE_TYPES`, registry, per the `JobSourceAdapter` doc). Config: tenant,
+`wdN` host number, site. List through the public search endpoint
+(`POST /wday/cxs/<tenant>/<site>/jobs`, `{ limit, offset, searchText,
+appliedFacets }`, verified live 2026-09-23; `total` for paging), then read each
+posting through the per-job endpoint the capture resolver already parses
+(reuse its parser and `workdayEmployer`). Politeness matters: one request per
+posting, so cap per run and page gently. Some tenants answer the list request
+differently (Walmart did); the adapter reports that as a run error rather than
+guessing. Then add `'workday'` to discovery (`DiscoverablePlatform`,
+`sourceConfigFor`) so Step 1.7 covers Workday captures.
+**Acceptance.** A Workday source ingests a tenant's postings with brand-name
+employers and `/job/` URLs; a Workday capture on an unknown tenant becomes a
+candidate and, once promoted, a shared source.
+
+**Later, if needed:** share single captures whose content came from an ATS API
+(`extraction: 'ats'`) where no board import exists. Page-text and
+extension-supplied JSON-LD captures stay private unless the server fetches and
+confirms the page itself, which needs a hardened fetcher (private-address
+blocking, size and time limits) because the URL is user-supplied.
 
 ---
 
