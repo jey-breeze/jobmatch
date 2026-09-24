@@ -735,7 +735,8 @@ export type Database = {
         | 'ashby'
         | 'adzuna'
         | 'usajobs'
-        | 'linkedin_email';
+        | 'linkedin_email'
+        | 'extension';
       remote_mode: 'remote' | 'hybrid' | 'onsite';
       score_source: 'llm' | 'heuristic' | 'learned';
       seniority_level:

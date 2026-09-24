@@ -7,6 +7,10 @@
 
 // ---------------------------------------------------------------- enums
 
+/**
+ * Runnable feed types: each has an adapter in the registry and can be
+ * configured as a row in `job_sources`.
+ */
 export const JOB_SOURCE_TYPES = [
   'remotive',
   'remoteok',
@@ -18,6 +22,19 @@ export const JOB_SOURCE_TYPES = [
   'linkedin_email',
 ] as const;
 export type JobSourceType = (typeof JOB_SOURCE_TYPES)[number];
+
+/**
+ * Where a job came from: any feed, or 'extension' for a job the user saved
+ * from a page with the browser extension. There is no 'extension' feed — the
+ * Postgres enum carries the value for jobs.source_type, and a check
+ * constraint keeps it out of job_sources.type.
+ */
+export const JOB_ORIGINS = [...JOB_SOURCE_TYPES, 'extension'] as const;
+export type JobOrigin = (typeof JOB_ORIGINS)[number];
+
+export function isJobSourceType(value: string): value is JobSourceType {
+  return (JOB_SOURCE_TYPES as readonly string[]).includes(value);
+}
 
 import type { EducationLevel } from './education';
 
@@ -233,9 +250,12 @@ export interface MatchProfile {
 
 // ---------------------------------------------------------------- jobs
 
-/** A listing as produced by an ingestion adapter, before dedupe/persistence. */
+/**
+ * A listing as produced by an ingestion adapter (or captured by the browser
+ * extension), before dedupe/persistence.
+ */
 export interface IngestedJob {
-  source_type: JobSourceType;
+  source_type: JobOrigin;
   source_name: string;
   external_id: string | null;
   title: string;
@@ -311,7 +331,7 @@ export interface JobSource {
  * another API-key board), no code is needed — add a row to `job_sources` from
  * the Settings UI. To add a genuinely new source TYPE:
  *   1. add the type to JOB_SOURCE_TYPES above and to the `job_source_type`
- *      Postgres enum via a migration
+ *      Postgres enum via a migration (JOB_ORIGINS picks it up automatically)
  *   2. create src/lib/ingestion/adapters/<name>.ts exporting a JobSourceAdapter
  *   3. register it in src/lib/ingestion/registry.ts
  * Nothing else needs to change — the runner, normalizer, dedupe, scoring and
@@ -421,7 +441,7 @@ export interface FeedItem {
   salary_period: SalaryPeriod;
   description: string | null;
   url: string;
-  source_type: JobSourceType;
+  source_type: JobOrigin;
   source_name: string | null;
   posted_at: string | null;
   first_seen_at: string;

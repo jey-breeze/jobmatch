@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/lib/db';
-import type { IngestedJob } from '@/lib/types';
+import { isJobSourceType, type IngestedJob } from '@/lib/types';
 import { dealbreakerFlags } from '@/lib/matching/features';
 import { extractJobFacts } from './job-facts';
 import { fingerprint } from './normalize';
@@ -159,6 +159,12 @@ async function runOneSource(
   const runAt = new Date().toISOString();
 
   try {
+    // The enum also carries job origins that aren't feeds ('extension'); a
+    // check constraint keeps those out of job_sources, and this narrows the
+    // type to match. Hitting it is recorded as the source's run error.
+    if (!isJobSourceType(source.type)) {
+      throw new Error(`"${source.type}" is a job origin, not a runnable source type`);
+    }
     const adapter = getAdapter(source.type);
     const config = toConfigRecord(source.config);
 
