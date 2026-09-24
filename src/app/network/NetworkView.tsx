@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { ZoneBubble } from '@/components/ZoneBubble';
 import type { Contact, ContactInteraction } from '@/lib/types';
 import { addInteraction, deleteContact, setFollowUp, updateContact } from './actions';
+import { withNewContacts } from './contacts';
 import { ContactRow } from './ContactRow';
 import { Toast } from './Toast';
 import { groupContacts, nextFollowUpDate, followUpChip, type NextFollowUpKey } from './follow-up';
@@ -32,6 +33,7 @@ export function NetworkView({
   today: string;
 }) {
   const [list, setList] = useState(initial);
+  const [seenInitial, setSeenInitial] = useState(initial);
   const [movedId, setMovedId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; nonce: number } | null>(null);
   const [, startTransition] = useTransition();
@@ -39,16 +41,15 @@ export function NetworkView({
   // Quick-add lives as a sibling and creates contacts through a server action
   // that revalidates this route. That refreshes the `initial` prop but not this
   // component's local list (useState snapshots only its first value), so a
-  // newly added contact would otherwise not appear until a full reload. Merge
-  // in any contact the server now knows about that the local list does not,
-  // newest-first, without disturbing the optimistic state of rows already here.
-  useEffect(() => {
-    setList((cur) => {
-      const known = new Set(cur.map((e) => e.contact.id));
-      const added = initial.filter((e) => !known.has(e.contact.id));
-      return added.length > 0 ? [...added, ...cur] : cur;
-    });
-  }, [initial]);
+  // newly added contact would otherwise not appear until a full reload. When
+  // the prop changes, merge in any contact the server now knows about that the
+  // local list does not, newest-first, without disturbing the optimistic state
+  // of rows already here. Done during render, React's pattern for adjusting
+  // state when a prop changes, rather than in an effect that renders twice.
+  if (initial !== seenInitial) {
+    setSeenInitial(initial);
+    setList(withNewContacts(list, initial));
+  }
 
   function showToast(message: string) {
     const nonce = (toast?.nonce ?? 0) + 1;
