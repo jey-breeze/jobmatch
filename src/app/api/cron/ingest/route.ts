@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
 import { createClient } from '@/lib/supabase/server';
-import { pruneExpiredJobs, reconcileOpenJobs, runIngestionForUser } from '@/lib/ingestion/runner';
+import { pruneExpiredJobs, reconcileUnownedJobs, runIngestionForUser } from '@/lib/ingestion/runner';
 import { EVENT_RETENTION_DAYS } from '@/lib/analytics/events';
 import { scoreNewJobsForUser } from '@/lib/matching/score';
 import { isLlmEnabled } from '@/lib/llm';
@@ -111,11 +111,14 @@ export async function GET(request: NextRequest) {
   }
 
   // Close stale jobs once per cycle, after all fetching. Global, so it runs
-  // here (the cron) rather than inside the per-user loop (§2b).
+  // here (the cron) rather than inside the per-user loop (§2b). Only jobs no
+  // board can vouch for close on time here (docs/INGEST-PLAN.md): the
+  // GitHub ingest closes board jobs by listing, and running the old rule here
+  // would close the jobs of boards that run hasn't reached yet.
   let closed = 0;
   let reconcileError: string | undefined;
   try {
-    closed = await reconcileOpenJobs(supabase);
+    closed = await reconcileUnownedJobs(supabase);
   } catch (err) {
     reconcileError = err instanceof Error ? err.message : String(err);
   }

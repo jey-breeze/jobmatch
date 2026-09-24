@@ -1,4 +1,5 @@
 import type { IngestedJob, JobSourceAdapter, RemoteMode, SourceConfigField } from '@/lib/types';
+import { FetchError } from '@/lib/types';
 import {
   extractSalaryFromDescription,
   inferRemoteModeFrom,
@@ -61,6 +62,7 @@ export const leverAdapter: JobSourceAdapter = {
   label: 'Lever',
   description: 'Direct-from-company listings hosted on Lever. Add one source per company slug.',
   keyless: true,
+  listsWholeBoard: true,
   configFields,
   async fetchJobs(config, ctx): Promise<IngestedJob[]> {
     const company = config.company?.trim();
@@ -74,7 +76,7 @@ export const leverAdapter: JobSourceAdapter = {
 
     const res = await ctx.fetch(`https://api.lever.co/v0/postings/${encodeURIComponent(company)}?mode=json`);
     if (!res.ok) {
-      throw new Error(`Lever: request failed with status ${res.status} for company "${company}"`);
+      throw new FetchError(`Lever: request failed with status ${res.status} for company "${company}"`, res.status);
     }
 
     const data = (await res.json()) as unknown;

@@ -12,6 +12,7 @@ vi.mock('../registry', () => {
     label: 'fake',
     description: 'fake',
     keyless: true,
+    listsWholeBoard: true,
     configFields: [],
     async fetchJobs(): Promise<IngestedJob[]> {
       return [];

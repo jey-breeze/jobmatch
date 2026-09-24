@@ -1,4 +1,5 @@
 import type { IngestedJob, JobSourceAdapter, RemoteMode, SourceConfigField } from '@/lib/types';
+import { FetchError } from '@/lib/types';
 import {
   extractSalaryFromDescription,
   inferRemoteModeFrom,
@@ -122,6 +123,7 @@ export const ashbyAdapter: JobSourceAdapter = {
   label: 'Ashby',
   description: 'Direct-from-company listings hosted on Ashby. Add one source per job board name.',
   keyless: true,
+  listsWholeBoard: true,
   configFields,
   async fetchJobs(config, ctx): Promise<IngestedJob[]> {
     const boardName = config.board_name?.trim();
@@ -134,7 +136,7 @@ export const ashbyAdapter: JobSourceAdapter = {
       `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(boardName)}?includeCompensation=true`,
     );
     if (!res.ok) {
-      throw new Error(`Ashby: request failed with status ${res.status} for board "${boardName}"`);
+      throw new FetchError(`Ashby: request failed with status ${res.status} for board "${boardName}"`, res.status);
     }
 
     const data = (await res.json()) as AshbyResponse;

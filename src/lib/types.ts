@@ -358,12 +358,36 @@ export interface JobSourceAdapter {
   description: string;
   /** Whether this source works with no credentials. */
   keyless: boolean;
+  /**
+   * Whether one fetch returns every posting the board currently lists (a whole
+   * ATS board in one response), as opposed to a capped or paged slice (Workday
+   * returns the newest few hundred) or a feed with no notion of a board. Only
+   * whole-board sources can close jobs by comparing listings: a job their
+   * listing no longer includes is gone (docs/INGEST-PLAN.md). Everything else
+   * closes on the 5-day time rule.
+   */
+  listsWholeBoard: boolean;
   configFields: SourceConfigField[];
   /** Fetch listings. Must throw on hard failure; the runner records the error. */
   fetchJobs(
     config: Record<string, string>,
     ctx: AdapterContext,
   ): Promise<IngestedJob[]>;
+}
+
+/**
+ * An HTTP failure from a job board, with its status, so the runner can tell a
+ * board that is gone (404) from one having a bad moment (5xx, 429). Adapters
+ * throw it for a non-OK response; anything else stays a plain Error.
+ */
+export class FetchError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'FetchError';
+  }
 }
 
 export interface AdapterContext {
@@ -377,9 +401,10 @@ export interface AdapterContext {
   limit: number;
   /**
    * When this source last ran. Informational only: never use it to drop
-   * postings. Staleness (`reconcileOpenJobs`) closes any job no source has
-   * reported for a few days, so a source must report every posting it still
-   * lists, old or new. Skipping older ones closed live jobs (found 2026-09-23).
+   * postings. A whole-board source's jobs close when its listing no longer
+   * includes them, and other jobs close when nobody has reported them for a
+   * few days, so a source must report every posting it still lists, old or
+   * new. Skipping older ones closed live jobs (found 2026-09-23).
    */
   since?: string;
   fetch: typeof fetch;

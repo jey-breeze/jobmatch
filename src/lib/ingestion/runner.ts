@@ -1,10 +1,36 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/lib/db';
-import { isJobSourceType, type IngestedJob } from '@/lib/types';
+import { FetchError, isJobSourceType, type IngestedJob, type JobSourceType } from '@/lib/types';
 import { dealbreakerFlags } from '@/lib/matching/features';
 import { extractJobFacts } from './job-facts';
 import { fingerprint } from './normalize';
-import { getAdapter } from './registry';
+import { ADAPTERS, getAdapter } from './registry';
+
+/**
+ * Whether a run closes the jobs a board no longer lists (docs/INGEST-PLAN.md):
+ * `off` never, `shadow` works out what it would close and only reports it,
+ * `on` closes them.
+ */
+export const CLOSE_MODES = ['off', 'shadow', 'on'] as const;
+export type CloseMode = (typeof CLOSE_MODES)[number];
+
+export function parseCloseMode(value: string | undefined): CloseMode {
+  return (CLOSE_MODES as readonly string[]).includes(value ?? '') ? (value as CloseMode) : 'shadow';
+}
+
+/** What closing did for one board. */
+export interface BoardClose {
+  mode: 'shadow' | 'on';
+  /** The board's open jobs before this run's close. */
+  openOwned: number;
+  /** Jobs its listing no longer includes. */
+  wouldClose: number;
+  /** Jobs actually closed (0 in shadow mode or while held). */
+  closed: number;
+  /** A mass close held until a second fetch agrees. */
+  held: boolean;
+  error?: string;
+}
 
 export interface IngestSourceResult {
   sourceId: string;
@@ -12,6 +38,16 @@ export interface IngestSourceResult {
   fetched: number;
   inserted: number;
   error?: string;
+  /** HTTP status of a failed board fetch, when the board answered. */
+  status?: number;
+  close?: BoardClose;
+}
+
+/** Source types whose jobs close by board (their adapters return whole boards). */
+export function wholeBoardTypes(): JobSourceType[] {
+  return Object.values(ADAPTERS)
+    .filter((a) => a.listsWholeBoard)
+    .map((a) => a.type);
 }
 
 /**
@@ -94,7 +130,7 @@ export interface GlobalIngestRun {
  */
 export async function runIngestionForGlobalSources(
   supabase: SupabaseClient<Database>,
-  opts?: { limitPerSource?: number; deadline?: number; now?: () => number },
+  opts?: { limitPerSource?: number; deadline?: number; now?: () => number; closeMode?: CloseMode },
 ): Promise<GlobalIngestRun> {
   const limitPerSource = opts?.limitPerSource ?? DEFAULT_LIMIT_PER_SOURCE;
   const now = opts?.now ?? Date.now;
@@ -123,7 +159,7 @@ export async function runIngestionForGlobalSources(
   const results: IngestSourceResult[] = [];
   for (const source of sources) {
     if (opts?.deadline !== undefined && now() >= opts.deadline) break;
-    results.push(await runOneSource(supabase, source, limitPerSource));
+    results.push(await runOneSource(supabase, source, limitPerSource, { closeMode: opts?.closeMode ?? 'off' }));
   }
   return { results, notReached: sources.length - results.length };
 }
@@ -137,7 +173,39 @@ export async function runIngestionForGlobalSources(
 const POSTGREST_PAGE_SIZE = 1000;
 
 /**
- * Closes jobs no source has produced within the staleness window (§2b). Global,
+ * The 5-day rule for jobs no board can vouch for (docs/INGEST-PLAN.md): open
+ * jobs not seen for `staleDays` whose owner isn't an active global whole-board
+ * source (aggregators, user-added sources, Workday, captures, jobs with no
+ * company). Whole-board jobs close by listing instead (`runOneSource`). Batched
+ * in the database like `reconcileOpenJobs`; a deadline stops it between
+ * batches. Returns the count closed.
+ */
+export async function reconcileUnownedJobs(
+  supabase: SupabaseClient<Database>,
+  staleDays: number = DEFAULT_STALE_DAYS,
+  opts?: { deadline?: number; now?: () => number },
+): Promise<number> {
+  const now = opts?.now ?? Date.now;
+  const types = wholeBoardTypes();
+  let closed = 0;
+  for (let i = 0; i < 2_000; i++) {
+    if (opts?.deadline !== undefined && now() >= opts.deadline) break;
+    const { data, error } = await supabase.rpc('reconcile_unowned_jobs_batch', {
+      p_stale_days: staleDays,
+      p_batch: RECONCILE_BATCH,
+      p_whole_board_types: types,
+    });
+    if (error) throw new Error(`reconcile (unowned) batch failed: ${error.message}`);
+    const n = typeof data === 'number' ? data : 0;
+    closed += n;
+    if (n < RECONCILE_BATCH) break;
+  }
+  return closed;
+}
+
+/**
+ * The old rule, kept for shadow mode and removed in PR 6 of the ingest plan:
+ * closes jobs no source has produced within the staleness window (§2b). Global,
  * not per-user — the `jobs` table is shared — so call this once per ingest
  * cycle, after the fetch, not inside a per-user loop. Returns the count closed.
  * Service-role only (the RPC is locked down).
@@ -183,12 +251,20 @@ function toConfigRecord(config: Json): Record<string, string> {
   return result;
 }
 
+/**
+ * Fetches one board, writes its postings, and (for global whole-board sources,
+ * when `closeMode` isn't off) closes the jobs its listing no longer includes.
+ * The close runs only after the fetch and every write for the board
+ * succeeded: a board that failed anywhere closes nothing.
+ */
 export async function runOneSource(
   supabase: SupabaseClient<Database>,
   source: JobSourceRow,
   limitPerSource: number,
+  opts?: { closeMode?: CloseMode },
 ): Promise<IngestSourceResult> {
   const runAt = new Date().toISOString();
+  const closeMode = opts?.closeMode ?? 'off';
 
   try {
     // The enum also carries job origins that aren't feeds ('extension'); a
@@ -212,34 +288,111 @@ export async function runOneSource(
     const inserted = await upsertJobs(supabase, insert, companyId);
     const refreshed = await touchJobs(supabase, touch, companyId);
 
-    await supabase
-      .from('job_sources')
-      .update({
-        last_run_at: runAt,
-        last_run_status: 'ok',
-        last_run_message:
-          `Fetched ${fetched}, inserted ${inserted} new.` +
-          (touch.length ? ` ${refreshed} of ${touch.length} past the cap kept open.` : ''),
-        last_run_job_count: inserted,
-      })
-      .eq('id', source.id);
+    // Every write succeeded, so the listing is trustworthy: close what it no
+    // longer includes. A close failure is reported but doesn't fail the board;
+    // its postings were written, and the next run tries the close again.
+    const close =
+      closeMode !== 'off' && source.user_id === null && adapter.listsWholeBoard
+        ? await closeUnlisted(supabase, source.id, listedFingerprints(ingested), closeMode)
+        : undefined;
 
-    return { sourceId: source.id, name: source.name, fetched, inserted };
+    await recordRun(supabase, source.id, {
+      last_run_at: runAt,
+      last_run_status: 'ok',
+      last_run_message:
+        `Fetched ${fetched}, inserted ${inserted} new.` +
+        (touch.length ? ` ${refreshed} of ${touch.length} past the cap kept open.` : '') +
+        (close ? ` ${closeSummary(close)}` : ''),
+      last_run_job_count: inserted,
+      last_success_at: runAt,
+      last_listed_count: fetched,
+      fail_streak: 0,
+      first_error_at: null,
+    });
+
+    return { sourceId: source.id, name: source.name, fetched, inserted, ...(close ? { close } : {}) };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    const status = err instanceof FetchError ? err.status : undefined;
 
-    await supabase
-      .from('job_sources')
-      .update({
-        last_run_at: runAt,
-        last_run_status: 'error',
-        last_run_message: message,
-        last_run_job_count: 0,
-      })
-      .eq('id', source.id);
+    await recordRun(supabase, source.id, {
+      last_run_at: runAt,
+      last_run_status: 'error',
+      last_run_message: message,
+      last_run_job_count: 0,
+      fail_streak: (source.fail_streak ?? 0) + 1,
+      first_error_at: source.first_error_at ?? runAt,
+    });
 
-    return { sourceId: source.id, name: source.name, fetched: 0, inserted: 0, error: message };
+    return {
+      sourceId: source.id,
+      name: source.name,
+      fetched: 0,
+      inserted: 0,
+      error: message,
+      ...(status !== undefined ? { status } : {}),
+    };
   }
+}
+
+/** Writes a board's run record; a failure is logged, never thrown. */
+async function recordRun(
+  supabase: SupabaseClient<Database>,
+  sourceId: string,
+  update: Database['public']['Tables']['job_sources']['Update'],
+): Promise<void> {
+  const { error } = await supabase.from('job_sources').update(update).eq('id', sourceId);
+  if (error) console.error(`[ingest] recording the run for source ${sourceId} failed: ${error.message}`);
+}
+
+/** Every posting the board listed, by fingerprint (inserted or only refreshed). */
+export function listedFingerprints(jobs: IngestedJob[]): string[] {
+  return [...new Set(jobs.filter((j) => j.title?.trim() && j.company?.trim()).map(fingerprint))];
+}
+
+/** Calls per board, at up to 500 closed each: a 25,000-job board is the ceiling. */
+const MAX_CLOSE_CALLS = 50;
+
+/**
+ * Closes (or, in shadow mode, counts) a board's open jobs that its listing
+ * no longer includes, through `close_board_unlisted`, which holds a mass
+ * close until a second fetch agrees and closes at most 500 rows a call.
+ */
+async function closeUnlisted(
+  supabase: SupabaseClient<Database>,
+  sourceId: string,
+  listed: string[],
+  mode: 'shadow' | 'on',
+): Promise<BoardClose> {
+  const result: BoardClose = { mode, openOwned: 0, wouldClose: 0, closed: 0, held: false };
+  for (let call = 0; call < MAX_CLOSE_CALLS; call++) {
+    const { data, error } = await supabase.rpc('close_board_unlisted', {
+      p_source_id: sourceId,
+      p_fingerprints: listed,
+      p_dry_run: mode === 'shadow',
+    });
+    const row = data?.[0];
+    if (error || !row) {
+      const message = error?.message ?? 'no result';
+      console.error(`[ingest] closing unlisted jobs for source ${sourceId} failed: ${message}`);
+      return { ...result, error: message };
+    }
+    if (call === 0) {
+      result.openOwned = row.open_owned;
+      result.wouldClose = row.would_close;
+    }
+    result.closed += row.closed;
+    result.held = row.held;
+    if (mode === 'shadow' || row.held || row.remaining <= 0 || row.closed === 0) break;
+  }
+  return result;
+}
+
+function closeSummary(close: BoardClose): string {
+  if (close.error) return `Closing failed: ${close.error}`;
+  if (close.held) return `Held a close of ${close.wouldClose} of ${close.openOwned} open jobs until a second fetch agrees.`;
+  if (close.mode === 'shadow') return `Would close ${close.wouldClose} no longer listed (shadow).`;
+  return `Closed ${close.closed} no longer listed.`;
 }
 
 /**

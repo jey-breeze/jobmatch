@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
-import { DEFAULT_STALE_DAYS, reconcileOpenJobs, staleCutoff } from '../runner';
+import { DEFAULT_STALE_DAYS, reconcileOpenJobs, reconcileUnownedJobs, staleCutoff } from '../runner';
 
 describe('staleCutoff', () => {
   it('looks back the stale window from now', () => {
@@ -74,5 +74,35 @@ describe('reconcileOpenJobs', () => {
       rpc: async () => ({ data: null, error: { message: 'boom' } }),
     } as unknown as SupabaseClient<Database>;
     await expect(reconcileOpenJobs(client, DEFAULT_STALE_DAYS)).rejects.toThrow('boom');
+  });
+});
+
+describe('reconcileUnownedJobs', () => {
+  it('passes the whole-board types, drains in batches, and stops at its deadline', async () => {
+    const calls: Array<{ name: string; types: unknown }> = [];
+    let remaining = 1300;
+    const client = {
+      rpc: async (name: string, args: { p_batch: number; p_whole_board_types: unknown }) => {
+        calls.push({ name, types: args.p_whole_board_types });
+        const n = Math.min(args.p_batch, remaining);
+        remaining -= n;
+        return { data: n, error: null };
+      },
+    } as unknown as SupabaseClient<Database>;
+
+    expect(await reconcileUnownedJobs(client, DEFAULT_STALE_DAYS)).toBe(1300);
+    expect(calls.every((c) => c.name === 'reconcile_unowned_jobs_batch')).toBe(true);
+    expect((calls[0].types as string[]).slice().sort()).toEqual(['ashby', 'greenhouse', 'lever']);
+
+    remaining = 5000;
+    calls.length = 0;
+    let minute = 0;
+    await reconcileUnownedJobs(client, DEFAULT_STALE_DAYS, { deadline: 60_000, now: () => (minute++) * 60_000 });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('surfaces an RPC error', async () => {
+    const client = { rpc: async () => ({ data: null, error: { message: 'boom' } }) } as unknown as SupabaseClient<Database>;
+    await expect(reconcileUnownedJobs(client)).rejects.toThrow('boom');
   });
 });

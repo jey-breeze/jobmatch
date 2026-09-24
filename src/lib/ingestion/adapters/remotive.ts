@@ -40,6 +40,7 @@ export const remotiveAdapter: JobSourceAdapter = {
   label: 'Remotive',
   description: 'Curated remote job board covering software, marketing, design and more. No API key required.',
   keyless: true,
+  listsWholeBoard: false,
   configFields,
   async fetchJobs(config, ctx): Promise<IngestedJob[]> {
     const params = new URLSearchParams();
