@@ -14,7 +14,15 @@ export interface IngestSourceResult {
   error?: string;
 }
 
-const DEFAULT_LIMIT_PER_SOURCE = 50;
+/**
+ * Postings a source inserts per run, newest first; the rest of a bigger board
+ * is only kept open (`touch_jobs`), never added. Raised from 50 to 500 on
+ * 2026-09-24: at 50, 762 boards were cut short and about 69k listed roles
+ * never reached the index. At 500 only 32 boards are cut (the largest lists
+ * about 5,000) and the index can hold about 172k of the 196k roles boards list,
+ * roughly 300 MB more at ~4.4 KB a row, which the Supabase Pro plan absorbs.
+ */
+export const DEFAULT_LIMIT_PER_SOURCE = 500;
 
 /**
  * Default staleness window for closing jobs, in days. Set to roughly 2x the
@@ -349,16 +357,24 @@ export async function upsertJobs(
     })(),
   }));
 
-  const { data, error } = await supabase.rpc('ingest_jobs', {
-    p_jobs: rows as unknown as Json,
-  });
-
-  if (error) {
-    throw new Error(`ingest_jobs failed: ${error.message}`);
+  // Chunked so one big board is several short statements rather than one long
+  // one: 500 rows measured 0.7 s, but the jobs table has been slow when cold
+  // (see RECONCILE_BATCH), and PostgREST ends a statement at 8 s.
+  let inserted = 0;
+  for (let i = 0; i < rows.length; i += INGEST_BATCH) {
+    const { data, error } = await supabase.rpc('ingest_jobs', {
+      p_jobs: rows.slice(i, i + INGEST_BATCH) as unknown as Json,
+    });
+    if (error) {
+      throw new Error(`ingest_jobs failed: ${error.message}`);
+    }
+    inserted += typeof data === 'number' ? data : 0;
   }
-
-  return typeof data === 'number' ? data : 0;
+  return inserted;
 }
+
+/** Jobs per `ingest_jobs` call. */
+const INGEST_BATCH = 200;
 
 /** Postings older than this are dropped once nothing references them. */
 export const DEFAULT_RETENTION_DAYS = 90;

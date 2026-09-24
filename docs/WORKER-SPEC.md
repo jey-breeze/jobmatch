@@ -190,7 +190,8 @@ cancelled mid-run and the next one should pick up cleanly.
 ### Limits
 Raise `DEFAULT_LIMIT_PER_SOURCE` from 50 for company boards — most have well
 under 200 open roles and there's no reason to truncate. Keep a cap for aggregator
-sources (Muse, RemoteOK), which are effectively unbounded.
+sources (Muse, RemoteOK), which are effectively unbounded. (Done 2026-09-24: 500
+for every source; the aggregators list far fewer than that.)
 
 ---
 

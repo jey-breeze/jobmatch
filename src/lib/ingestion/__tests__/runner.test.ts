@@ -20,7 +20,7 @@ vi.mock('../registry', () => {
   return { getAdapter: () => fakeAdapter };
 });
 
-import { runIngestionForGlobalSources } from '../runner';
+import { DEFAULT_LIMIT_PER_SOURCE, runIngestionForGlobalSources, splitForCap, upsertJobs } from '../runner';
 
 type JobSourceRow = Database['public']['Tables']['job_sources']['Row'];
 
@@ -121,5 +121,68 @@ describe('runIngestionForGlobalSources', () => {
 
     expect(rangeCalls).toEqual([[0, 999]]);
     expect(results).toHaveLength(3);
+  });
+});
+
+function job(i: number): IngestedJob {
+  return {
+    source_type: 'greenhouse',
+    source_name: 'acme',
+    external_id: String(i),
+    title: `Role ${i}`,
+    company: 'Acme',
+    location: 'Remote',
+    remote_mode: 'remote',
+    salary_min: null,
+    salary_max: null,
+    salary_currency: null,
+    description: 'A role.',
+    url: `https://example.com/jobs/${i}`,
+    posted_at: new Date(Date.UTC(2026, 8, 1) + i * 60_000).toISOString(),
+  };
+}
+
+describe('the per-source cap', () => {
+  it('is 500 postings a run', () => {
+    expect(DEFAULT_LIMIT_PER_SOURCE).toBe(500);
+  });
+
+  it('inserts the newest 500 of a bigger board and only keeps the rest open', () => {
+    const jobs = Array.from({ length: 620 }, (_, i) => job(i));
+    const { insert, touch } = splitForCap(jobs, DEFAULT_LIMIT_PER_SOURCE);
+    expect(insert).toHaveLength(500);
+    expect(touch).toHaveLength(120);
+    // Newest first: the latest posting is inserted, the oldest only touched.
+    expect(insert[0].external_id).toBe('619');
+    expect(touch.at(-1)?.external_id).toBe('0');
+  });
+});
+
+describe('upsertJobs', () => {
+  it('writes a big board in chunks of 200 and adds up what each inserted', async () => {
+    const calls: number[] = [];
+    const client = {
+      rpc: vi.fn((_name: string, args: { p_jobs: unknown[] }) => {
+        calls.push(args.p_jobs.length);
+        return Promise.resolve({ data: args.p_jobs.length - 1, error: null });
+      }),
+    } as unknown as SupabaseClient<Database>;
+
+    const inserted = await upsertJobs(client, Array.from({ length: 500 }, (_, i) => job(i)), null);
+
+    expect(calls).toEqual([200, 200, 100]);
+    expect(inserted).toBe(497);
+  });
+
+  it('stops at the first failed chunk', async () => {
+    let n = 0;
+    const client = {
+      rpc: vi.fn(() => Promise.resolve(n++ === 1 ? { data: null, error: { message: 'timeout' } } : { data: 200, error: null })),
+    } as unknown as SupabaseClient<Database>;
+
+    await expect(upsertJobs(client, Array.from({ length: 500 }, (_, i) => job(i)), null)).rejects.toThrow(
+      'ingest_jobs failed: timeout',
+    );
+    expect(n).toBe(2);
   });
 });
