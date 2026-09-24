@@ -103,3 +103,30 @@ export function scoreBandOf(score: number): 'strong' | 'good' | 'low' {
   if (score >= SCORE_BANDS.good) return 'good';
   return 'low';
 }
+
+// ---------------------------------------------------------------- tailoring
+
+/** File formats the extension's tailor returns. */
+export const RESUME_FORMATS = ['pdf', 'docx'] as const;
+export type ResumeFormat = (typeof RESUME_FORMATS)[number];
+
+/** How much the tailor changes: light edits, or a full rewrite. */
+export const TAILOR_MODES = ['polish', 'rewrite'] as const;
+export type TailorModeChoice = (typeof TAILOR_MODES)[number];
+
+/**
+ * Why POST /api/ext/tailor refused, for the popup to act on: `upgrade` offers
+ * Pro, `no_resume` links to the résumé upload, `not_found` means save the job
+ * first, `limit` is a spent allowance.
+ */
+export type TailorFailureCode = 'upgrade' | 'not_found' | 'no_resume' | 'unavailable' | 'limit' | 'tailor_failed';
+
+/**
+ * A 200 from POST /api/ext/tailor is the file itself (PDF or DOCX bytes, with
+ * Content-Disposition naming it). These headers carry the rest.
+ */
+export const TAILOR_HEADERS = {
+  filename: 'X-Weave-Filename',
+  atsScore: 'X-Weave-Ats-Score',
+  documentId: 'X-Weave-Document-Id',
+} as const;
