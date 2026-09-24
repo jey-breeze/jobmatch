@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
+import { CAPTURED_ORIGIN } from '@/lib/types';
 
 /**
  * Counts behind the onboarding live-match panel.
@@ -151,7 +152,9 @@ export async function getIndexSize(supabase: SupabaseClient<Database>): Promise<
   const { count, error } = await supabase
     .from('jobs')
     .select('id', { count: 'exact', head: true })
-    .eq('is_open', true);
+    .eq('is_open', true)
+    // Captured jobs are private to whoever captured them (see CAPTURED_ORIGIN).
+    .neq('source_type', CAPTURED_ORIGIN);
 
   if (error) {
     // The panel must never show 0 — a zero here would read as "no jobs exist"

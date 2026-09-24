@@ -96,6 +96,28 @@ export function canonicalJobUrl(input: string): string | null {
   return url.toString();
 }
 
+/**
+ * Every form a stored URL for this posting is known to take. Feeds store URLs
+ * as they gave them, not canonicalized (USAJOBS rows carry an explicit ":443"),
+ * so the lookup by URL tries each form, plus the page's own URL as captured.
+ */
+export function urlLookupVariants(canonical: string, pageUrl?: string): string[] {
+  const variants = new Set<string>([canonical]);
+  const url = new URL(canonical);
+  const path = url.pathname;
+  const slashed = path === '/' || url.search ? null : `${path}/`;
+  const defaultPort = url.protocol === 'https:' ? '443' : '80';
+  const withPort = (p: string) => `${url.protocol}//${url.hostname}:${defaultPort}${p}${url.search}`;
+
+  if (slashed) variants.add(`${url.protocol}//${url.host}${slashed}${url.search}`);
+  if (!url.port) {
+    variants.add(withPort(path));
+    if (slashed) variants.add(withPort(slashed));
+  }
+  if (pageUrl?.trim()) variants.add(pageUrl.trim());
+  return [...variants];
+}
+
 function hostOf(url: string): string {
   return new URL(url).hostname.replace(/^www\./, '');
 }
