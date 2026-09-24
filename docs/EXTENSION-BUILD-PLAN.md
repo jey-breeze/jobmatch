@@ -638,7 +638,7 @@ unchanged** (this module is shared).
 **Verified live:** granting Pro to the owner's account made the server report
 Pro and allow extension tailoring; granting beta reverted it (left on beta).
 
-### Step 2.2 — Refactor the tailor to accept an explicit user
+### Step 2.2 — Refactor the tailor to accept an explicit user ✅
 **Goal.** Make the tailor callable from a token-authed route without a cookie.
 **Files.** In `src/app/studio/resume/actions.ts`, extract the core into
 `tailorResumeForUser(supabase, userId, jobId, mode): Promise<TailorResult |
@@ -647,6 +647,21 @@ existing `'use server' tailorResume(jobId, mode)` becomes a thin wrapper that
 resolves the user and calls the core.
 **Acceptance.** The web résumé builder is unchanged; the core is callable with an
 explicit `userId` + a service client.
+
+**Built.** `tailorResumeForUser(supabase, userId, jobId, mode)` lives in
+**`src/lib/resume/tailor.ts`** (server-only), not in `actions.ts`: every export
+of a `'use server'` file is a Server Action the browser can call, so a core
+taking a user id there would let any signed-in user tailor as anyone. The
+types (`TailorContent` and friends) and the two tailor prompt builders moved
+with it; `actions.ts` re-exports the types, so `TailorClient` is untouched, and
+`tailorResume` resolves the session user and calls the core. Checked
+byte-for-byte against the previous file: the prompts, types and tailor body are
+identical apart from `user.id` becoming `userId`.
+**Verified live** with the service client and the owner's id (the route's
+shape): a full polish tailor for the top match (5 roles, 14 bullets, ATS 72),
+saved to that user's documents (draft deleted after); an unknown user id got
+"No resume found", not anyone's data. **It took 53 s.** Step 2.4 sets an
+explicit `maxDuration` (120) and the popup needs a patient loading state.
 
 ### Step 2.3 — Shared résumé renderers (DOCX extracted, PDF new)
 **Goal.** Produce real PDF/DOCX bytes from `TailorContent`, callable server-side.
