@@ -39,18 +39,19 @@ and the interview coach (`/studio/coach`) are built.
 
 ## Operational watch
 
-**Database size.** 705 MB on 2026-09-23, `jobs` 677 MB of it (156k rows,
-mostly descriptions). Supabase is on the **Pro plan** since 2026-09-24, so the
-free plan's 500 MB ceiling that forced the August incident no longer applies;
-storage is now a cost, not a wall. The incident's
-`default_transaction_read_only = 'off'` override is no longer set (checked
-2026-09-24), so Supabase's own full-disk guard is back.
+**Database size.** 864 MB on 2026-09-24, `jobs` 836 MB of it (189k rows,
+mostly descriptions). Supabase is on the **Pro plan** since 2026-09-24: 8 GB
+is included and each GB past it is cheap, so the free plan's 500 MB ceiling
+that forced the August incident no longer applies; storage is a cost, not a
+wall. The incident's `default_transaction_read_only = 'off'` override is no
+longer set (checked 2026-09-24), so Supabase's own full-disk guard is back.
 
-What that changes: the per-source insert cap (Deferred, "Raise the per-source
-insert cap") is now a pure cost call. Deleting old postings stays **rejected**
-on evidence grounds (too few decisions to know what age stops mattering, and
-deletion can't be undone); archiving descriptions to Storage remains the
-non-destructive lever if cost matters.
+The per-source insert cap went from 50 to 500 postings a run on 2026-09-24
+(`DEFAULT_LIMIT_PER_SOURCE` in `runner.ts`, where the numbers are), expected to
+add roughly 70k rows and 300 MB as boards are next fetched. Deleting old
+postings stays **rejected** on evidence grounds (too few decisions to know what
+age stops mattering, and deletion can't be undone); archiving descriptions to
+Storage remains the non-destructive lever if cost matters.
 
 **Migration history gap.** 32 migrations were applied directly through the
 Supabase MCP between 2026-08-19 and 2026-08-25 and are **not** in
@@ -177,27 +178,14 @@ ad blockers without a server-side proxy, and identity stitching via
 The argument for keeping anything in Postgres is **score at decision**. It
 needs a join to `job_matches` and no external tool can do it.
 
-### Raise the per-source insert cap
-
-Each source inserts at most its newest 50 postings per run
-(`DEFAULT_LIMIT_PER_SOURCE`); the rest of a big board is only refreshed if
-already known (`touch_jobs`), never added. Sampled 2026-09-23 over 60 random
-global sources: median board 7 open jobs, mean 28, 4 of 60 over 50 (81, 197,
-405, 439). Scaled to ~7,900 sources that is roughly 220k live postings, against
-about 97k reachable under the cap. Lifting it would add on the order of 120k
-rows, very roughly 500 MB at today's ~4.4 KB a row, and more daily writes.
-
-**Revisit when** storage headroom is confirmed (see Database size) or users on
-big employers' boards are missing roles. It is one constant in `runner.ts`.
-
 ### Archive descriptions to object storage
 
 Move `jobs.description` for older postings into Supabase Storage, leaving the
-row and the metadata. Not deletion, nothing lost, and Storage is a separate
-1 GB quota. This is the non-destructive answer to the disk ceiling.
+row and the metadata. Not deletion, nothing lost. This was the answer to the
+free plan's disk ceiling; on Pro it's only a cost lever.
 
-**Revisit when** disk headroom gets uncomfortable, which on current growth is
-weeks not months.
+**Revisit when** the database nears the plan's 8 GB and the overage is worth
+engineering away.
 
 ---
 
