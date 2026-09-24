@@ -156,14 +156,18 @@ structured description yields to the fuller page text.
 interpretation, and the server re-runs `interpretPage` — so extraction improves by
 deploying Weave, not by shipping an extension update through store review.
 
-### Step 1.2 — Add an `extension` job source (migration)
-**Goal.** A captured job is attributable and never confused with an ingested feed.
-**Why.** `jobs.source_type` is the `job_source_type` enum
-(`remotive | remoteok | greenhouse | lever | ashby | adzuna | usajobs |
-linkedin_email`) — there is no manual/capture value today.
-**Files.** migration adding `'extension'` to the `job_source_type` enum; regen
-`src/lib/db.ts`. `source_name` carries the page host.
-**Acceptance.** A `jobs` row can be written with `source_type = 'extension'`.
+### Step 1.2 — Add an `extension` job source (migration) ✅
+**Built.** Migration `20260924000100_extension_job_source` adds `'extension'` to
+the `job_source_type` enum. That enum is both a job's **origin**
+(`jobs.source_type`) and a runnable feed's **type** (`job_sources.type`), and
+there is no extension feed, so a check constraint (`job_sources_type_is_a_feed`)
+keeps `'extension'` out of `job_sources`. In code, `JOB_SOURCE_TYPES` stays the
+runnable feeds (registry, Settings); new `JOB_ORIGINS` = feeds + `'extension'`
+types `IngestedJob` and `FeedItem`; `isJobSourceType` narrows DB values before
+the runner looks up an adapter. `ingest_jobs` reads the enum, so it accepts
+extension jobs unchanged. `source_name` will carry the page host.
+**Verified live.** A `jobs` row writes with `source_type 'extension'` (in a
+rolled-back transaction); a `job_sources` row with type `'extension'` is rejected.
 
 ### Step 1.3 — Page → IngestedJob adapter
 **Goal.** Turn the captured `RawPage` into the shape ingestion already consumes.
