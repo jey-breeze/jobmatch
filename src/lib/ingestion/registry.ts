@@ -8,6 +8,7 @@ import { linkedinEmailAdapter } from './adapters/linkedin-email';
 import { remoteokAdapter } from './adapters/remoteok';
 import { remotiveAdapter } from './adapters/remotive';
 import { usajobsAdapter } from './adapters/usajobs';
+import { workdayAdapter } from './adapters/workday';
 
 /**
  * The single extension point for job sources. Everything downstream (the
@@ -23,6 +24,7 @@ export const ADAPTERS: Record<JobSourceType, JobSourceAdapter> = {
   adzuna: adzunaAdapter,
   usajobs: usajobsAdapter,
   linkedin_email: linkedinEmailAdapter,
+  workday: workdayAdapter,
 };
 
 export function getAdapter(type: JobSourceType): JobSourceAdapter {

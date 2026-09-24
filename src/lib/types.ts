@@ -20,6 +20,7 @@ export const JOB_SOURCE_TYPES = [
   'adzuna',
   'usajobs',
   'linkedin_email',
+  'workday',
 ] as const;
 export type JobSourceType = (typeof JOB_SOURCE_TYPES)[number];
 

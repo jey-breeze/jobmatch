@@ -73,4 +73,34 @@ describe('validateBoard', () => {
     const result = await validateBoard(fetcher, 'greenhouse', 'somecorp');
     expect(result).toEqual({ outcome: 'valid', openRoleCount: null });
   });
+
+  it('probes a Workday board with a one-result POST to its search API', async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ total: 2000, jobPostings: [{}] }), { status: 200 }));
+    const fetcher = { fetch } as unknown as PoliteFetcher;
+    const result = await validateBoard(fetcher, 'workday', 'nvidia/wd5/nvidiaexternalcareersite');
+    expect(result).toEqual({ outcome: 'valid', openRoleCount: 2000 });
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://nvidia.wd5.myworkdayjobs.com/wday/cxs/nvidia/nvidiaexternalcareersite/jobs');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toMatchObject({ limit: 1, offset: 0 });
+  });
+
+  it("treats Workday's 422 (no such tenant) and a malformed slug as not_found", async () => {
+    const fetcher = fetcherReturning(new Response('{}', { status: 422 }));
+    expect(await validateBoard(fetcher, 'workday', 'zznotatenant/wd5/external')).toEqual({
+      outcome: 'not_found',
+      openRoleCount: null,
+    });
+    const untouched = fetcherReturning(new Response('{}', { status: 200 }));
+    expect(await validateBoard(untouched, 'workday', 'no-slashes')).toEqual({ outcome: 'not_found', openRoleCount: null });
+    expect(untouched.fetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps a 422 from other platforms ambiguous', async () => {
+    const fetcher = fetcherReturning(new Response('{}', { status: 422 }));
+    expect(await validateBoard(fetcher, 'greenhouse', 'somecorp')).toEqual({
+      outcome: 'transient_error',
+      openRoleCount: null,
+    });
+  });
 });

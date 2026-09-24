@@ -756,7 +756,8 @@ export type Database = {
         | 'adzuna'
         | 'usajobs'
         | 'linkedin_email'
-        | 'extension';
+        | 'extension'
+        | 'workday';
       remote_mode: 'remote' | 'hybrid' | 'onsite';
       score_source: 'llm' | 'heuristic' | 'learned';
       seniority_level:

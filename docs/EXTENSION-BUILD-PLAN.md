@@ -134,7 +134,7 @@ the same way job sources are:
 | Ashby | ✅ JSON-LD, tested | untested | untested | |
 | Greenhouse | ✅ board API (1.3b), tested | untested | untested | New `job-boards` pages have no JSON-LD; the resolver reads the API instead |
 | USAJOBS | ✅ JSON-LD, tested | n/a | n/a | Applications happen on login.gov-gated USAJOBS; out of scope |
-| Workday | ✅ per-job API (1.3b), tested | needs handler | needs handler | Split view fixed by the resolver; apply flow is the hard part |
+| Workday | ✅ per-job API (1.3b), tested; imported as a source (1.8) | needs handler | needs handler | Split view fixed by the resolver; apply flow is the hard part |
 | iCIMS, SmartRecruiters, Oracle/Taleo, SuccessFactors | untested | untested | untested | Test before Phase 3 |
 | LinkedIn, Indeed | untested | n/a (Easy Apply) | out of scope v1 | Search pages need the selected job, not the page |
 
@@ -525,7 +525,7 @@ known one dequeued both, recording the made-up one as `unreachable`,
 `discovered_via 'extension'`. The positive path (valid → allowed → promoted →
 ingested) is discovery's own, unchanged.
 
-### Step 1.8: Workday import adapter
+### Step 1.8: Workday import adapter ✅
 **Why.** Workday runs careers sites for the largest employers (NVIDIA,
 Salesforce, Target, Adobe were tested) and has no adapter, so Step 1.7 can't
 add its boards and Workday captures stay private.
@@ -543,6 +543,37 @@ guessing. Then add `'workday'` to discovery (`DiscoverablePlatform`,
 **Acceptance.** A Workday source ingests a tenant's postings with brand-name
 employers and `/job/` URLs; a Workday capture on an unknown tenant becomes a
 candidate and, once promoted, a shared source.
+
+**Built.** `src/lib/ingestion/adapters/workday.ts`, source type `workday`
+(migration `20260924000400_workday_source`, applied live).
+- Config: `site_url` (the careers site, or any posting on it), optional
+  `company_name` and `search`. Lists newest first, 20 per request (Workday
+  rejects more), up to the runner's per-source limit, then reads each posting
+  through the capture resolver's parser, so an imported job and a captured one
+  are identical (verified live: same fingerprint, same URL). That is what lets
+  the import replace a private capture.
+- Errors say what's wrong: 404 = no such site, 422 = wrong tenant or `wdN`; a
+  posting withdrawn mid-run is skipped; all failing is a run error.
+- **Does not use `ctx.since` to skip older postings**, unlike the Greenhouse,
+  Lever and Ashby adapters. Staleness closes what no source reports for 5
+  days, so a source must report every posting it still sees. See the roadmap:
+  the other adapters' skip is closing live jobs.
+- Board key `tenant/wdN/site`, lowercased (Workday matches the site
+  case-insensitively, verified live), in `board-url.ts` with
+  `workdaySiteFromUrl` / `workdaySiteFromSlug`; the capture resolver now uses
+  the same parser. `boardFromUrl` covers Workday, so a Workday capture queues
+  its board (Step 1.7).
+- Discovery: `validateBoard` takes a per-platform request (Workday's is a
+  one-result POST; its 422 is a confident miss), `promoteAllowedCompanies`
+  creates `workday` sources (`site_url` only, named by tenant), and the queue
+  drain accepts Workday. Name-based seeding can't guess Workday boards (they
+  need `wdN` and the site), so captures are how they enter.
+- `pageToIngestedJob` and its helpers moved to `page-to-job.ts` (no LLM, no
+  server-only import) so the worker can load them; `capture.ts` re-exports.
+**Verified live:** 5 NVIDIA and 5 Adobe postings in about 3 s each, brand
+names, `/job/` URLs; `validateBoard` says valid (1,508 roles) for Salesforce and
+not_found for a made-up tenant and site; the queue accepts `workday` slugs and
+rejects malformed ones; a `workday` job source inserts.
 
 **Later, if needed:** share single captures whose content came from an ATS API
 (`extraction: 'ats'`) where no board import exists. Page-text and

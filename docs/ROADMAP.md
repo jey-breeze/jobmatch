@@ -21,6 +21,17 @@ awaiting its first run in real Chrome.
 The résumé and cover letter builder (`/studio/resume`, `/studio/cover-letter`)
 and the interview coach (`/studio/coach`) are built.
 
+**Imports close jobs that are still live. Fix next.** Found 2026-09-23. The
+Greenhouse, Lever and Ashby adapters skip postings older than the source's
+`last_run_at` (`ctx.since`), so after a board's first run its existing jobs are
+never reported again, `last_seen_at` stays at first sight, and
+`reconcileOpenJobs` closes them 5 days later. Evidence: of Greenhouse jobs first
+seen over 5 days ago, 91,345 are closed and 11,360 open; a random 8 of the
+closed had `last_seen_at = first_seen_at`, and 5 of those 8 were still live on
+Greenhouse's API. Fix: report every posting a board still lists (these three
+fetch the whole board in one request anyway, so skipping saves nothing), then
+reopen what closed wrongly. The Workday adapter already works this way.
+
 ---
 
 ## Operational watch
