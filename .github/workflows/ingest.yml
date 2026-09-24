@@ -7,7 +7,9 @@ name: Ingest jobs
 
 on:
   schedule:
-    - cron: '0 7 * * *' # daily, 07:00 UTC
+    # 05:17 UTC: clear of Monday's discover (06:00) and the Vercel cron that
+    # scores new jobs (07:00), and off the hour, when GitHub delays the most.
+    - cron: '17 5 * * *'
   workflow_dispatch: {} # manual trigger — keep this
 
 concurrency:
@@ -17,7 +19,10 @@ concurrency:
 jobs:
   ingest:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A hard ceiling of 25 min/day keeps ingest near 760 of the Free plan's
+    # 2,000 Actions minutes a month. The script stops starting boards at
+    # INGEST_BUDGET_MIN (21) so it ends inside this (docs/INGEST-PLAN.md).
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

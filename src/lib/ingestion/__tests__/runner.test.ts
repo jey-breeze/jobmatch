@@ -43,14 +43,15 @@ function fakeSourceRow(id: string): JobSourceRow {
 
 /**
  * Chainable stand-in for the calls a run makes:
- *   job_sources — `.select().is().eq().range()` to list, `.update().eq()` to
- *                 record per-source status
+ *   job_sources: `.select().is().eq().order().order().range()` to list,
+ *                 `.update().eq()` to record per-source status
  *   companies   — `.select().eq().maybeSingle()` to resolve the employer a
  *                 source belongs to, once per source
  */
 function mockSupabase(totalSources: number) {
   const allSources = Array.from({ length: totalSources }, (_, i) => fakeSourceRow(`s${i}`));
   const rangeCalls: Array<[number, number]> = [];
+  const orderCalls: Array<[string, unknown]> = [];
   let companyLookups = 0;
 
   const client = {
@@ -67,15 +68,21 @@ function mockSupabase(totalSources: number) {
           })),
         };
       }
+      const range = vi.fn((from: number, to: number) => {
+        rangeCalls.push([from, to]);
+        return Promise.resolve({ data: allSources.slice(from, to + 1), error: null });
+      });
+      const ordered = {
+        order: vi.fn((column: string, opts: unknown): unknown => {
+          orderCalls.push([column, opts]);
+          return ordered;
+        }),
+        range,
+      };
       return {
         select: vi.fn(() => ({
           is: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              range: vi.fn((from: number, to: number) => {
-                rangeCalls.push([from, to]);
-                return Promise.resolve({ data: allSources.slice(from, to + 1), error: null });
-              }),
-            })),
+            eq: vi.fn(() => ordered),
           })),
         })),
         update: vi.fn(() => ({
@@ -87,6 +94,7 @@ function mockSupabase(totalSources: number) {
   return {
     client: client as unknown as SupabaseClient<Database>,
     rangeCalls,
+    orderCalls,
     companyLookups: () => companyLookups,
   };
 }
@@ -97,10 +105,11 @@ describe('runIngestionForGlobalSources', () => {
     // touched exactly 1000 of them — 708 were silently never processed.
     const { client, rangeCalls } = mockSupabase(1003);
 
-    const results = await runIngestionForGlobalSources(client);
+    const { results, notReached } = await runIngestionForGlobalSources(client);
 
     expect(rangeCalls).toEqual([[0, 999], [1000, 1999]]);
     expect(results).toHaveLength(1003);
+    expect(notReached).toBe(0);
     expect(results.every((r) => !r.error)).toBe(true);
   });
 
@@ -117,10 +126,40 @@ describe('runIngestionForGlobalSources', () => {
   it('makes only one request when there are fewer sources than the page size', async () => {
     const { client, rangeCalls } = mockSupabase(3);
 
-    const results = await runIngestionForGlobalSources(client);
+    const { results } = await runIngestionForGlobalSources(client);
 
     expect(rangeCalls).toEqual([[0, 999]]);
     expect(results).toHaveLength(3);
+  });
+
+  it('asks for the boards fetched longest ago first, never-fetched at the front, in a stable order', async () => {
+    const { client, orderCalls } = mockSupabase(3);
+
+    await runIngestionForGlobalSources(client);
+
+    expect(orderCalls).toEqual([
+      ['last_run_at', { ascending: true, nullsFirst: true }],
+      ['id', { ascending: true }],
+    ]);
+  });
+
+  it('starts no board once the deadline has passed, and reports how many were left', async () => {
+    const { client } = mockSupabase(5);
+    // Each clock read moves a minute on; the deadline allows the first two boards.
+    let minute = 0;
+    const now = () => (minute++) * 60_000;
+
+    const { results, notReached } = await runIngestionForGlobalSources(client, { deadline: 2 * 60_000, now });
+
+    expect(results.map((r) => r.sourceId)).toEqual(['s0', 's1']);
+    expect(notReached).toBe(3);
+  });
+
+  it('runs every board when no deadline is given', async () => {
+    const { client } = mockSupabase(4);
+    const { results, notReached } = await runIngestionForGlobalSources(client, { now: () => Number.MAX_SAFE_INTEGER });
+    expect(results).toHaveLength(4);
+    expect(notReached).toBe(0);
   });
 });
 
