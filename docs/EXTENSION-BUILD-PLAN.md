@@ -108,6 +108,112 @@ manual fallback so nothing is a dead end when a selector breaks.
 
 ---
 
+## Coverage: every career page is the goal
+
+The target is that the extension works on any career page: it reads the job,
+puts the tailored résumé into the upload, and fills the application. That is
+reachable because a handful of applicant tracking systems (ATSes) run most career
+pages, including ones on the employer's own domain (`careers.acme.com` is often
+Workday, iCIMS or Greenhouse underneath). So coverage is built in two layers,
+the same way job sources are:
+
+1. **A generic path that works anywhere, imperfectly.** Reading: JSON-LD, then
+   page text, then a guarded LLM pass (Step 1.3). Résumé: the drag chip (Step
+   2.4), which works on every uploader because the page sees a real user drop.
+   Autofill: label matching against the user's application profile (Phase 3).
+2. **A dedicated handler per major ATS**, one file each, selected by URL or page
+   markers. No ATS-specific branching outside those files, same rule as
+   `src/lib/ingestion/adapters/`. When a handler breaks, the generic path still
+   runs, so nothing is a dead end.
+
+### Status by ATS
+
+| ATS | Read the job | Résumé into upload | Autofill | Notes |
+|---|---|---|---|---|
+| Lever | ✅ JSON-LD, tested | untested | untested | Plain form; generic path likely enough |
+| Ashby | ✅ JSON-LD, tested | untested | untested | |
+| Greenhouse | ⚠️ page text only, tested | untested | untested | New `job-boards` pages have no JSON-LD; public board API has the posting |
+| USAJOBS | ✅ JSON-LD, tested | n/a | n/a | Applications happen on login.gov-gated USAJOBS; out of scope |
+| Workday | ⚠️ see below, tested | needs handler | needs handler | Highest value and hardest; first-class handler |
+| iCIMS, SmartRecruiters, Oracle/Taleo, SuccessFactors | untested | untested | untested | Test before Phase 3 |
+| LinkedIn, Indeed | untested | n/a (Easy Apply) | out of scope v1 | Search pages need the selected job, not the page |
+
+### Workday findings (tested live 2026-09-23)
+
+Tested on NVIDIA, Salesforce, Target and Adobe tenants.
+
+- **Full job pages (`/job/...`) carry JSON-LD**, server-rendered, so the reader
+  works there.
+- **The split view does not.** On a desktop-width window, clicking a job in
+  search results opens it beside the list and changes the URL to
+  `/details/<id>` with no reload. That page has no JSON-LD, its title is "Search
+  for Jobs", and its `<h1>` and `og:title` are the site name ("CAREERS AT
+  NVIDIA"). The generic reader would save a job titled "CAREERS AT NVIDIA" with
+  the whole result list in its description. This is how most people browse
+  Workday, so it has to be handled.
+- **Workday has a public per-job JSON endpoint** keyed by the URL:
+  `https://<tenant>.<wdN>.myworkdayjobs.com/wday/cxs/<tenant>/<site>/job/<jobPostingId>`
+  returns title, full HTML description, primary and additional locations,
+  requisition id, time type and remote type. It resolves both `/job/` and
+  `/details/` URLs and works from a server (HTTP 200 without cookies).
+- **Employer names are legal entities with codes:** "2100 NVIDIA USA",
+  "100 Salesforce, Inc.", "1114 Target Enterprise Inc", "ADUS-Adobe Inc.". The
+  tenant subdomain (`nvidia`, `salesforce`, `target`, `adobe`) appears as a word
+  in each, so the brand is the matching word(s) in their original casing, with
+  the cleaned legal name as the fallback when the tenant doesn't match.
+- **Locations are free text in each employer's own style:** "US, CA, Santa
+  Clara", "Texas - Austin Metro - Remote", a full street address, or just "San
+  Francisco". Keep the text as written; take extra locations from the JSON
+  endpoint ("San Francisco + 1 more"). The JSON-LD path also appends "United
+  States of America", which the US-suffix trim doesn't recognize yet.
+- **Applying:** "Apply" opens *Start Your Application* with **Autofill with
+  Resume**, **Apply Manually** and **Use My Last Application**. The JSON says
+  `includeResumeParsing: true`. So on Workday, getting the tailored résumé into
+  *Autofill with Resume* makes Workday fill most of the form itself. After
+  that comes a per-employer Workday account: the user signs in or creates it
+  themselves; the extension never does.
+
+### Step 1.3b: known-ATS resolvers (do before 1.4)
+**Goal.** A capture from a known ATS reads the exact posting from that ATS,
+whatever the page looks like at that moment.
+**Files.** `src/lib/ingestion/capture-resolvers/{index,workday}.ts`: a resolver
+is `{ matches(url): boolean; resolve(url, fetch): Promise<PageJob | null> }`.
+`captureJob` tries a matching resolver first and falls back to
+`interpretPage(raw)` when there is no match or it returns null. Workday first
+(split view, employer name, extra locations); Greenhouse's board API next
+(removes its page-text path and the LLM call it costs).
+**Safety.** The server builds each resolver's request URL from a fixed template
+on an allow-listed host pattern (`*.myworkdayjobs.com`); it never fetches an
+arbitrary URL the client sends, which would be a server-side request forgery
+hole. Short timeout; any failure falls back to the page.
+**Acceptance.** A `/details/` split-view capture on two Workday tenants yields
+the right title, brand-name employer and location; `/job/` pages match; a
+resolver failure falls back to the page reading.
+
+### Permissions this implies
+- **Default stays `activeTab`**: the extension touches a page only when the user
+  clicks it, works on any site, and installs without the "read and change all
+  your data on all websites" warning.
+- **Embedded boards** (a Workday or Greenhouse frame inside `careers.acme.com`)
+  can't be read with `activeTab` alone, which covers only the top frame's
+  origin. The fix is `optional_host_permissions` for the major ATS domains,
+  requested at runtime when the user turns on on-page features, plus
+  `allFrames` injection. The same grant enables the on-page drag chip and
+  autofill button on those domains.
+
+### Phase 3 shape (autofill), informed by the above
+- Form handlers live in `extension/src/ats/<ats>.ts` with a generic label
+  matcher as the fallback, mirroring the ingestion adapter registry.
+- **Workday handler first**: multi-step wizard; stable `data-automation-id`
+  attributes shared across tenants (one handler covers every Workday employer);
+  custom dropdowns that need click-to-select, not `<select>` values; React
+  inputs that need the native value setter plus an `input` event. Lead with
+  the *Autofill with Resume* path.
+- Then Greenhouse and Lever (plain forms; mostly generic), then iCIMS.
+- Never: creating or signing into ATS accounts, CAPTCHAs, or clicking submit.
+
+---
+
 ## Phase 0 — Foundations
 
 ### Step 0.1 — Extension token issuance and validation
@@ -169,17 +275,34 @@ extension jobs unchanged. `source_name` will carry the page host.
 **Verified live.** A `jobs` row writes with `source_type 'extension'` (in a
 rolled-back transaction); a `job_sources` row with type `'extension'` is rejected.
 
-### Step 1.3 — Page → IngestedJob adapter
-**Goal.** Turn the captured `RawPage` into the shape ingestion already consumes.
-**Files.** `src/lib/ingestion/adapters/capture.ts` producing an `IngestedJob`
-(the adapter output type in `src/lib/types.ts`): `title, company, location,
-description, url`, `source_type: 'extension'`, `source_name: <host>`,
-`external_id: url`. Run `interpretPage(raw)` first. When it came from JSON-LD
-(`source: 'structured'`), use it as is — no LLM call. Only for the page-text
-path, refine `{ title, company, location }` with `structured()` (guarded),
-falling back to the `interpretPage` result.
-**Acceptance.** A captured page yields a well-formed `IngestedJob` with a sensible
-title and company; JSON-LD pages spend no LLM call.
+### Step 1.3 — Page → IngestedJob adapter ✅
+**Built.** `src/lib/ingestion/capture.ts` (beside the adapters, not in
+`adapters/`: it isn't a `JobSourceAdapter`, since there is no feed to fetch).
+- `rawPageSchema` validates the extension's payload with the server's own caps.
+- `captureJob(raw, claimLlm)` runs `interpretPage`. JSON-LD pages are used as is
+  and **never call `claimLlm`**, so they don't touch the budget. The page-text
+  path calls `claimLlm()` and, only if granted, asks Claude (guarded
+  `structured()`, Haiku) for title, employer, location and `is_job_posting`,
+  falling back to the `interpretPage` reading.
+- `pageToIngestedJob` normalizes exactly like the feed adapters (`normalizeText`,
+  `stripBoilerplate`, `truncateDescription`, salary from the text, remote mode):
+  `source_type 'extension'`, `source_name` = host, `url` and `external_id` =
+  `canonicalJobUrl` (tracking params, fragment, trailing slash, default port
+  dropped; job-identifying params like `gh_jid` kept).
+- Employer fallback `companyFromUrl` (`jobs.lever.co/acme`, `acme.wd5.myworkdayjobs.com`,
+  `careers.acme.com` all → Acme; null on multi-employer boards). A board's own
+  name (og:site_name "USAJOBS", "LinkedIn") is never accepted as the employer.
+- Returns `looksLikeJob` (the LLM's verdict when it ran) instead of rejecting,
+  so the popup can ask "Save anyway?"; hard failures are `bad_url`, `no_title`,
+  `no_company`.
+**Checked live** on current Greenhouse, Lever, Ashby and USAJOBS postings from
+the index.
+
+**Carry into 1.4:** stored URLs aren't canonical (USAJOBS rows are
+`https://www.usajobs.gov:443/job/…`), so the URL lookup must match on the
+canonical form of both sides, not `url = <captured url>`. Fingerprints won't
+line up either: Ashby's JSON-LD says "Halter", "Brisbane, Australia" where the
+ingested row says "halter", "Brisbane".
 
 ### Step 1.4 — The capture endpoint (feed)
 **Goal.** Turn the `IngestedJob` into a scored job the feed shows.
