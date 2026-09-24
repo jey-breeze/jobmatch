@@ -139,13 +139,22 @@ the same `IngestedJob` shape an adapter produces and pushes it through the exact
 dedup/insert path, so a captured job merges cleanly with the same job if
 ingestion already has it.
 
-### Step 1.1 — Read the job off the page
-**Goal.** The content script hands the popup `{ url, title, text }`.
-**Files.** `extension/content/extract.ts`, popup wiring.
-Generic extraction: main/article `innerText`, capped (~50 KB). Known-ATS
-overrides can target the JD container for cleaner text; generic is the default.
-**Acceptance.** On three different job sites, the popup shows a sensible title
-and a non-empty JD excerpt.
+### Step 1.1 — Read the job off the page ✅
+**Built.** `extension/src/collect.ts` is injected on click (`activeTab` +
+`scripting`) and gathers only raw material — URL, titles, og tags, `<h1>`, every
+JSON-LD block, main text — as a `RawPage`. The shared, pure
+`src/lib/ext/page-job.ts` `interpretPage` turns that into a `PageJob`, preferring
+schema.org **`JobPosting` JSON-LD** (which most boards embed for Google Jobs)
+and falling back to page text (employer from the tab title, navigation and apply
+form trimmed). The popup previews title, employer · location, and an excerpt.
+**Tested on live postings:** Lever, Ashby, and USAJOBS embed JSON-LD (clean
+fields); Greenhouse's new `job-boards` pages do not (page-text path, employer from
+the tab title). USAJOBS' JSON-LD description is only a summary, so a thin
+structured description yields to the fuller page text.
+
+**Carry into 1.3–1.4:** the extension sends the **`RawPage`**, not its own
+interpretation, and the server re-runs `interpretPage` — so extraction improves by
+deploying Weave, not by shipping an extension update through store review.
 
 ### Step 1.2 — Add an `extension` job source (migration)
 **Goal.** A captured job is attributable and never confused with an ingested feed.
@@ -157,15 +166,16 @@ linkedin_email`) — there is no manual/capture value today.
 **Acceptance.** A `jobs` row can be written with `source_type = 'extension'`.
 
 ### Step 1.3 — Page → IngestedJob adapter
-**Goal.** Turn `{ url, title, text }` into the shape ingestion already consumes.
+**Goal.** Turn the captured `RawPage` into the shape ingestion already consumes.
 **Files.** `src/lib/ingestion/adapters/capture.ts` producing an `IngestedJob`
 (the adapter output type in `src/lib/types.ts`): `title, company, location,
 description, url`, `source_type: 'extension'`, `source_name: <host>`,
-`external_id: url`. Extract `{ title, company, location, description }` from the
-page text with `structured()` (guarded); cheap fallback = the page's `title` +
-host as company + `text` as description.
+`external_id: url`. Run `interpretPage(raw)` first. When it came from JSON-LD
+(`source: 'structured'`), use it as is — no LLM call. Only for the page-text
+path, refine `{ title, company, location }` with `structured()` (guarded),
+falling back to the `interpretPage` result.
 **Acceptance.** A captured page yields a well-formed `IngestedJob` with a sensible
-title and company.
+title and company; JSON-LD pages spend no LLM call.
 
 ### Step 1.4 — The capture endpoint (feed)
 **Goal.** Turn the `IngestedJob` into a scored job the feed shows.
@@ -173,8 +183,15 @@ title and company.
 `api/cron/ingest/route.ts`).
 **Pipeline (all reuse, exact calls):**
 1. validate bearer token → `userId`; `claimLlmCalls(service, userId, 1, cap)`;
-2. build the `IngestedJob` (1.3);
-3. `upsertJobs(service, [job], null)` — this fingerprints via
+2. **look the URL up first:** `select id from jobs where url = <normalized url>`
+   (or the board's external id). If the job is already in the index — ingested
+   from Greenhouse, Lever, USAJOBS, etc. — reuse it and skip to step 5. The
+   fingerprint alone is not enough: found live, USAJOBS' JSON-LD names a
+   sub-office ("SBSE CAMP COLL") where the ingested row says "Internal Revenue
+   Service", so a fingerprint-only path would insert a **duplicate** of a job
+   Weave already has;
+3. build the `IngestedJob` (1.3), then `upsertJobs(service, [job], null)` — this
+   fingerprints via
    `fingerprint()` (SHA-256 of canonical **company | title | coarsened
    location**), applies `dealbreakerFlags()` + `extractJobFacts()`, and calls the
    `ingest_jobs` RPC, which is dedup-safe (an existing fingerprint refreshes only
@@ -191,7 +208,9 @@ title and company.
 **Returns.** `{ ok, jobId, score, alreadyExisted }`.
 **Acceptance.** Capturing a posting creates (or reuses) a `jobs` row with
 `source_type 'extension'` and writes a `job_matches` row; the job appears in the
-feed with a score; recapturing the same URL reuses the row (`alreadyExisted`).
+feed with a score; recapturing the same URL reuses the row (`alreadyExisted`);
+capturing a posting Weave already ingested (e.g. a USAJOBS job) reuses the
+ingested row instead of inserting a duplicate.
 
 ### Step 1.5 — Record to the tracker
 **Goal.** From the popup, add the captured job to the tracker at a chosen stage.
