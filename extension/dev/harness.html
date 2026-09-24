@@ -24,8 +24,25 @@
           set: async (o) => { Object.assign(store, o); },
           remove: async (k) => { delete store[k]; },
         } },
-        tabs: { create: async (o) => { window.__opened = o.url; } },
+        tabs: {
+          create: async (o) => { window.__opened = o.url; },
+          query: async () => [{ id: 1 }],
+        },
         runtime: { id: 'eogdgcmkkomgjglhmokcpgiibocnooke' },
+        // ?page=job | text | notjob | restricted — what the active tab "contains".
+        scripting: {
+          executeScript: async () => {
+            const p = new URLSearchParams(location.search).get('page') || 'job';
+            if (p === 'restricted') throw new Error('Cannot access a chrome:// URL');
+            const base = { url: 'https://boards.greenhouse.io/acme/jobs/123', docTitle: 'Job Application for Senior Product Manager at Acme', ogTitle: null, ogSiteName: null, h1: null, jsonLd: [], mainText: '' };
+            const pages = {
+              job: { ...base, jsonLd: [JSON.stringify({ '@context': 'https://schema.org', '@type': 'JobPosting', title: 'Senior Product Manager, Payments', hiringOrganization: { name: 'Acme Corp' }, jobLocation: { address: { addressLocality: 'Austin', addressRegion: 'TX', addressCountry: 'US' } }, employmentType: 'FULL_TIME', description: '<p>Acme is hiring a product manager to own the payments roadmap end to end.</p><ul><li>Define pricing and packaging for three product lines</li><li>Partner with engineering and finance on launch plans</li></ul><p>5+ years of product experience; MBA preferred.</p>' })] },
+              text: { ...base, ogTitle: 'Strategy & Operations Associate', ogSiteName: 'Globex Careers', mainText: 'About the role: join our strategy team. Responsibilities include market sizing and board prep. Qualifications: 2+ years of experience in consulting. Benefits and a competitive salary. Apply today.' },
+              notjob: { ...base, docTitle: 'The Globex Blog — Quarterly update', mainText: 'Our quarterly newsletter with product updates and a favorite recipe from the team.' },
+            };
+            return [{ result: pages[p] }];
+          },
+        },
       };
       window.__store = store;
       // The popup closes itself after opening the connect tab; record it instead.

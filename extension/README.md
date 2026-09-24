@@ -58,6 +58,18 @@ once). No private key is kept. Before a Chrome Web Store upload, drop the
 `key` field from the manifest (the store assigns its own ID) and add the
 store's ID to `WEAVE_EXTENSION_IDS`.
 
+## Reading the page
+
+Click the toolbar icon on a job posting and the popup shows what Weave read:
+title, employer, location, and an excerpt. Reading uses `activeTab` +
+`scripting`, so the extension can read a page **only** after you click its icon
+on that page — it never sees tabs you didn't point it at.
+
+`src/collect.ts` runs in the page and only gathers raw material; the shared
+`src/lib/ext/page-job.ts` interprets it (schema.org `JobPosting` data first,
+page text as the fallback). Browser pages, the Chrome Web Store and PDFs can't be
+read; the popup says so.
+
 ## How it talks to Weave
 
 - The token lives in `chrome.storage.local`, so each browser has its own token

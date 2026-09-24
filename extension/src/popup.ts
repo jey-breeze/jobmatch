@@ -1,25 +1,32 @@
+import { interpretPage, type PageJob, type RawPage } from '../../src/lib/ext/page-job';
 import { fetchMe, type MeResult } from './api';
+import { collectPage } from './collect';
 import { API_BASE, SETTINGS_URL, connectUrl } from './config';
 import { clearToken, getToken, setToken } from './storage';
 
 /**
  * The toolbar popup: connect this browser to a Weave account, show who it's
- * connected as, and disconnect. The main path is one-click connect (open the
- * Weave connect page, which hands the extension a token); pasting a token by
- * hand is the fallback. Rendered with plain DOM calls and textContent (never
- * innerHTML), so nothing from the API is parsed as HTML.
+ * connected as, read the job on the current page, and disconnect. The main
+ * connect path is one-click (open the Weave connect page, which hands the
+ * extension a token); pasting a token is the fallback. Rendered with plain DOM
+ * calls and textContent (never innerHTML), so nothing from the API or the page
+ * is parsed as HTML.
  */
 
 type Notice = { tone: 'error' | 'info'; text: string };
+
+/** What the popup read off the active tab. */
+type PageRead = { kind: 'reading' } | { kind: 'unreadable' } | { kind: 'read'; job: PageJob };
 
 type View =
   | { kind: 'checking' }
   | { kind: 'disconnected'; notice?: Notice; draft?: string; paste?: boolean }
   | { kind: 'connecting'; draft: string }
-  | { kind: 'connected'; email: string | null; name: string | null }
+  | { kind: 'connected'; email: string | null; name: string | null; page: PageRead }
   | { kind: 'unreachable'; notice: Notice };
 
 const app = document.getElementById('app') as HTMLElement;
+let current: View = { kind: 'checking' };
 
 type Child = Node | string | null | undefined | false;
 
@@ -86,7 +93,72 @@ function header() {
 }
 
 function render(view: View) {
+  current = view;
   app.replaceChildren(header(), body(view));
+}
+
+/** Read the job on the active tab. activeTab grants access because the user clicked the icon. */
+async function readActivePage(): Promise<PageRead> {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab?.id === undefined) return { kind: 'unreadable' };
+    const [result] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: collectPage });
+    const raw = result?.result as RawPage | undefined;
+    return raw ? { kind: 'read', job: interpretPage(raw) } : { kind: 'unreadable' };
+  } catch {
+    // chrome:// pages, the Chrome Web Store, PDFs and the like refuse scripts.
+    return { kind: 'unreadable' };
+  }
+}
+
+/** Show the connected view, then fill in the page once it's read. */
+async function showConnected(email: string | null, name: string | null) {
+  render({ kind: 'connected', email, name, page: { kind: 'reading' } });
+  const page = await readActivePage();
+  // Only update if nothing else (e.g. Disconnect) changed the view meanwhile.
+  if (current.kind === 'connected') render({ ...current, page });
+}
+
+function excerpt(text: string, max = 220): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > max ? `${flat.slice(0, max).trimEnd()}…` : flat;
+}
+
+function pageCard(page: PageRead): HTMLElement {
+  if (page.kind === 'reading') {
+    return h('div', { class: 'card' }, h('p', { class: 'muted small' }, 'Reading this page…'));
+  }
+  if (page.kind === 'unreadable') {
+    return h(
+      'div',
+      { class: 'card' },
+      h('p', { class: 'muted small' }, 'Weave can’t read this page. Open a job posting and click the icon again.'),
+    );
+  }
+
+  const { job } = page;
+  if (!job.looksLikeJob) {
+    return h(
+      'div',
+      { class: 'card' },
+      h('p', { class: 'card-title' }, job.title ?? 'This page'),
+      h('p', { class: 'muted small' }, 'This doesn’t look like a job posting.'),
+    );
+  }
+
+  const meta = [job.company, job.location].filter(Boolean).join(' · ');
+  return h(
+    'div',
+    { class: 'card' },
+    h('p', { class: 'card-title' }, job.title ?? 'Untitled job'),
+    meta ? h('p', { class: 'muted small' }, meta) : null,
+    job.description ? h('p', { class: 'excerpt' }, excerpt(job.description)) : null,
+    h(
+      'p',
+      { class: 'tag' },
+      job.source === 'structured' ? 'Read from the posting’s job data' : 'Read from the page text',
+    ),
+  );
 }
 
 function body(view: View): HTMLElement {
@@ -99,10 +171,17 @@ function body(view: View): HTMLElement {
       return h(
         'section',
         { class: 'body' },
-        h('p', { class: 'status' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), 'Connected'),
-        h('p', { class: 'who' }, 'Signed in as ', h('b', {}, who)),
-        h('p', { class: 'muted small' }, 'Saving jobs from job pages arrives in the next update.'),
-        h('div', { class: 'row' }, button('Disconnect', () => void disconnect(), 'secondary')),
+        h(
+          'p',
+          { class: 'status' },
+          h('span', { class: 'dot', 'aria-hidden': 'true' }),
+          'Connected as ',
+          h('b', { class: 'who' }, who),
+        ),
+        h('p', { class: 'section-label' }, 'On this page'),
+        pageCard(view.page),
+        h('p', { class: 'muted small' }, 'Saving jobs to Weave arrives in the next update.'),
+        button('Disconnect this browser', () => void disconnect(), 'link'),
       );
     }
 
@@ -191,7 +270,7 @@ async function connect(raw: string) {
   const result = await fetchMe(API_BASE, token);
   if (result.kind === 'ok') {
     await setToken(token);
-    render({ kind: 'connected', email: result.email, name: result.name });
+    await showConnected(result.email, result.name);
   } else {
     render({ kind: 'disconnected', paste: true, notice: failureNotice(result), draft: token });
   }
@@ -218,7 +297,7 @@ async function boot() {
   render({ kind: 'checking' });
   const result = await fetchMe(API_BASE, token);
   if (result.kind === 'ok') {
-    render({ kind: 'connected', email: result.email, name: result.name });
+    await showConnected(result.email, result.name);
   } else if (result.kind === 'auth' || result.kind === 'malformed') {
     // The token is dead; forget it so the next open starts clean.
     await clearToken();

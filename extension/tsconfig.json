@@ -10,5 +10,10 @@
     "skipLibCheck": true,
     "types": ["chrome"]
   },
-  "include": ["src/**/*.ts", "../src/lib/ext/token-shape.ts", "../src/lib/ext/protocol.ts"]
+  "include": [
+    "src/**/*.ts",
+    "../src/lib/ext/token-shape.ts",
+    "../src/lib/ext/protocol.ts",
+    "../src/lib/ext/page-job.ts"
+  ]
 }

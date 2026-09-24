@@ -44,8 +44,10 @@ for (const file of ['popup.html', 'popup.css']) {
 // Dev builds also get the preview harness (see README). Never shipped.
 if (dev) await copyFile(new URL('./dev/harness.html', import.meta.url), new URL('harness.html', out));
 
-// Least privilege: storage for the token, and the one Weave origin. The
-// capture step adds activeTab + scripting when it needs them.
+// Least privilege: storage for the token and the one Weave origin, plus
+// activeTab + scripting to read the page the user is on — activeTab grants
+// access to that tab only when they click the toolbar icon, so the extension
+// never sees pages the user didn't point it at.
 // externally_connectable lets only that origin's pages message the extension
 // (one-click connect); `key` pins the extension ID for unpacked installs.
 // Remove `key` before a Chrome Web Store upload — the store assigns its own.
@@ -57,7 +59,7 @@ const manifest = {
   key: pinned.key,
   action: { default_popup: 'popup.html', default_title: 'Weave' },
   background: { service_worker: 'background.js' },
-  permissions: ['storage'],
+  permissions: ['storage', 'activeTab', 'scripting'],
   host_permissions: [`${origin}/*`],
   externally_connectable: { matches: [`${origin}/*`] },
 };
