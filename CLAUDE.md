@@ -83,6 +83,9 @@ src/
     resume/
       extract.ts             PDF/DOCX -> text
       parse.ts               text -> ResumeSignal (guarded LLM + fallback)
+      tailor.ts              résumé tailor core (tailorResumeForUser), shared
+    documents/
+      docx.ts, pdf.ts        tailored résumé / cover letter -> .docx / .pdf, shared
   components/                shared UI
 ```
 
@@ -96,6 +99,12 @@ src/
   `@/lib/supabase/client` in Client Components, `@/lib/supabase/service` **only**
   in cron routes and ingestion.
 - Tailwind utility classes only — no CSS modules, no styled-components.
+- **The Resume Studio and the browser extension share code.** The tailor lives
+  in `src/lib/resume/tailor.ts` (`studio/resume/actions.ts` wraps it) and the
+  file builders in `src/lib/documents/docx.ts` and `pdf.ts` (`TailorClient`
+  calls `buildResumeDocx`). Change the prompts or the document layout there, in
+  one place, so both keep producing the same thing; don't copy them back into a
+  page or component.
 - Errors surface to the user; never swallow into an empty catch.
 - No `any`. No non-null assertions on values that can genuinely be null.
 
