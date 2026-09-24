@@ -1,0 +1,87 @@
+# Weave browser extension
+
+Saves jobs to Weave from job sites. The plan is in
+[`docs/EXTENSION-BUILD-PLAN.md`](../docs/EXTENSION-BUILD-PLAN.md). This folder
+is its own package and is never built or imported by the Next.js app.
+
+## Build
+
+```bash
+cd extension
+npm install
+npm run build        # talks to the deployed Weave
+npm run build:dev    # talks to http://localhost:3000 (run `npm run dev` at the repo root)
+```
+
+Set `WEAVE_API_BASE` to point a build at anything else, such as a Vercel
+preview URL. The build writes a ready-to-load extension to `extension/dist/`.
+
+## Load it in Chrome
+
+1. Open `chrome://extensions` and turn on **Developer mode** (top right).
+2. Click **Load unpacked** and choose `extension/dist`.
+3. Pin **Weave** from the puzzle-piece menu so it shows in the toolbar.
+
+After rebuilding, click the reload arrow on the Weave card in
+`chrome://extensions`.
+
+## Connect it to your account
+
+**One click (Chrome, Edge, Brave):** click the Weave toolbar icon, then
+**Connect with Weave**. A Weave tab opens; if you're signed in, click
+**Connect this browser**. Weave creates a token and hands it straight to the
+extension — nothing to copy.
+
+**Paste a token (any browser, including Firefox):** in Weave go to
+**Settings → Extension**, create a token, copy it, then in the popup choose
+**Paste a token instead**.
+
+Either way the popup then says **Connected** with your email. Revoking the
+token in Settings disconnects that browser the next time the popup opens.
+
+### How one-click connect stays safe
+
+- The Weave page only sends a token to extension IDs on the server's allowlist
+  (`src/lib/ext/extension-ids.ts`), never to whatever ID a link asks for.
+- The extension only accepts messages from its Weave origin
+  (`externally_connectable` plus an explicit origin check in
+  `src/messages.ts`), and verifies a token against the API before storing it.
+- If the hand-off fails, the page revokes the token it just created.
+
+### Pinned extension IDs
+
+`keys.json` holds public keys that pin the unpacked extension's ID, so the
+allowlist can name it: production builds are
+`cejfhagfdkomokknhgplodbhckcfgbgp`, dev builds are
+`eogdgcmkkomgjglhmokcpgiibocnooke` (different, so both can be installed at
+once). No private key is kept. Before a Chrome Web Store upload, drop the
+`key` field from the manifest (the store assigns its own ID) and add the
+store's ID to `WEAVE_EXTENSION_IDS`.
+
+## How it talks to Weave
+
+- The token lives in `chrome.storage.local`, so each browser has its own token
+  and its own row in Settings.
+- API calls come from the popup (and later a background script), never from
+  scripts injected into job pages: extension pages can reach the Weave origin
+  listed in `host_permissions` without CORS, while injected scripts cannot.
+- Requests send the bearer token and omit cookies, so the extension only ever
+  acts as the token's user.
+
+## Preview the popup without Chrome
+
+```bash
+npm run build:dev
+node serve.mjs       # http://127.0.0.1:5178
+```
+
+Open `http://127.0.0.1:5178/harness.html?s=empty` (or `connected`, `revoked`,
+`offline`). The harness fakes `chrome.storage` and the API so each popup state
+can be checked in an ordinary tab. It is only copied into dev builds.
+
+## Checks
+
+```bash
+npm run typecheck    # in extension/
+npm test             # at the repo root; runs extension/src tests too
+```

@@ -1,18 +1,18 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { TOKEN_PREFIX, isTokenShaped } from './token-shape';
 
 /**
- * Browser extension tokens: format, hashing, and header parsing. Pure — no
+ * Browser extension tokens: minting, hashing, and header parsing. Pure — no
  * database access — so it is unit-tested directly. The lookup that turns a
- * token into a user lives in auth.ts.
+ * token into a user lives in auth.ts; the format itself lives in
+ * token-shape.ts so the extension can share it.
  *
- * A token is `wv_ext_` followed by 32 random bytes in base64url (43 chars).
- * The prefix makes a leaked token recognizable (and greppable by secret
- * scanners) and lets the parser reject anything that is obviously not one
- * before touching the database.
+ * The `wv_ext_` prefix makes a leaked token recognizable (and greppable by
+ * secret scanners) and lets the parser reject anything that is obviously not
+ * one before touching the database.
  */
 
-export const TOKEN_PREFIX = 'wv_ext_';
-const TOKEN_PATTERN = /^wv_ext_[A-Za-z0-9_-]{43}$/;
+export { TOKEN_PREFIX, isTokenShaped };
 
 /** Mint a new random token. Shown to the user once; only its hash is stored. */
 export function generateToken(): string {
@@ -22,11 +22,6 @@ export function generateToken(): string {
 /** The value stored in `extension_tokens.token_hash`. */
 export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
-}
-
-/** Whether a string has the shape of an extension token. */
-export function isTokenShaped(token: string): boolean {
-  return TOKEN_PATTERN.test(token);
 }
 
 /**

@@ -6,6 +6,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "port": 3000
+    },
+    {
+      "name": "extension-dist",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["extension/serve.mjs"],
+      "port": 5178
     }
   ]
 }
