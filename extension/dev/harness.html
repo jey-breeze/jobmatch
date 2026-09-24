@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Weave popup harness</title>
+    <link rel="stylesheet" href="popup.css" />
+    <style>
+      html { background: #ddd; }
+      body { margin: 24px; box-shadow: 0 4px 20px rgba(0,0,0,.18); }
+    </style>
+  </head>
+  <body>
+    <main id="app" aria-live="polite"></main>
+    <script>
+      // Dev-only preview of the popup outside Chrome. Copied into dist/ by
+      // `npm run build:dev` and served by `node serve.mjs`. Stubs chrome.* and
+      // fetch; pick a scenario with ?s=empty | connected | revoked | offline.
+      const s = new URLSearchParams(location.search).get('s') || 'empty';
+      const store = {};
+      if (s !== 'empty') store.weaveToken = 'wv_ext_' + 'a'.repeat(43);
+      window.chrome = {
+        storage: { local: {
+          get: async (k) => ({ [k]: store[k] }),
+          set: async (o) => { Object.assign(store, o); },
+          remove: async (k) => { delete store[k]; },
+        } },
+        tabs: { create: async (o) => { window.__opened = o.url; } },
+      };
+      window.__store = store;
+      window.fetch = async (url, init) => {
+        window.__lastFetch = { url, init };
+        if (s === 'offline') throw new TypeError('Failed to fetch');
+        if (s === 'revoked') return new Response(JSON.stringify({ ok: false, error: 'auth' }), { status: 401 });
+        return new Response(JSON.stringify({ ok: true, email: 'jessebrig@gmail.com', name: null }), { status: 200 });
+      };
+    </script>
+    <script src="popup.js"></script>
+  </body>
+</html>

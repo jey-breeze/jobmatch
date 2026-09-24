@@ -18,7 +18,12 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    // src/ app + lib tests and worker/ tests (same __tests__ convention).
-    include: ['src/**/*.{test,spec}.ts', 'worker/**/*.{test,spec}.ts'],
+    // src/ app + lib tests, worker/ tests, and the browser extension's pure
+    // modules (same __tests__ convention).
+    include: [
+      'src/**/*.{test,spec}.ts',
+      'worker/**/*.{test,spec}.ts',
+      'extension/src/**/*.{test,spec}.ts',
+    ],
   },
 });

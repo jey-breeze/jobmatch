@@ -1,0 +1,54 @@
+// Builds the loadable extension into extension/dist.
+//
+//   npm run build       production: talks to the deployed Weave
+//   npm run build:dev   development: talks to http://localhost:3000
+//
+// WEAVE_API_BASE overrides either (e.g. a Vercel preview URL). The API origin
+// is baked into the bundle and into host_permissions, so each build can reach
+// exactly one Weave and nothing else.
+import { build } from 'esbuild';
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+
+const dev = process.argv.includes('--dev');
+const PROD_BASE = 'https://jobmatch-phi-azure.vercel.app';
+const apiBase = (process.env.WEAVE_API_BASE ?? (dev ? 'http://localhost:3000' : PROD_BASE)).replace(/\/+$/, '');
+const origin = new URL(apiBase).origin;
+
+const pkg = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'));
+const out = new URL('./dist/', import.meta.url);
+
+await rm(out, { recursive: true, force: true });
+await mkdir(out, { recursive: true });
+
+await build({
+  entryPoints: [new URL('./src/popup.ts', import.meta.url).pathname],
+  bundle: true,
+  outfile: new URL('./popup.js', out).pathname,
+  format: 'iife',
+  target: 'chrome114',
+  define: { __WEAVE_API_BASE__: JSON.stringify(apiBase) },
+  minify: !dev,
+  sourcemap: dev ? 'inline' : false,
+  logLevel: 'warning',
+});
+
+for (const file of ['popup.html', 'popup.css']) {
+  await copyFile(new URL(`./static/${file}`, import.meta.url), new URL(file, out));
+}
+// Dev builds also get the preview harness (see README). Never shipped.
+if (dev) await copyFile(new URL('./dev/harness.html', import.meta.url), new URL('harness.html', out));
+
+// Least privilege: storage for the token, and the one Weave origin. The
+// capture step adds activeTab + scripting when it needs them.
+const manifest = {
+  manifest_version: 3,
+  name: dev ? 'Weave (dev)' : 'Weave',
+  version: pkg.version,
+  description: pkg.description,
+  action: { default_popup: 'popup.html', default_title: 'Weave' },
+  permissions: ['storage'],
+  host_permissions: [`${origin}/*`],
+};
+await writeFile(new URL('manifest.json', out), JSON.stringify(manifest, null, 2) + '\n');
+
+console.log(`Built Weave extension (${dev ? 'dev' : 'prod'}) → extension/dist, API ${apiBase}`);
