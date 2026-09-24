@@ -245,8 +245,10 @@ type IngestJobRow = Omit<
  * the `ingest_jobs` RPC. That RPC inserts new jobs and, on an existing
  * fingerprint, refreshes only `last_seen_at` / `is_open` (staleness tracking,
  * §2) without overwriting first-seen content. Returns the count of new rows.
+ * Also the extension capture route's way in (src/lib/ext/save-capture.ts), so a
+ * captured job is fingerprinted and fact-extracted exactly like an ingested one.
  */
-async function upsertJobs(
+export async function upsertJobs(
   supabase: SupabaseClient<Database>,
   ingested: IngestedJob[],
   companyId: string | null,

@@ -7,7 +7,7 @@ import { scoreNewJobsForUser } from '@/lib/matching/score';
 import { getMatchCounts, type CountFilter, type MatchCounts } from '@/lib/onboarding/counts';
 import { detectDealbreakers, extractFeatures } from '@/lib/matching/features';
 import { DEFAULT_WEIGHTS, scoreWithWeights } from '@/lib/matching/heuristic';
-import { EMPTY_RESUME_SIGNAL, type Job, type Profile, type ResumeSignal } from '@/lib/types';
+import { CAPTURED_ORIGIN, EMPTY_RESUME_SIGNAL, type Job, type Profile, type ResumeSignal } from '@/lib/types';
 import type { Database } from '@/lib/db';
 import { STRONG_SCORE } from '@/components/ui';
 
@@ -143,6 +143,9 @@ function applyPanelFilters<Q extends PanelQuery<Q>>(query: Q, filter: CountFilte
   if (filter.dealbreakers.length > 0) {
     q = q.not('dealbreaker_flags', 'ov', `{${filter.dealbreakers.join(',')}}`);
   }
+
+  // Captured jobs are private to whoever captured them (see CAPTURED_ORIGIN).
+  q = q.not('source_type', 'eq', CAPTURED_ORIGIN);
 
   return q;
 }

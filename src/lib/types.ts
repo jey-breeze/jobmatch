@@ -32,6 +32,16 @@ export type JobSourceType = (typeof JOB_SOURCE_TYPES)[number];
 export const JOB_ORIGINS = [...JOB_SOURCE_TYPES, 'extension'] as const;
 export type JobOrigin = (typeof JOB_ORIGINS)[number];
 
+/**
+ * The origin of a job someone captured with the extension. Its content came
+ * from that user's browser, so it is private to them: it reaches a feed only
+ * through their own job_matches row, and anything that reads the shared index
+ * (scoring sweeps, onboarding counts and preview) must skip it. A feed that
+ * later ingests the same job replaces the capture (`ingest_jobs`), after which
+ * it is an ordinary listing.
+ */
+export const CAPTURED_ORIGIN = 'extension' satisfies JobOrigin;
+
 export function isJobSourceType(value: string): value is JobSourceType {
   return (JOB_SOURCE_TYPES as readonly string[]).includes(value);
 }

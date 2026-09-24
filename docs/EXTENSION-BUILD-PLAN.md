@@ -315,7 +315,7 @@ canonical form of both sides, not `url = <captured url>`. Fingerprints won't
 line up either: Ashby's JSON-LD says "Halter", "Brisbane, Australia" where the
 ingested row says "halter", "Brisbane".
 
-### Step 1.4 — The capture endpoint (feed)
+### Step 1.4 — The capture endpoint (feed) ✅
 **Goal.** Turn the `IngestedJob` into a scored job the feed shows.
 **Files.** `src/app/api/ext/capture/route.ts` (header-auth + service client, like
 `api/cron/ingest/route.ts`).
@@ -349,6 +349,46 @@ ingested row says "halter", "Brisbane".
 feed with a score; recapturing the same URL reuses the row (`alreadyExisted`);
 capturing a posting Weave already ingested (e.g. a USAJOBS job) reuses the
 ingested row instead of inserting a duplicate.
+
+**Built ✅** `POST /api/ext/capture` (`src/app/api/ext/capture/route.ts`) →
+`saveCapture` (`src/lib/ext/save-capture.ts`). Body `{ page: RawPage }`,
+validated by `rawPageSchema`; returns `{ ok, jobId, score, alreadyExisted,
+title, company, location, looksLikeJob, extraction }` (the stored row's title
+and employer when Weave already had the job), 422 with `bad_url | no_title |
+no_company`, 401/400/413/500 otherwise. Differences from the sketch above:
+- **Captured jobs are private** (`CAPTURED_ORIGIN` in types.ts). `jobs` is
+  global, and `scoreNewJobsForUser` scores every open job for every user, so a
+  capture would have reached other people's feeds carrying content one user's
+  browser supplied. Now nothing that reads the shared index includes them:
+  `scoreNewJobsForUser` (the one change in `src/lib/matching/`), the onboarding
+  preview and strong count (`applyPanelFilters`), `getIndexSize`, and the
+  `onboarding_counts` RPC. The capturing user's own `job_matches` row is the
+  only way a captured job reaches a feed.
+- **Migration `20260924000200_captured_jobs_private`** (applied live):
+  `ingest_jobs` replaces a capture with the feed's data when a feed later finds
+  the same fingerprint (otherwise a private capture would hide a real listing
+  from everyone), and a capture landing on a feed's row leaves it untouched (no
+  reopening a closed listing). `onboarding_counts` skips captures. A hash index
+  on `jobs.url` (4 MB) serves the lookup.
+- **URL lookup** tries `urlLookupVariants` (canonical, trailing slash, explicit
+  default port, the page's own URL) because stored URLs aren't canonical, and
+  prefers a feed's row, then an open one; fingerprint is the fallback.
+- **Scoring** keeps an existing `job_matches` score; otherwise `computeMatch`
+  with an LLM cold start when the budget grants one (both LLM calls claim
+  against `LLM_DAILY_CALL_CAP`).
+- **Captured jobs close after `DEFAULT_STALE_DAYS`** (5) like any row nothing
+  refreshes; recapturing reopens. Tracked jobs (1.5) stay reachable regardless.
+**Verified live** (as the real account, cleaned up after): a USAJOBS page
+reached through the `:443` URL reused the ingested row and returned its
+employer, not the JSON-LD sub-office; a Workday split view inserted a private
+row with the `/job/` URL and scored it; recapturing it reused the row in
+0.7 s; a Greenhouse capture reused the ingested row. First captures take 3 to
+6 s, mostly the cold-start LLM score. Migration behavior checked in a rolled-back
+transaction: new capture, recapture refresh, feed promotion (content replaced,
+synopsis cleared), capture on a closed feed row (unchanged), counts exclusion.
+**Known limits:** captured content is trusted only for its own user, so a job
+two users capture from the same URL is shared between them (the second sees the
+first's reading); there is no per-user capture rate limit yet (Phase 4).
 
 ### Step 1.5 — Record to the tracker
 **Goal.** From the popup, add the captured job to the tracker at a chosen stage.

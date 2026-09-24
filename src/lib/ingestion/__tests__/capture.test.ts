@@ -4,7 +4,7 @@ import type { RawPage } from '@/lib/ext/page-job';
 const structuredMock = vi.fn();
 vi.mock('@/lib/llm', () => ({ structured: (...args: unknown[]) => structuredMock(...args) }));
 
-const { canonicalJobUrl, captureJob, companyFromUrl, pageToIngestedJob, rawPageSchema } = await import('../capture');
+const { canonicalJobUrl, captureJob, companyFromUrl, pageToIngestedJob, rawPageSchema, urlLookupVariants } = await import('../capture');
 
 const LONG_BODY =
   'About the role\nYou will own our pricing strategy.\n\nResponsibilities\n• Build models\n• Present to leadership\n\nQualifications\n• 3+ years of experience in finance\n\nSalary: $120,000 - $150,000 per year\n\nFull-time. Apply below.';
@@ -59,6 +59,29 @@ describe('canonicalJobUrl', () => {
     expect(canonicalJobUrl('chrome://extensions')).toBeNull();
     expect(canonicalJobUrl('file:///Users/me/job.html')).toBeNull();
     expect(canonicalJobUrl('not a url')).toBeNull();
+  });
+});
+
+describe('urlLookupVariants', () => {
+  it('covers the explicit default port feeds store (USAJOBS)', () => {
+    const canonical = canonicalJobUrl('https://www.usajobs.gov:443/job/884049500');
+    expect(canonical).toBe('https://www.usajobs.gov/job/884049500');
+    expect(urlLookupVariants(canonical ?? '')).toEqual([
+      'https://www.usajobs.gov/job/884049500',
+      'https://www.usajobs.gov/job/884049500/',
+      'https://www.usajobs.gov:443/job/884049500',
+      'https://www.usajobs.gov:443/job/884049500/',
+    ]);
+  });
+
+  it('keeps the query, skips the slash form when there is one, and adds the page URL', () => {
+    expect(
+      urlLookupVariants('https://acme.com/careers?gh_jid=42', 'https://acme.com/careers?gh_jid=42&utm_source=x'),
+    ).toEqual([
+      'https://acme.com/careers?gh_jid=42',
+      'https://acme.com:443/careers?gh_jid=42',
+      'https://acme.com/careers?gh_jid=42&utm_source=x',
+    ]);
   });
 });
 

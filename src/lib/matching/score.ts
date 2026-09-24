@@ -12,6 +12,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
 import {
+  CAPTURED_ORIGIN,
   type Job,
   type MatchProfile,
   type MatchResult,
@@ -241,7 +242,9 @@ export async function scoreNewJobsForUser(
   // usable titles do we fall back to scoring the newest jobs regardless.
   const titleFilter = buildTitleFilter(matchProfile.profile.target_titles ?? []);
 
-  let jobQuery = supabase.from('jobs').select('*').eq('is_open', true);
+  // Captured jobs are private to whoever captured them (see CAPTURED_ORIGIN);
+  // the capture route scores them for that user alone.
+  let jobQuery = supabase.from('jobs').select('*').eq('is_open', true).neq('source_type', CAPTURED_ORIGIN);
   if (titleFilter) {
     jobQuery = jobQuery.or(titleFilter);
   }
