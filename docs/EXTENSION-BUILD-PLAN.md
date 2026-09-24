@@ -663,7 +663,7 @@ saved to that user's documents (draft deleted after); an unknown user id got
 "No resume found", not anyone's data. **It took 53 s.** Step 2.4 sets an
 explicit `maxDuration` (120) and the popup needs a patient loading state.
 
-### Step 2.3 — Shared résumé renderers (DOCX extracted, PDF new)
+### Step 2.3 — Shared résumé renderers (DOCX extracted, PDF new) ✅
 **Goal.** Produce real PDF/DOCX bytes from `TailorContent`, callable server-side.
 **Files.**
 - `src/lib/documents/docx.ts` — lift the OOXML+`jszip` builder out of
@@ -675,6 +675,30 @@ explicit `maxDuration` (120) and the popup needs a patient loading state.
   one new dependency), laying out the `TailorContent` sections.
 **Acceptance.** Both builders produce openable files from a sample
 `TailorContent`; the web DOCX download uses the shared builder and is unchanged.
+
+**Built.**
+- `src/lib/documents/docx.ts`: `buildResumeDocx(content): Promise<Uint8Array>`
+  and `DOCX_MIME`, the builder moved out of `TailorClient.tsx`, which now loads
+  it on click and only turns the bytes into a download. **Two layout fixes**,
+  so the web download changes too: the date tab stop was set for 1" margins
+  on a 0.75"-margin page (dates stopped half an inch short of the right edge),
+  and paragraph properties were out of the order WordprocessingML requires
+  (tabs, spacing, jc), which readers that validate it ignore. The page size is
+  now set to Letter explicitly. Checked in Microsoft Word itself (exported to
+  PDF): dates flush right. macOS Quick Look ignores right tab stops either
+  way, so it's not a fair preview.
+- `src/lib/documents/pdf.ts`: `buildResumePdf(content)` with `pdf-lib` (new
+  dependency) and `PDF_MIME`. Same layout as the .docx: Letter, 0.75" margins,
+  Helvetica, ALL-CAPS section headers over a rule, dates flush right (the left
+  side wraps clear of them), bullets with a hanging indent, a role's heading
+  kept with its first bullet, pages added as needed; cover letter and raw-text
+  fallbacks as in the .docx; title and author set. The standard fonts only
+  cover WinAnsi, so other characters map to near equivalents (`≥` to `>=`,
+  accents dropped where that leaves a known letter) or `?`, never an error.
+**Verified:** tests round-trip both files through Weave's own résumé reader
+(`extractText`, the upload path): text present and, for the PDF, in reading
+order; Letter size; multi-page flow; character mapping; markup escaped in the
+.docx. Rendered and inspected a full sample résumé in both formats.
 
 ### Step 2.4 — The tailor endpoint
 **Goal.** Captured `jobId` + the user's résumé → a tailored file in the chosen
