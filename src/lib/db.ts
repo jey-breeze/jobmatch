@@ -745,6 +745,10 @@ export type Database = {
         Args: { p_user_id: string; p_count: number; p_cap: number };
         Returns: number;
       };
+      delete_my_account: {
+        Args: Record<string, never>;
+        Returns: undefined;
+      };
       hit_extension_rate_limit: {
         Args: { p_user_id: string; p_bucket: string; p_limit: number; p_window_seconds: number };
         Returns: { allowed: boolean; retry_after: number }[];

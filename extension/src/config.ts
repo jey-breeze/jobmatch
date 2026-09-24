@@ -3,6 +3,9 @@ declare const __WEAVE_API_BASE__: string;
 
 export const API_BASE: string = __WEAVE_API_BASE__;
 
+/** The privacy policy, which covers the extension. */
+export const PRIVACY_URL = `${API_BASE}/privacy`;
+
 /** Where the user mints a token by hand (the paste fallback). */
 export const SETTINGS_URL = `${API_BASE}/settings/extension`;
 

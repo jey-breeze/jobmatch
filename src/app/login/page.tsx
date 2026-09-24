@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { Alert } from '@/components/ui';
 import { createClient } from '@/lib/supabase/server';
 import { AuthShell } from '../auth/AuthShell';
 import { LoginForm } from './LoginForm';
@@ -8,7 +9,7 @@ import { sanitizeNext } from '../auth/resolve-redirect';
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; error?: string }>;
+  searchParams: Promise<{ next?: string; error?: string; deleted?: string }>;
 }) {
   const supabase = await createClient();
   const {
@@ -30,6 +31,11 @@ export default async function LoginPage({
         </>
       }
     >
+      {params.deleted ? (
+        <div className="mb-4">
+          <Alert tone="success">Your account and everything in it were deleted.</Alert>
+        </div>
+      ) : null}
       <LoginForm next={next} initialError={params.error ?? undefined} />
     </AuthShell>
   );

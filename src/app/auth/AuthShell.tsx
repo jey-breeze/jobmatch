@@ -23,6 +23,9 @@ export function AuthShell({
         {children}
       </div>
       <p className="mt-4 text-[13px] text-muted">{swap}</p>
+      <Link href="/privacy" className="mt-2 text-[12px] text-muted hover:text-foreground hover:underline">
+        Privacy
+      </Link>
     </div>
   );
 }

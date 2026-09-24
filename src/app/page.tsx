@@ -144,6 +144,12 @@ export default async function LandingPage() {
             </div>
           ))}
         </div>
+
+        <footer className="mt-14 border-t border-border pt-5 text-[12.5px] text-muted">
+          <Link href="/privacy" className="hover:text-foreground hover:underline">
+            Privacy
+          </Link>
+        </footer>
       </div>
     </div>
   );

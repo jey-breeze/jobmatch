@@ -13,7 +13,7 @@ import type { Database } from '@/lib/db';
 // `/api/ext` is the browser extension's API. Its requests carry a bearer token,
 // not a session cookie, so redirecting them to /login would break every call;
 // each route authenticates the token itself (src/lib/ext/auth.ts).
-const PUBLIC_PREFIXES = ['/login', '/signup', '/reset', '/auth', '/api/cron', '/api/ext'];
+const PUBLIC_PREFIXES = ['/login', '/signup', '/reset', '/auth', '/api/cron', '/api/ext', '/privacy'];
 
 // `/` is the marketing landing page: it shows a signed-out pitch and redirects
 // signed-in users itself. It must be matched EXACTLY — every pathname starts
