@@ -132,9 +132,9 @@ the same way job sources are:
 |---|---|---|---|---|
 | Lever | ✅ JSON-LD, tested | untested | untested | Plain form; generic path likely enough |
 | Ashby | ✅ JSON-LD, tested | untested | untested | |
-| Greenhouse | ⚠️ page text only, tested | untested | untested | New `job-boards` pages have no JSON-LD; public board API has the posting |
+| Greenhouse | ✅ board API (1.3b), tested | untested | untested | New `job-boards` pages have no JSON-LD; the resolver reads the API instead |
 | USAJOBS | ✅ JSON-LD, tested | n/a | n/a | Applications happen on login.gov-gated USAJOBS; out of scope |
-| Workday | ⚠️ see below, tested | needs handler | needs handler | Highest value and hardest; first-class handler |
+| Workday | ✅ per-job API (1.3b), tested | needs handler | needs handler | Split view fixed by the resolver; apply flow is the hard part |
 | iCIMS, SmartRecruiters, Oracle/Taleo, SuccessFactors | untested | untested | untested | Test before Phase 3 |
 | LinkedIn, Indeed | untested | n/a (Easy Apply) | out of scope v1 | Search pages need the selected job, not the page |
 
@@ -173,22 +173,33 @@ Tested on NVIDIA, Salesforce, Target and Adobe tenants.
   that comes a per-employer Workday account: the user signs in or creates it
   themselves; the extension never does.
 
-### Step 1.3b: known-ATS resolvers (do before 1.4)
-**Goal.** A capture from a known ATS reads the exact posting from that ATS,
-whatever the page looks like at that moment.
-**Files.** `src/lib/ingestion/capture-resolvers/{index,workday}.ts`: a resolver
-is `{ matches(url): boolean; resolve(url, fetch): Promise<PageJob | null> }`.
-`captureJob` tries a matching resolver first and falls back to
-`interpretPage(raw)` when there is no match or it returns null. Workday first
-(split view, employer name, extra locations); Greenhouse's board API next
-(removes its page-text path and the LLM call it costs).
-**Safety.** The server builds each resolver's request URL from a fixed template
-on an allow-listed host pattern (`*.myworkdayjobs.com`); it never fetches an
-arbitrary URL the client sends, which would be a server-side request forgery
-hole. Short timeout; any failure falls back to the page.
-**Acceptance.** A `/details/` split-view capture on two Workday tenants yields
-the right title, brand-name employer and location; `/job/` pages match; a
-resolver failure falls back to the page reading.
+### Step 1.3b: known-ATS resolvers ✅
+**Built.** `src/lib/ingestion/capture-resolvers/`: a resolver is
+`{ name; requestFor(url): string | null; parse(body, url): PageJob | null }`,
+registered in `RESOLVERS`. `captureJob` tries `resolveKnownAts` first
+(`extraction: 'ats'`, no LLM claim) and falls back to `interpretPage(raw)` on no
+match or any failure.
+- **Workday** (`*.wdN.myworkdayjobs.com`): `/job/<loc>/<id>`, `/details/<id>`,
+  locale prefixes and `/apply` all resolve through the per-job endpoint. The
+  saved URL is Workday's `externalUrl` (the `/job/` form), so a split-view and a
+  full-page capture of one job share a URL. Employer via `workdayEmployer`
+  (brand from the tenant); extra locations as "A + N more"; `remoteType`
+  containing "remote" marks the location Remote.
+- **Greenhouse** (`job-boards.` / `boards.greenhouse.io`, plus the
+  `embed/job_app?for=&token=` form) through the board API, mapped exactly as the
+  feed adapter maps it, and the saved URL is `absolute_url`: a capture comes out
+  identical to the ingested row.
+- Also fixed: the JSON-LD location trim now drops "United States of America".
+**Safety.** Requests are fixed templates on allow-listed hosts; path segments
+that could escape the template (slashes, dot-segments, or their percent
+encodings) are refused; one request, 6 s timeout, `redirect: 'error'`.
+**Verified live** on split-view URLs from NVIDIA, Salesforce, Target and Adobe
+given a junk page reading (so only the API could get them right): correct
+title, brand, location and `/job/` URL for all four; the Greenhouse capture
+matched the ingested row field for field.
+**Not covered yet:** Workday sites on `myworkdaysite.com`; Greenhouse boards
+embedded on an employer's own domain (`?gh_jid=`, board unknown); both fall
+back to the page.
 
 ### Permissions this implies
 - **Default stays `activeTab`**: the extension touches a page only when the user
