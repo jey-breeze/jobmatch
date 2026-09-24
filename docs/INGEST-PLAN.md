@@ -124,7 +124,7 @@ Rejected:
 - **Verify:** dry-run the close on real data and compare with what the 5-day
   rule would close; SQL checks.
 
-Built as migration `20260926000400_board_scoped_closing` (applied 2026-09-24),
+Built as migration `20260924223411_board_scoped_closing` (applied 2026-09-24),
 plus the types and the runner passing its board's company to `touch_jobs`.
 One addition: `close_held_at` on `job_sources`, which is how the guard waits
 for a second fetch (a hold older than 7 days doesn't count). The close takes

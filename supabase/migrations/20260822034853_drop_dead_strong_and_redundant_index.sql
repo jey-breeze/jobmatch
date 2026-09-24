@@ -91,17 +91,9 @@ begin
 end;
 $function$;
 
--- Salary repair for rows the Ashby interval bug produced. Figures at or below
--- 5 are not a wage at any interval — a parse artefact, and an absent salary
--- beats a fictional one. Figures from 6 to 200 labelled yearly are hourly
--- rates that lost their interval; stored values are annualized, so the rate is
--- multiplied up to match.
-update public.jobs
-   set salary_min = null, salary_max = null
- where salary_period = 'year' and salary_max is not null and salary_max <= 5;
-
-update public.jobs
-   set salary_min = case when salary_min is not null then salary_min * 2080 else null end,
-       salary_max = salary_max * 2080,
-       salary_period = 'hour'
- where salary_period = 'year' and salary_max is not null and salary_max between 6 and 200;
+-- Salary repair for rows the Ashby interval bug produced, run by hand after
+-- this migration and not part of it. Figures at or below 5 are not a wage at
+-- any interval, so they were cleared. Figures from 6 to 200 labelled yearly
+-- were hourly rates that lost their interval, so they were multiplied by 2,080
+-- and relabelled hourly. A fresh database has no rows, so a rebuild needs
+-- nothing here.

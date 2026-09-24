@@ -18,10 +18,9 @@ create table if not exists public.application_events (
   -- Null on the first event: the card had no previous stage.
   from_stage     public.application_stage,
   to_stage       public.application_stage not null,
-  -- clock_timestamp(), not now(): now() is transaction time, so two stage
-  -- changes in one transaction would share a timestamp and "the newest event"
-  -- would be ambiguous. Caught by the trigger test doing exactly that.
-  changed_at     timestamptz not null default clock_timestamp()
+  -- Recorded with now(). It became clock_timestamp() by hand soon after, and
+  -- 20260924235222_record_hand_applied_changes restates that change.
+  changed_at     timestamptz not null default now()
 );
 
 -- The read is always "newest event for this card", so the index is ordered to
@@ -67,33 +66,9 @@ create trigger applications_stage_event
   after insert or update of stage on public.applications
   for each row execute function public.log_application_stage_event();
 
--- Backfill, seeding only what is actually knowable.
---
--- Deliberately NOT derived from updated_at: all six existing cards were bulk
--- touched inside one 40-second window, so it records a batch operation rather
--- than any stage change. Using it would date cards created two days earlier to
--- minutes ago, which is worse than admitting the age is unknown.
---
--- So a card whose current stage has no event shows no age until it next moves,
--- and the read path returns null rather than inventing one.
-insert into public.application_events (user_id, application_id, from_stage, to_stage, changed_at)
-select a.user_id, a.id, null, 'saved'::public.application_stage, a.created_at
-from public.applications a
-where not exists (
-  select 1 from public.application_events e where e.application_id = a.id
-);
-
--- Applying is the one later transition with a real timestamp — `decisions` is
--- append-only and has recorded it all along. These can pre-date the card,
--- because decision logging predates tracker seeding.
-insert into public.application_events (user_id, application_id, from_stage, to_stage, changed_at)
-select a.user_id, a.id, 'saved'::public.application_stage, 'applied'::public.application_stage, d.applied_at
-from public.applications a
-join lateral (
-  select min(created_at) as applied_at from public.decisions d
-   where d.user_id = a.user_id and d.job_id = a.job_id and d.action = 'applied'
-) d on d.applied_at is not null
-where not exists (
-  select 1 from public.application_events e
-   where e.application_id = a.id and e.to_stage = 'applied'
-);
+-- Backfill, run by hand after this migration and not part of it. It seeded a
+-- 'saved' event at each existing card's created_at, and a 'saved' -> 'applied'
+-- event at the first 'applied' decision where one existed. It deliberately did
+-- not use updated_at: every existing card had been bulk touched inside one
+-- 40-second window, so that column recorded a batch operation rather than any
+-- stage change. A fresh database has no cards, so a rebuild needs nothing here.

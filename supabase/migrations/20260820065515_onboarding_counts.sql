@@ -41,7 +41,6 @@ as $function$
 declare
   title_clause     text := 'true';
   seniority_clause text := 'true';
-  remote_clause    text := 'true';
   sql              text;
 begin
   -- Title: OR'd literal ILIKE patterns so the trigram index is usable.
@@ -61,10 +60,6 @@ begin
       from unnest(p_seniority) as s
      where length(trim(s)) > 0;
     seniority_clause := coalesce('(' || seniority_clause || ')', 'true');
-  end if;
-
-  if coalesce(array_length(p_remote, 1), 0) > 0 then
-    remote_clause := format('j.remote_mode::text = any(%L)', p_remote);
   end if;
 
   sql := format($q$
@@ -101,5 +96,3 @@ $function$;
 revoke execute on function public.onboarding_counts(text[], text[], text[], text[], integer, boolean, integer) from public;
 grant execute on function public.onboarding_counts(text[], text[], text[], text[], integer, boolean, integer) to authenticated, service_role;
 
-comment on function public.onboarding_counts is
-  'Live match counts for the onboarding panel. Title predicate is built as OR''d literal ILIKE patterns so the pg_trgm GIN index applies; every interpolation is quote_literal''d.';

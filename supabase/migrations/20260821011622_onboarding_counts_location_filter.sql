@@ -21,15 +21,12 @@
 -- index for missing data rather than for being a poor fit. This counts roles
 -- whose stated level does not CONTRADICT the user, which is the honest claim
 -- the data supports.
--- Dropped explicitly first: `create or replace` matches on the full argument
--- list, so adding p_seniority creates a SECOND function rather than replacing
--- the first. Two overloads sharing their leading parameters are ambiguous the
--- moment a caller omits the trailing defaults — which is exactly how PostgREST
--- invokes an RPC, sending only the keys it was given. Caught by the live call
--- failing with "function onboarding_counts(text[], text[]) is not unique".
-drop function if exists public.onboarding_counts(
-  text[], text[], text[], text[], integer, boolean, integer
-);
+-- Adding p_seniority makes this a SECOND function rather than a replacement,
+-- because `create or replace` matches on the full argument list. Two overloads
+-- sharing their leading parameters are ambiguous the moment a caller omits the
+-- trailing defaults, which is exactly how PostgREST invokes an RPC. The live
+-- call failed with "function onboarding_counts(text[], text[]) is not unique",
+-- and drop_stale_onboarding_counts_overload removed the old one.
 
 create or replace function public.onboarding_counts(
   p_titles        text[] default '{}',
@@ -68,13 +65,9 @@ begin
     select string_agg(format('j.location ilike %L', '%' || l || '%'), ' or ')
       into place_clause
       from unnest(p_locations) as l
-     where length(trim(l)) > 0
-       -- Belt and braces: the client strips this sentinel, but a client that
-       -- does not would send it as a place to match a job's location text
-       -- against, which matches nothing and would silently collapse the count
-       -- to remote-only roles. Ignoring it here means the function cannot be
-       -- broken by a stale deploy.
-       and lower(trim(l)) <> 'anywhere in the us';
+     where length(trim(l)) > 0;
+    -- The guard against the "anywhere in the us" sentinel arriving as a place
+    -- came later, in drop_dead_strong_and_redundant_index.
   end if;
 
   -- Remote counts as reachable from anywhere, so it is never filtered out by

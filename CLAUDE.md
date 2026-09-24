@@ -114,6 +114,10 @@ src/
   `src/lib/legal.ts`) in the same change. A new user-owned table references
   `auth.users` with `on delete cascade`, so Delete account keeps removing
   everything.
+- **Schema changes follow `docs/MIGRATIONS.md`:** live changes only through
+  `apply_migration`, the file named after the version live recorded, explicit
+  grants, and `revoke ... from public, anon, authenticated` for
+  service-role-only functions.
 - Errors surface to the user; never swallow into an empty catch.
 - No `any`. No non-null assertions on values that can genuinely be null.
 

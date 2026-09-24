@@ -274,8 +274,7 @@ begin
     (new.id, 'Remotive',            'remotive',   '{"query": ""}'::jsonb),
     (new.id, 'RemoteOK',            'remoteok',   '{}'::jsonb),
     (new.id, 'Vercel (Greenhouse)', 'greenhouse', '{"board_token": "vercel"}'::jsonb),
-    (new.id, 'Palantir (Lever)',    'lever',      '{"company": "palantir"}'::jsonb),
-    (new.id, 'Ramp (Ashby)',        'ashby',      '{"board_name": "ramp", "company_name": "Ramp"}'::jsonb);
+    (new.id, 'Netflix (Lever)',     'lever',      '{"company": "netflix"}'::jsonb);
 
   return new;
 end;
