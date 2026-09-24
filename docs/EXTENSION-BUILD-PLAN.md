@@ -169,17 +169,34 @@ extension jobs unchanged. `source_name` will carry the page host.
 **Verified live.** A `jobs` row writes with `source_type 'extension'` (in a
 rolled-back transaction); a `job_sources` row with type `'extension'` is rejected.
 
-### Step 1.3 — Page → IngestedJob adapter
-**Goal.** Turn the captured `RawPage` into the shape ingestion already consumes.
-**Files.** `src/lib/ingestion/adapters/capture.ts` producing an `IngestedJob`
-(the adapter output type in `src/lib/types.ts`): `title, company, location,
-description, url`, `source_type: 'extension'`, `source_name: <host>`,
-`external_id: url`. Run `interpretPage(raw)` first. When it came from JSON-LD
-(`source: 'structured'`), use it as is — no LLM call. Only for the page-text
-path, refine `{ title, company, location }` with `structured()` (guarded),
-falling back to the `interpretPage` result.
-**Acceptance.** A captured page yields a well-formed `IngestedJob` with a sensible
-title and company; JSON-LD pages spend no LLM call.
+### Step 1.3 — Page → IngestedJob adapter ✅
+**Built.** `src/lib/ingestion/capture.ts` (beside the adapters, not in
+`adapters/`: it isn't a `JobSourceAdapter`, since there is no feed to fetch).
+- `rawPageSchema` validates the extension's payload with the server's own caps.
+- `captureJob(raw, claimLlm)` runs `interpretPage`. JSON-LD pages are used as is
+  and **never call `claimLlm`**, so they don't touch the budget. The page-text
+  path calls `claimLlm()` and, only if granted, asks Claude (guarded
+  `structured()`, Haiku) for title, employer, location and `is_job_posting`,
+  falling back to the `interpretPage` reading.
+- `pageToIngestedJob` normalizes exactly like the feed adapters (`normalizeText`,
+  `stripBoilerplate`, `truncateDescription`, salary from the text, remote mode):
+  `source_type 'extension'`, `source_name` = host, `url` and `external_id` =
+  `canonicalJobUrl` (tracking params, fragment, trailing slash, default port
+  dropped; job-identifying params like `gh_jid` kept).
+- Employer fallback `companyFromUrl` (`jobs.lever.co/acme`, `acme.wd5.myworkdayjobs.com`,
+  `careers.acme.com` all → Acme; null on multi-employer boards). A board's own
+  name (og:site_name "USAJOBS", "LinkedIn") is never accepted as the employer.
+- Returns `looksLikeJob` (the LLM's verdict when it ran) instead of rejecting,
+  so the popup can ask "Save anyway?"; hard failures are `bad_url`, `no_title`,
+  `no_company`.
+**Checked live** on current Greenhouse, Lever, Ashby and USAJOBS postings from
+the index.
+
+**Carry into 1.4:** stored URLs aren't canonical (USAJOBS rows are
+`https://www.usajobs.gov:443/job/…`), so the URL lookup must match on the
+canonical form of both sides, not `url = <captured url>`. Fingerprints won't
+line up either: Ashby's JSON-LD says "Halter", "Brisbane, Australia" where the
+ingested row says "halter", "Brisbane".
 
 ### Step 1.4 — The capture endpoint (feed)
 **Goal.** Turn the `IngestedJob` into a scored job the feed shows.
