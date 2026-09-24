@@ -1,12 +1,22 @@
 import { interpretPage, type PageJob, type RawPage } from '../../src/lib/ext/page-job';
-import { fetchMe, type MeResult } from './api';
+import {
+  feedPath,
+  scoreBandOf,
+  statusForChoice,
+  type CaptureSaved,
+  type TrackChoice,
+  type TrackerStage,
+} from '../../src/lib/ext/protocol';
+import { fetchMe, saveJob, trackJob, type ApiError, type MeResult } from './api';
 import { collectPage } from './collect';
 import { API_BASE, SETTINGS_URL, connectUrl } from './config';
+import { recallSaved, rememberSaved } from './saved';
 import { clearToken, getToken, setToken } from './storage';
 
 /**
- * The toolbar popup: connect this browser to a Weave account, show who it's
- * connected as, read the job on the current page, and disconnect. The main
+ * The toolbar popup: connect this browser to a Weave account, read the job on
+ * the current page, save it to Weave (scored against the user's profile), put
+ * it on the tracker as Saved or Applied, and link back to it in Weave. The main
  * connect path is one-click (open the Weave connect page, which hands the
  * extension a token); pasting a token is the fallback. Rendered with plain DOM
  * calls and textContent (never innerHTML), so nothing from the API or the page
@@ -15,14 +25,21 @@ import { clearToken, getToken, setToken } from './storage';
 
 type Notice = { tone: 'error' | 'info'; text: string };
 
-/** What the popup read off the active tab. */
-type PageRead = { kind: 'reading' } | { kind: 'unreadable' } | { kind: 'read'; job: PageJob };
+/** What the popup read off the active tab. `raw` is what gets sent to Weave. */
+type PageRead = { kind: 'reading' } | { kind: 'unreadable' } | { kind: 'read'; job: PageJob; raw: RawPage };
+
+/** Saving the page's job to Weave, then choosing its tracker stage. */
+type SaveState =
+  | { kind: 'idle' }
+  | { kind: 'saving' }
+  | { kind: 'saved'; saved: CaptureSaved; tracking: TrackChoice | null; notice?: Notice }
+  | { kind: 'failed'; notice: Notice };
 
 type View =
   | { kind: 'checking' }
   | { kind: 'disconnected'; notice?: Notice; draft?: string; paste?: boolean }
   | { kind: 'connecting'; draft: string }
-  | { kind: 'connected'; email: string | null; name: string | null; page: PageRead }
+  | { kind: 'connected'; email: string | null; name: string | null; page: PageRead; save: SaveState }
   | { kind: 'unreachable'; notice: Notice };
 
 const app = document.getElementById('app') as HTMLElement;
@@ -56,6 +73,12 @@ function notice(n: Notice | undefined) {
 
 function openSettings() {
   void chrome.tabs.create({ url: SETTINGS_URL });
+}
+
+/** Open a Weave page in a new tab, next to the posting. */
+function openWeave(path: string) {
+  void chrome.tabs.create({ url: `${API_BASE}${path}` });
+  window.close();
 }
 
 /** Open the Weave connect page; it finishes the connection in that tab. */
@@ -104,7 +127,7 @@ async function readActivePage(): Promise<PageRead> {
     if (tab?.id === undefined) return { kind: 'unreadable' };
     const [result] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: collectPage });
     const raw = result?.result as RawPage | undefined;
-    return raw ? { kind: 'read', job: interpretPage(raw) } : { kind: 'unreadable' };
+    return raw ? { kind: 'read', job: interpretPage(raw), raw } : { kind: 'unreadable' };
   } catch {
     // chrome:// pages, the Chrome Web Store, PDFs and the like refuse scripts.
     return { kind: 'unreadable' };
@@ -113,10 +136,82 @@ async function readActivePage(): Promise<PageRead> {
 
 /** Show the connected view, then fill in the page once it's read. */
 async function showConnected(email: string | null, name: string | null) {
-  render({ kind: 'connected', email, name, page: { kind: 'reading' } });
+  render({ kind: 'connected', email, name, page: { kind: 'reading' }, save: { kind: 'idle' } });
   const page = await readActivePage();
+  // Saved from this page earlier this session: show that, not a Save button.
+  const earlier = page.kind === 'read' ? await recallSaved(page.raw.url) : null;
+  const save: SaveState = earlier ? { kind: 'saved', saved: earlier, tracking: null } : { kind: 'idle' };
   // Only update if nothing else (e.g. Disconnect) changed the view meanwhile.
-  if (current.kind === 'connected') render({ ...current, page });
+  if (current.kind === 'connected') render({ ...current, page, save });
+}
+
+/** Update the save state, if the connected view is still showing. */
+function setSave(save: SaveState) {
+  if (current.kind === 'connected') render({ ...current, save });
+}
+
+/** A failed save or track, in the user's terms. A dead token disconnects. */
+async function apiFailure(error: ApiError): Promise<Notice | null> {
+  switch (error.kind) {
+    case 'auth':
+      await clearToken();
+      render({
+        kind: 'disconnected',
+        notice: {
+          tone: 'error',
+          text: 'This browser was disconnected. Its token was revoked or is no longer valid. Connect again to keep saving jobs.',
+        },
+      });
+      return null;
+    case 'network':
+      return { tone: 'error', text: 'Couldn’t reach Weave. Check your connection and try again.' };
+    case 'rejected':
+      return { tone: 'error', text: error.message };
+    case 'server':
+      return { tone: 'error', text: error.message ?? 'Weave had a problem. Try again in a minute.' };
+  }
+}
+
+async function saveCurrent() {
+  if (current.kind !== 'connected' || current.page.kind !== 'read') return;
+  const { raw } = current.page;
+  const token = await getToken();
+  if (!token) {
+    render({ kind: 'disconnected' });
+    return;
+  }
+  setSave({ kind: 'saving' });
+  const result = await saveJob(API_BASE, token, raw);
+  if (result.kind === 'ok') {
+    await rememberSaved(raw.url, result.saved);
+    setSave({ kind: 'saved', saved: result.saved, tracking: null });
+    return;
+  }
+  const n = await apiFailure(result);
+  if (n) setSave({ kind: 'failed', notice: n });
+}
+
+async function track(choice: TrackChoice) {
+  if (current.kind !== 'connected' || current.save.kind !== 'saved' || current.page.kind !== 'read') return;
+  const { saved } = current.save;
+  const { url } = current.page.raw;
+  const token = await getToken();
+  if (!token) {
+    render({ kind: 'disconnected' });
+    return;
+  }
+  setSave({ kind: 'saved', saved, tracking: choice });
+  const result = await trackJob(API_BASE, token, saved.jobId, choice);
+  if (result.kind === 'ok') {
+    // Applied is sticky in the feed; Saved never overrides it.
+    const status = saved.status === 'applied' ? 'applied' : statusForChoice(choice);
+    const next: CaptureSaved = { ...saved, trackerStage: result.tracked.stage, status };
+    await rememberSaved(url, next);
+    setSave({ kind: 'saved', saved: next, tracking: null });
+    return;
+  }
+  const n = await apiFailure(result);
+  if (n) setSave({ kind: 'saved', saved, tracking: null, notice: n });
 }
 
 function excerpt(text: string, max = 220): string {
@@ -161,6 +256,96 @@ function pageCard(page: PageRead): HTMLElement {
   );
 }
 
+const STAGE_LABEL: Record<TrackerStage, string> = {
+  saved: 'Saved',
+  applied: 'Applied',
+  interview: 'Interviewing',
+  offer: 'Offer',
+  closed: 'Closed',
+};
+
+const BAND_LABEL = { strong: 'Strong match', good: 'Good match', low: 'Low match' } as const;
+
+function scoreLine(score: number | null): HTMLElement {
+  if (score === null) {
+    return h('p', { class: 'muted small' }, 'Add your résumé in Weave to see how well this matches.');
+  }
+  const band = scoreBandOf(score);
+  return h(
+    'p',
+    { class: 'score-line' },
+    h('span', { class: `score score-${band}` }, `${score}%`),
+    h('span', { class: 'small' }, BAND_LABEL[band]),
+  );
+}
+
+/** The job as Weave saved it: Weave's own title and employer, and the score. */
+function savedCard(state: Extract<SaveState, { kind: 'saved' }>): HTMLElement {
+  const { saved } = state;
+  const meta = [saved.company, saved.location].filter(Boolean).join(' · ');
+  return h(
+    'div',
+    { class: 'card' },
+    h('p', { class: 'card-title' }, saved.title),
+    meta ? h('p', { class: 'muted small' }, meta) : null,
+    scoreLine(saved.score),
+    h('p', { class: 'tag tag-ok' }, saved.alreadyExisted ? 'Already in Weave' : 'Saved to your feed'),
+  );
+}
+
+/** Save, or once saved, the tracker choice and the way back into Weave. */
+function saveControls(page: PageRead, save: SaveState): HTMLElement | null {
+  if (page.kind !== 'read') return null;
+
+  if (save.kind === 'idle' || save.kind === 'failed' || save.kind === 'saving') {
+    const busy = save.kind === 'saving';
+    const likely = page.job.looksLikeJob;
+    return h(
+      'div',
+      { class: 'stack' },
+      save.kind === 'failed' ? notice(save.notice) : null,
+      button(
+        busy ? 'Saving…' : likely ? 'Save to Weave' : 'Save anyway',
+        () => void saveCurrent(),
+        likely ? 'primary' : 'secondary',
+        busy,
+      ),
+      busy
+        ? h('p', { class: 'muted small center', role: 'status' }, 'Reading the posting and scoring it against your profile.')
+        : null,
+    );
+  }
+
+  const { saved, tracking } = save;
+  const stage = saved.trackerStage;
+  // Past Applied, the tracker is where the stage moves; the popup just says so.
+  const beyond = stage === 'interview' || stage === 'offer' || stage === 'closed';
+  const choice = (value: TrackChoice, label: string) => {
+    const current = stage === value;
+    // Applied never goes back to Saved.
+    const locked = current || (value === 'saved' && stage === 'applied');
+    const el = button(tracking === value ? `${label}…` : label, () => void track(value), current ? 'primary' : 'secondary', locked || tracking !== null);
+    el.setAttribute('aria-pressed', String(current));
+    return el;
+  };
+
+  return h(
+    'div',
+    { class: 'stack' },
+    h('p', { class: 'section-label' }, 'Tracker'),
+    beyond && stage
+      ? h('p', { class: 'small' }, `On your tracker · ${STAGE_LABEL[stage]}`)
+      : h('div', { class: 'segmented', role: 'group', 'aria-label': 'Tracker stage' }, choice('saved', 'Saved'), choice('applied', 'Applied')),
+    notice(save.notice),
+    h(
+      'div',
+      { class: 'row' },
+      button('Open in Weave', () => openWeave(feedPath(saved.jobId, saved.status)), 'secondary'),
+      stage ? button('View tracker', () => openWeave('/tracker'), 'link') : null,
+    ),
+  );
+}
+
 function body(view: View): HTMLElement {
   switch (view.kind) {
     case 'checking':
@@ -179,8 +364,8 @@ function body(view: View): HTMLElement {
           h('b', { class: 'who' }, who),
         ),
         h('p', { class: 'section-label' }, 'On this page'),
-        pageCard(view.page),
-        h('p', { class: 'muted small' }, 'Saving jobs to Weave arrives in the next update.'),
+        view.save.kind === 'saved' ? savedCard(view.save) : pageCard(view.page),
+        saveControls(view.page, view.save),
         button('Disconnect this browser', () => void disconnect(), 'link'),
       );
     }
@@ -207,7 +392,7 @@ function body(view: View): HTMLElement {
           h(
             'p',
             { class: 'muted small' },
-            'Save jobs to Weave from any job site. Connecting opens Weave in a new tab — if you’re signed in, it takes one click.',
+            'Save jobs to Weave from any job site. Connecting opens Weave in a new tab. If you’re signed in, it takes one click.',
           ),
           notice(view.notice),
           h(
@@ -305,7 +490,7 @@ async function boot() {
       kind: 'disconnected',
       notice: {
         tone: 'error',
-        text: 'This browser was disconnected — its token was revoked or is no longer valid. Create a new one to reconnect.',
+        text: 'This browser was disconnected. Its token was revoked or is no longer valid. Connect again to reconnect.',
       },
     });
   } else {

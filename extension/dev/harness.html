@@ -14,16 +14,24 @@
     <script>
       // Dev-only preview of the popup outside Chrome. Copied into dist/ by
       // `npm run build:dev` and served by `node serve.mjs`. Stubs chrome.* and
-      // fetch; pick a scenario with ?s=empty | connected | revoked | offline.
+      // fetch; pick a scenario with ?s=empty | connected | revoked | offline,
+      // and what Save does with ?save=new | existing | noscore | reject | error | expired.
       const s = new URLSearchParams(location.search).get('s') || 'empty';
       const store = {};
       if (s !== 'empty') store.weaveToken = 'wv_ext_' + 'a'.repeat(43);
+      const session = {};
       window.chrome = {
-        storage: { local: {
-          get: async (k) => ({ [k]: store[k] }),
-          set: async (o) => { Object.assign(store, o); },
-          remove: async (k) => { delete store[k]; },
-        } },
+        storage: {
+          local: {
+            get: async (k) => ({ [k]: store[k] }),
+            set: async (o) => { Object.assign(store, o); },
+            remove: async (k) => { delete store[k]; },
+          },
+          session: {
+            get: async (k) => ({ [k]: session[k] }),
+            set: async (o) => { Object.assign(session, o); },
+          },
+        },
         tabs: {
           create: async (o) => { window.__opened = o.url; },
           query: async () => [{ id: 1 }],
@@ -45,13 +53,39 @@
         },
       };
       window.__store = store;
+      window.__session = session;
       // The popup closes itself after opening the connect tab; record it instead.
       window.close = () => { window.__closed = true; };
+      const save = new URLSearchParams(location.search).get('save') || 'new';
+      const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
+      let stage = save === 'existing' ? 'interview' : null;
+      window.__calls = [];
       window.fetch = async (url, init) => {
         window.__lastFetch = { url, init };
+        window.__calls.push(url);
         if (s === 'offline') throw new TypeError('Failed to fetch');
-        if (s === 'revoked') return new Response(JSON.stringify({ ok: false, error: 'auth' }), { status: 401 });
-        return new Response(JSON.stringify({ ok: true, email: 'jessebrig@gmail.com', name: null }), { status: 200 });
+        if (s === 'revoked') return json({ ok: false, error: 'auth' }, 401);
+        if (url.endsWith('/api/ext/capture')) {
+          await new Promise((r) => setTimeout(r, 900));
+          if (save === 'expired') return json({ ok: false, error: 'auth' }, 401);
+          if (save === 'reject') return json({ ok: false, error: 'no_title', message: 'Couldn’t find a job title on this page.' }, 422);
+          if (save === 'error') return json({ ok: false, error: 'server', message: 'Couldn’t save this job. Try again in a moment.' }, 500);
+          return json({
+            ok: true, jobId: '0693e073-c8a1-4d3b-95e2-0bb74774a73c',
+            score: save === 'noscore' ? null : save === 'existing' ? 81 : 64,
+            alreadyExisted: save === 'existing',
+            title: 'Senior Product Manager, Payments', company: 'Acme Corp', location: 'Austin, TX',
+            looksLikeJob: true, extraction: 'structured',
+            status: save === 'existing' ? 'applied' : 'pending', trackerStage: stage,
+          });
+        }
+        if (url.endsWith('/api/ext/track')) {
+          await new Promise((r) => setTimeout(r, 500));
+          const body = JSON.parse(init.body);
+          if (stage !== 'applied' || body.stage === 'applied') stage = body.stage;
+          return json({ ok: true, stage, recorded: true });
+        }
+        return json({ ok: true, email: 'jessebrig@gmail.com', name: null });
       };
     </script>
     <script src="popup.js"></script>

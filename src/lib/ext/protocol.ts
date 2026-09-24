@@ -1,8 +1,11 @@
 /**
- * Messages between the Weave site and the browser extension, for one-click
- * connect. The site's /extension/connect page sends these with
+ * What the Weave site and the browser extension say to each other. No Node or
+ * browser APIs here, so both sides import it, and a change to a shape breaks
+ * the build on both sides at once.
+ *
+ * One-click connect: the site's /extension/connect page sends these with
  * `chrome.runtime.sendMessage(extensionId, …)`; the extension's background
- * script answers them. No Node or browser APIs here, so both sides import it.
+ * script answers them.
  *
  * The extension only accepts these from the Weave origin (its manifest's
  * `externally_connectable` plus an explicit origin check), and the site only
@@ -19,3 +22,84 @@ export type PingResponse = { ok: true; version: string } | { ok: false; error: s
 export type ConnectError = 'origin' | 'malformed' | 'auth' | 'network' | 'server' | 'unknown';
 
 export type ConnectResponse = { ok: true; email: string | null } | { ok: false; error: ConnectError };
+
+// ---------------------------------------------------------------- API shapes
+
+/** A job's status in the user's feed, as `job_feed` derives it. */
+export type FeedStatus = 'pending' | 'save' | 'applied' | 'deny';
+
+/** Tracker columns, in order (the `application_stage` enum). */
+export type TrackerStage = 'saved' | 'applied' | 'interview' | 'offer' | 'closed';
+
+/** Stages the extension offers; later ones are set on the tracker. */
+export type TrackChoice = 'saved' | 'applied';
+
+/** 200 from POST /api/ext/capture. */
+export interface CaptureSaved {
+  ok: true;
+  jobId: string;
+  /** 0-100, or null when the user has no profile to score against yet. */
+  score: number | null;
+  /** Weave already had this job (from a feed or an earlier capture). */
+  alreadyExisted: boolean;
+  title: string;
+  company: string;
+  location: string | null;
+  looksLikeJob: boolean;
+  extraction: 'ats' | 'structured' | 'page' | 'page+llm';
+  /** Where it sits for this user now. */
+  status: FeedStatus;
+  trackerStage: TrackerStage | null;
+}
+
+/** 200 from POST /api/ext/track. */
+export interface TrackSaved {
+  ok: true;
+  /** The card's stage now, which may be further along than requested. */
+  stage: TrackerStage;
+  recorded: boolean;
+}
+
+/** Any non-200 from an extension API route. */
+export interface ApiFailure {
+  ok: false;
+  error: string;
+  message?: string;
+}
+
+const TAB_FOR_STATUS: Record<FeedStatus, string | null> = {
+  pending: null,
+  save: 'saved',
+  applied: 'applied',
+  deny: 'denied',
+};
+
+/**
+ * The feed URL path that opens this job: the tab its status files it under,
+ * and `job` to open it (the feed jumps to the page that holds it).
+ */
+export function feedPath(jobId: string, status: FeedStatus): string {
+  const params = new URLSearchParams();
+  const tab = TAB_FOR_STATUS[status];
+  if (tab) params.set('tab', tab);
+  params.set('job', jobId);
+  return `/feed?${params.toString()}`;
+}
+
+/** The feed status a tracker choice produces. */
+export function statusForChoice(choice: TrackChoice): FeedStatus {
+  return choice === 'applied' ? 'applied' : 'save';
+}
+
+/**
+ * Match-score bands, as the web app labels them (STRONG_SCORE / GOOD_SCORE in
+ * src/components/ui.tsx; a test keeps the two equal). The extension can't
+ * import the app's UI module, so the thresholds live here too.
+ */
+export const SCORE_BANDS = { strong: 75, good: 60 } as const;
+
+export function scoreBandOf(score: number): 'strong' | 'good' | 'low' {
+  if (score >= SCORE_BANDS.strong) return 'strong';
+  if (score >= SCORE_BANDS.good) return 'good';
+  return 'low';
+}

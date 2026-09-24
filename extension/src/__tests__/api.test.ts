@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fetchMe } from '../api';
+import { fetchMe, saveJob, trackJob } from '../api';
 
 const BASE = 'https://weave.example';
 const TOKEN = `wv_ext_${'a'.repeat(43)}`;
@@ -59,5 +59,60 @@ describe('fetchMe', () => {
 
   it('treats missing email and name as null', async () => {
     expect(await fetchMe(BASE, TOKEN, respond(200, { ok: true }))).toEqual({ kind: 'ok', email: null, name: null });
+  });
+});
+
+describe('saveJob and trackJob', () => {
+  const PAGE = { url: 'https://jobs.lever.co/acme/1', docTitle: 'x', ogTitle: null, ogSiteName: null, h1: null, jsonLd: [], mainText: 'x' };
+  const SAVED = {
+    ok: true, jobId: 'j1', score: 64, alreadyExisted: false, title: 'PM', company: 'Acme', location: null,
+    looksLikeJob: true, extraction: 'structured', status: 'pending', trackerStage: null,
+  };
+
+  it('posts the page with the token and no cookies, and returns the saved job', async () => {
+    let seen: { url: string; init?: RequestInit } | null = null;
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      seen = { url, init };
+      return { ok: true, status: 200, json: async () => SAVED } as Response;
+    }) as typeof fetch;
+    expect(await saveJob(BASE, TOKEN, PAGE, fetchImpl)).toEqual({ kind: 'ok', saved: SAVED });
+    expect(seen!.url).toBe(`${BASE}/api/ext/capture`);
+    expect(seen!.init?.method).toBe('POST');
+    expect(seen!.init?.credentials).toBe('omit');
+    expect((seen!.init?.headers as Record<string, string>).Authorization).toBe(`Bearer ${TOKEN}`);
+    expect(JSON.parse(String(seen!.init?.body))).toEqual({ page: PAGE });
+  });
+
+  it('turns failures into something the popup can act on', async () => {
+    expect(await saveJob(BASE, TOKEN, PAGE, respond(401, { ok: false, error: 'auth' }))).toEqual({ kind: 'auth' });
+    expect(
+      await saveJob(BASE, TOKEN, PAGE, respond(422, { ok: false, error: 'no_title', message: 'No title.' })),
+    ).toEqual({ kind: 'rejected', message: 'No title.' });
+    expect(await saveJob(BASE, TOKEN, PAGE, respond(500, { ok: false, message: 'Try again.' }))).toEqual({
+      kind: 'server',
+      message: 'Try again.',
+    });
+    expect(await saveJob(BASE, TOKEN, PAGE, respond(502, 'not json'))).toEqual({ kind: 'server', message: null });
+    const offline = (async () => {
+      throw new TypeError('Failed to fetch');
+    }) as typeof fetch;
+    expect(await saveJob(BASE, TOKEN, PAGE, offline)).toEqual({ kind: 'network' });
+  });
+
+  it('tracks a job and returns the stage Weave settled on', async () => {
+    let body: unknown = null;
+    const fetchImpl = (async (_url: string, init?: RequestInit) => {
+      body = JSON.parse(String(init?.body));
+      return { ok: true, status: 200, json: async () => ({ ok: true, stage: 'interview', recorded: false }) } as Response;
+    }) as typeof fetch;
+    expect(await trackJob(BASE, TOKEN, 'j1', 'applied', fetchImpl)).toEqual({
+      kind: 'ok',
+      tracked: { ok: true, stage: 'interview', recorded: false },
+    });
+    expect(body).toEqual({ jobId: 'j1', stage: 'applied' });
+    expect(await trackJob(BASE, TOKEN, 'j1', 'saved', respond(404, { ok: false, message: 'Save it first.' }))).toEqual({
+      kind: 'rejected',
+      message: 'Save it first.',
+    });
   });
 });
