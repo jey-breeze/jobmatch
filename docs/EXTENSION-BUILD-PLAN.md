@@ -924,10 +924,39 @@ reaches only the top frame), and the real-Chrome run.
 
 ## Phase 4 — Hardening and distribution
 
-### Step 4.1 — Limits, errors, and observability
+### Step 4.1 — Limits, errors, and observability ✅
 Rate-limit per token; keep the `claimLlmCalls` spend backstop on capture and
 tailor; return friendly errors the popup can show; log with a request id for
 support.
+
+**Built.** Every `/api/ext/*` route now runs in `extRoute` (`src/lib/ext/route.ts`):
+a request id, token auth, the rate limit, and a catch-all 500.
+- **Rate limits, per account rather than per token** (so minting more tokens
+  doesn't raise them), per hour: 60 saves, 12 tailors, 120 tracker changes,
+  600 reads (`me`, `profile`). Set far above real use, so only a runaway
+  script or a leaked token meets them. Counted in Postgres (migration
+  `20260926000100_extension_rate_limits`, applied live): one row per (user,
+  bucket), a fixed window opened by the first request, updated atomically by
+  `hit_extension_rate_limit` (service role only; RLS on, no policies). Over
+  the limit: 429 `rate_limited`, `Retry-After`, and a message saying how long
+  to wait, which the popup shows. If the counter itself fails, the request is
+  allowed and logged: spend has its own caps, and a counter outage shouldn't
+  become a total one.
+- **Spend backstops kept:** `claimLlmCalls` on capture and tailor, and the
+  monthly tailor entitlement, unchanged.
+- **Request ids:** every response, including a 401 or 429, carries
+  `X-Weave-Request-Id`, and each log line reads
+  `[ext-<route>] <id> user=<uuid> <what happened>`. The popup (and a failed
+  tailor) ends a server error with "(Reference <id>)".
+- **Friendlier errors:** the 503s now say "Weave is briefly unavailable";
+  `/api/ext/me` shows the server's message instead of a generic one.
+**Verified:** the SQL in a rolled-back transaction (limit, reset after the
+window, independent buckets, bad bucket refused, not callable by signed-in
+users); unit tests for the wrapper and the client's reference handling; live
+against the dev server with a temporary token (since deleted): ids on 200, 400
+and 401, and a 429 with `Retry-After` and its log line once the `read` counter
+was set to its limit, while `track` still answered. Harness: `?save=error`
+shows the reference, `?save=limited` the wait.
 
 ### Step 4.2 — Permissions review and privacy policy
 Scope `host_permissions` to the job domains actually supported plus Weave.

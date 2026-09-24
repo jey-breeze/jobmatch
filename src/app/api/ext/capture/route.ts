@@ -1,6 +1,6 @@
-import { NextResponse, type NextRequest } from 'next/server';
+import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { authenticateExt } from '@/lib/ext/auth';
+import { extError, extRoute } from '@/lib/ext/route';
 import { saveCapture } from '@/lib/ext/save-capture';
 import { rawPageSchema } from '@/lib/ingestion/capture';
 
@@ -13,9 +13,10 @@ import { rawPageSchema } from '@/lib/ingestion/capture';
  *
  * 200 { ok: true, jobId, score, alreadyExisted, title, company, location,
  *       looksLikeJob, extraction }
- * 400 malformed body · 401 bad token · 413 too large
+ * 400 malformed body · 401 bad token · 413 too large · 429 rate_limited
  * 422 { ok: false, error: 'bad_url' | 'no_title' | 'no_company', message }
  * 500 { ok: false, error: 'server', message }
+ * Every response carries X-Weave-Request-Id (src/lib/ext/route.ts).
  */
 
 export const dynamic = 'force-dynamic';
@@ -28,40 +29,29 @@ const MAX_BODY_BYTES = 2_500_000;
 
 const bodySchema = z.object({ page: rawPageSchema });
 
-export async function POST(request: NextRequest) {
-  const auth = await authenticateExt(request);
-  if (!auth.ok) return auth.response;
-
+export const POST = extRoute('capture', 'capture', async (request, { userId, supabase, log }) => {
   const length = Number(request.headers.get('content-length') ?? 0);
   if (length > MAX_BODY_BYTES) {
-    return NextResponse.json({ ok: false, error: 'too_large', message: 'This page is too large to save.' }, { status: 413 });
+    return extError(413, 'too_large', 'This page is too large to save.');
   }
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ ok: false, error: 'bad_request', message: 'The request was not valid JSON.' }, { status: 400 });
+    return extError(400, 'bad_request', 'The request was not valid JSON.');
   }
   const parsed = bodySchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json(
-      { ok: false, error: 'bad_request', message: "The extension sent a page Weave couldn't read. Update the extension." },
-      { status: 400 },
-    );
+    return extError(400, 'bad_request', "The extension sent a page Weave couldn't read. Update the extension.");
   }
 
   try {
-    const saved = await saveCapture(auth.supabase, auth.userId, parsed.data.page);
-    if (!saved.ok) {
-      return NextResponse.json({ ok: false, error: saved.reason, message: saved.message }, { status: 422 });
-    }
+    const saved = await saveCapture(supabase, userId, parsed.data.page);
+    if (!saved.ok) return extError(422, saved.reason, saved.message);
     return NextResponse.json(saved);
   } catch (error) {
-    console.error(`[ext-capture] saving for ${auth.userId} failed:`, error);
-    return NextResponse.json(
-      { ok: false, error: 'server', message: "Couldn't save this job. Try again in a moment." },
-      { status: 500 },
-    );
+    log('saving failed', error);
+    return extError(500, 'server', "Couldn't save this job. Try again in a moment.");
   }
-}
+});

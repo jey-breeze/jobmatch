@@ -1,6 +1,6 @@
-import { NextResponse, type NextRequest } from 'next/server';
+import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { authenticateExt } from '@/lib/ext/auth';
+import { extError, extRoute } from '@/lib/ext/route';
 import { RESUME_FORMATS, TAILOR_HEADERS, TAILOR_MODES } from '@/lib/ext/protocol';
 import { tailorForExtension } from '@/lib/ext/tailor';
 
@@ -14,9 +14,11 @@ import { tailorForExtension } from '@/lib/ext/tailor';
  *      X-Weave-* headers (protocol.ts TAILOR_HEADERS) carry the filename,
  *      ATS score and saved document id
  * 400  malformed · 401 bad token
- * 402 upgrade · 404 not_found · 409 no_resume · 429 limit · 502 tailor_failed ·
- * 503 unavailable, each as { ok: false, error, message }
+ * 402 upgrade · 404 not_found · 409 no_resume · 429 limit (the LLM budget) or
+ * rate_limited · 502 tailor_failed · 503 unavailable, each as
+ * { ok: false, error, message }
  * 500  { ok: false, error: 'server', message }
+ * Every response carries X-Weave-Request-Id (src/lib/ext/route.ts).
  */
 
 export const dynamic = 'force-dynamic';
@@ -30,28 +32,23 @@ const bodySchema = z.object({
   format: z.enum(RESUME_FORMATS),
 });
 
-export async function POST(request: NextRequest) {
-  const auth = await authenticateExt(request);
-  if (!auth.ok) return auth.response;
-
+export const POST = extRoute('tailor', 'tailor', async (request, { userId, supabase, log }) => {
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ ok: false, error: 'bad_request', message: 'The request was not valid JSON.' }, { status: 400 });
+    return extError(400, 'bad_request', 'The request was not valid JSON.');
   }
   const parsed = bodySchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json(
-      { ok: false, error: 'bad_request', message: 'Choose a format (PDF or Word) and a tailoring style.' },
-      { status: 400 },
-    );
+    return extError(400, 'bad_request', 'Choose a format (PDF or Word) and a tailoring style.');
   }
 
   try {
-    const file = await tailorForExtension(auth.supabase, auth.userId, parsed.data);
+    const file = await tailorForExtension(supabase, userId, parsed.data);
     if (!file.ok) {
-      return NextResponse.json({ ok: false, error: file.error, message: file.message }, { status: file.status });
+      if (file.status >= 500) log(`tailor ended in ${file.error}: ${file.message}`);
+      return extError(file.status, file.error, file.message);
     }
     return new NextResponse(new Uint8Array(file.bytes), {
       status: 200,
@@ -65,10 +62,7 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.error(`[ext-tailor] tailoring for ${auth.userId} failed:`, error);
-    return NextResponse.json(
-      { ok: false, error: 'server', message: "Couldn't tailor your résumé. Try again in a moment." },
-      { status: 500 },
-    );
+    log('tailoring failed', error);
+    return extError(500, 'server', "Couldn't tailor your résumé. Try again in a moment.");
   }
-}
+});

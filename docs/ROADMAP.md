@@ -17,8 +17,9 @@ tracker, then a tailored résumé (Pro/lifetime, PDF or DOCX, drag into the
 upload), then autofill. The build plan and its progress are in
 `docs/EXTENSION-BUILD-PLAN.md`. Save, score, track, tailor, attach and autofill
 (Greenhouse, Lever, Ashby) are built and awaiting their first run in real
-Chrome; Workday autofill and Phase 4 (hardening, privacy policy, store
-listings) remain.
+Chrome, and so are the API's rate limits and request ids (Step 4.1). Workday
+autofill, the permissions review and privacy policy (4.2) and the store
+listings (4.3) remain.
 
 The résumé and cover letter builder (`/studio/resume`, `/studio/cover-letter`)
 and the interview coach (`/studio/coach`) are built.
