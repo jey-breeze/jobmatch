@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
 import { getUserTimeZone } from '@/lib/timezone';
 import { limitFor, periodKey, type EntitlementKey } from './limits';
+import { planForUser } from './plan';
 
 /**
  * The outcome of a claim, in the same shape and with the same contract as
@@ -24,8 +25,10 @@ export interface EntitlementClaim {
  * Never throws: fail-closed on spend (0 when capped) and fail-open on function
  * (0 with an error when the RPC could not be reached), so a caller degrades
  * rather than 500s. Unmetered keys (limit Infinity) grant freely and never
- * touch the database. claim_entitlement is granted to `authenticated` and
- * guards on auth.uid(), so the user session client is the right client here.
+ * touch the database; keys the user's plan excludes (limit 0) refuse the same
+ * way. The limit comes from the user's plan (plan.ts). claim_entitlement is
+ * granted to `authenticated` and guards on auth.uid(), so the user session
+ * client is the right client here.
  */
 export async function claimEntitlement(
   supabase: SupabaseClient<Database>,
@@ -35,8 +38,10 @@ export async function claimEntitlement(
 ): Promise<EntitlementClaim> {
   if (count <= 0) return { granted: 0, error: null };
 
-  const { period, limit } = limitFor(key);
+  const { period, limit } = limitFor(key, await planForUser(supabase, userId));
   if (limit === Infinity) return { granted: count, error: null };
+  // Not in this user's plan: a plain no, without asking the database.
+  if (limit === 0) return { granted: 0, error: null };
 
   const tz = await getUserTimeZone();
   const pk = periodKey(period, new Date(), tz);

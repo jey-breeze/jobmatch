@@ -591,6 +591,22 @@ export type Database = {
         Update: never;
         Relationships: [];
       };
+      user_plans: {
+        Row: {
+          user_id: string;
+          plan: 'beta' | 'pro' | 'lifetime';
+          granted_at: string;
+          note: string | null;
+        };
+        Insert: {
+          user_id: string;
+          plan: 'beta' | 'pro' | 'lifetime';
+          granted_at?: string;
+          note?: string | null;
+        };
+        Update: Partial<Database['public']['Tables']['user_plans']['Insert']>;
+        Relationships: [];
+      };
       board_candidates: {
         Row: {
           ats_platform: Database['public']['Enums']['ats_platform'];

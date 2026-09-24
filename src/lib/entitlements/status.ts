@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
 import { getUserTimeZone } from '@/lib/timezone';
 import { limitFor, periodKey, remaining, resetsOn, type EntitlementKey } from './limits';
+import { planForUser } from './plan';
 
 export interface EntitlementStatus {
   used: number;
@@ -27,7 +28,7 @@ export async function entitlementStatus(
   userId: string,
   key: EntitlementKey,
 ): Promise<EntitlementStatus> {
-  const { period, limit } = limitFor(key);
+  const { period, limit } = limitFor(key, await planForUser(supabase, userId));
   const tz = await getUserTimeZone();
   const pk = periodKey(period, new Date(), tz);
 
