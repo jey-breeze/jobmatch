@@ -215,7 +215,9 @@ function ResumePreview({ content }: { content: TailorContent }) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function downloadDocx(content: TailorContent, filename: string) {
-  // Loaded on click, so jszip stays out of the page's initial bundle.
+  // The .docx layout lives in src/lib/documents/docx.ts, shared with the
+  // browser extension (which also builds a PDF, documents/pdf.ts). Change the
+  // layout there. Loaded on click, so jszip stays out of the initial bundle.
   const { buildResumeDocx, DOCX_MIME } = await import('@/lib/documents/docx');
   const bytes = await buildResumeDocx(content);
   const blob = new Blob([new Uint8Array(bytes)], { type: DOCX_MIME });
