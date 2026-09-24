@@ -8,22 +8,29 @@ item leaves. This replaced `PLAN-Aug25.md` and `PROJECT-STATE 8-17.md`, both
 deleted on 2026-08-22 for being stale in ways nobody could tell from reading
 them. `CLAUDE.md` carries the durable architecture; this file carries intent.
 
+**Actions live in the [Weave Launch List](https://claude.ai/artifact/AbXHa5th1sphW7oVKhNjoH)**,
+the shared checklist Jesse and James tick off (setting a Vercel variable,
+submitting to a store, a decision to approve). This file keeps the why: what's
+active, what waits on a trigger, and what's settled. When an item here turns
+into something a person has to do or approve now, it goes on the list, and the
+list points back here for the reasoning.
+
 ---
 
 ## Now
 
-**Browser extension.** Save a job from any career page to the feed and the
-tracker, then a tailored résumé (Pro/lifetime, PDF or DOCX, drag into the
-upload), then autofill. The build plan and its progress are in
-`docs/EXTENSION-BUILD-PLAN.md`. Save, score, track, tailor, attach and autofill
-(Greenhouse, Lever, Ashby) are built and awaiting their first run in real
-Chrome, and so are the API's rate limits and request ids (Step 4.1), the
-privacy policy at `/privacy` and Delete account (4.2), and the store package,
-listing copy and images (4.3). **To publish** (`extension/store/LISTING.md`):
-decide the domain (the extension is built against the vercel.app address),
-set `PRIVACY_CONTACT_EMAIL`, create the Chrome Web Store developer account,
-upload, then set `WEAVE_EXTENSION_IDS` and `CHROME_WEB_STORE_URL`. Workday
-autofill also remains.
+**Browser extension.** Built through the build plan's last step
+(`docs/EXTENSION-BUILD-PLAN.md`): save a job from any career page to the feed
+and tracker, a tailored résumé (Pro/lifetime, PDF or DOCX) put onto the
+application, autofill (Greenhouse, Lever, Ashby), rate limits and request ids,
+the privacy policy and Delete account, and the store package, listing and
+images. Not yet run in real Chrome. **Publishing is the owners' part now**:
+the steps are on the launch list, in order, with the details in
+`extension/store/LISTING.md`. The domain comes first: the API origin is baked
+into every build, so publishing on `jobmatch-phi-azure.vercel.app` and moving
+later forces an update. After the unlisted Chrome listing: public, then Edge,
+Firefox and Safari. Still to build: Workday autofill (lead with Workday's own
+Autofill with Resume).
 
 The résumé and cover letter builder (`/studio/resume`, `/studio/cover-letter`)
 and the interview coach (`/studio/coach`) are built.
@@ -48,10 +55,11 @@ non-destructive lever if cost matters.
 **Migration history gap.** 32 migrations were applied directly through the
 Supabase MCP between 2026-08-19 and 2026-08-25 and are **not** in
 `supabase/migrations/`. The live schema is therefore ahead of the tracked
-migrations for that window. Decide whether to export them (dump the applied DDL
-back into timestamped files) so a fresh environment can be rebuilt from the repo
-alone. The coach's own migrations (`20260921000100`–`20260921000400`) are all in
-the repo; this gap predates the coach.
+migrations for that window. Exporting them (dumping the applied DDL back into
+timestamped files) would let a fresh environment be rebuilt from the repo
+alone; it's on the launch list as a say-go item. The coach's own migrations
+(`20260921000100`–`20260921000400`) are all in the repo; this gap predates the
+coach.
 
 ---
 
@@ -168,23 +176,6 @@ ad blockers without a server-side proxy, and identity stitching via
 
 The argument for keeping anything in Postgres is **score at decision**. It
 needs a join to `job_matches` and no external tool can do it.
-
-### Publish the browser extension
-
-It runs today only as an unpacked developer install. Chrome and Edge don't
-install extensions from outside their stores for ordinary users, so a download
-from the web app can't be the real channel. A zip plus "Load unpacked" is fine
-for a tester or two; it never auto-updates.
-
-Order: an **unlisted** Chrome Web Store listing first (reachable only by link,
-auto-updating; one listing also covers Brave, Arc, Opera and Edge), then public,
-then Firefox Add-ons, then Safari (an Xcode app wrapper through the App Store,
-$99 a year). Checklist: `docs/EXTENSION-BUILD-PLAN.md` Step 4.3.
-
-**Revisit when** Phase 1 has been tried in real Chrome and someone beyond the
-two of us should have it. **The custom domain comes first**: the API origin is
-baked into every build, so moving off `jobmatch-phi-azure.vercel.app` after
-publishing forces an update and strands anyone who hasn't taken it.
 
 ### Raise the per-source insert cap
 
