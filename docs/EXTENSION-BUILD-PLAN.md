@@ -700,7 +700,7 @@ explicit `maxDuration` (120) and the popup needs a patient loading state.
 order; Letter size; multi-page flow; character mapping; markup escaped in the
 .docx. Rendered and inspected a full sample résumé in both formats.
 
-### Step 2.4 — The tailor endpoint
+### Step 2.4 — The tailor endpoint ✅
 **Goal.** Captured `jobId` + the user's résumé → a tailored file in the chosen
 format.
 **Files.** `src/app/api/ext/tailor/route.ts`.
@@ -714,6 +714,25 @@ exists, else `{ ok: false, error: 'no_resume' }` (popup deep-links to Settings) 
 **Acceptance.** A Pro user gets a valid, openable PDF and a valid DOCX for the
 same captured job, both grounded in their real résumé (the tailor's fact
 discipline carries through); a free user is refused server-side.
+
+**Built.** `POST /api/ext/tailor` (`maxDuration` 120) → `tailorForExtension`
+(`src/lib/ext/tailor.ts`). Order, cheapest refusal first so a refused request
+spends nothing: plan (`allows(plan, 'extension_tailor')`, else 402 `upgrade`)
+→ the job in the user's `job_matches` (404 `not_found`; the authorization, as
+captured jobs are private) → a résumé on file (409 `no_resume`) → AI configured
+(503 `unavailable`) → the `extension_tailor` allowance, then one call from the
+daily LLM ceiling (429 `limit`) → `tailorResumeForUser` (502 `tailor_failed`
+on failure) → `buildResumePdf` / `buildResumeDocx`. A 200 is the file itself:
+`Content-Type`, `Content-Disposition` with `Name_Resume_Company.pdf` (ASCII),
+and `X-Weave-Filename`, `X-Weave-Ats-Score`, `X-Weave-Document-Id`
+(`TAILOR_HEADERS` in protocol.ts, with `ResumeFormat`, `TAILOR_MODES` and
+`TailorFailureCode`). The tailored résumé is saved to the user's documents like
+a Studio tailor.
+**Verified live** (owner's account, granted Pro for the test then returned to
+beta, draft deleted): beta refused with 402 before any spend; a job outside the
+feed refused with 404; as Pro, a 24 KB PDF of the real résumé tailored to the
+top match in 50 s, read back by Weave's résumé reader. Unit tests cover every
+refusal and that none of them reaches the LLM claim or the tailor.
 
 ### Step 2.5 — Format selector in the popup
 **Goal.** The user chooses the format before generating.
