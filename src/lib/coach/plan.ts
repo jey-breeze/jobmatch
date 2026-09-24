@@ -9,7 +9,7 @@
 import { z } from 'zod';
 import type { CoachPlan, CoachQuestion, FeatureName } from '@/lib/types';
 import type { DocumentBrief } from '@/lib/documents/brief';
-import type { PostingRequirement, RequirementKind } from '@/lib/jobs/read-posting';
+import type { RequirementKind } from '@/lib/jobs/read-posting';
 import { structured, isLlmEnabled, HAIKU_MODEL } from '@/lib/llm';
 import { CLASSICS, TIME_YOU_FAILED, pickClassics, type ClassicQuestion } from './classics';
 import { PLAN_SYSTEM } from './prompts/plan';

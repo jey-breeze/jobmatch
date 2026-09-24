@@ -95,3 +95,15 @@ export function formatFollowUp(iso: string, today: string): string {
     date,
   );
 }
+
+/**
+ * The local contact list with any contact the server now has that it lacks,
+ * newest first. Rows already present keep their local (possibly optimistic)
+ * state. Returns `current` itself when nothing is new, so React can skip the
+ * update.
+ */
+export function withNewContacts<T extends { contact: { id: string } }>(current: T[], incoming: T[]): T[] {
+  const known = new Set(current.map((e) => e.contact.id));
+  const added = incoming.filter((e) => !known.has(e.contact.id));
+  return added.length > 0 ? [...added, ...current] : current;
+}
