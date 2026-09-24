@@ -1,5 +1,5 @@
 import type { IngestedJob, JobSourceAdapter, RemoteMode, SourceConfigField } from '@/lib/types';
-import { FetchError } from '@/lib/types';
+import { FetchError, UnreadableBoardError } from '@/lib/types';
 import {
   extractSalaryFromDescription,
   inferRemoteModeFrom,
@@ -81,7 +81,7 @@ export const leverAdapter: JobSourceAdapter = {
 
     const data = (await res.json()) as unknown;
     if (!Array.isArray(data)) {
-      throw new Error('Lever: malformed response, expected a top-level array');
+      throw new UnreadableBoardError('Lever: malformed response, expected a top-level array');
     }
 
     // The whole board arrives in one response, so every posting it lists is

@@ -10,8 +10,8 @@ recommendation. This is that recommendation, kept as the build plan.
 |---|---|---|
 | 0 | Oldest boards first, stop cleanly inside a time budget | Merged |
 | 1 | Database groundwork for the new closing rule, not switched on | Merged, migration applied |
-| 2 | Switch the rule on: shadow mode, then for real | Built (`board-closing-on`); shadow until `INGEST_CLOSE_MODE=on` |
-| 3 | Gone boards, error backoff, a red run when coverage slips | To do |
+| 2 | Switch the rule on: shadow mode, then for real | Merged; shadow until `INGEST_CLOSE_MODE=on` |
+| 3 | Gone boards, error backoff, a red run when coverage slips | Built (`gone-boards-and-alarm`), migration applied |
 | 4 | Several boards at once, with per-platform rates | To do |
 | 5 | Fetch small and empty boards less often (only if PR 4 needs it) | To do |
 | 6 | Remove the old rule after a week of green runs | To do |
@@ -144,7 +144,7 @@ statement timeout. Checked:
 - Ownership changes are live from this migration: a feed listing now takes
   ownership of a job it lists. Nothing else changes until PR 2.
 
-### PR 2. Switch the rule on (built)
+### PR 2. Switch the rule on (merged)
 
 - `types.ts`: a `listsWholeBoard` flag on adapters and a `FetchError` carrying
   the HTTP status; the Greenhouse, Ashby and Lever adapters throw it.
@@ -182,7 +182,7 @@ wrote its postings (up to 183 new per board under the 500 cap), recorded its
 run and bookkeeping, and reported 0 to 7 jobs that closing would remove, with
 no errors or holds.
 
-### PR 3. Gone boards, backoff, and the health alarm (about half a day)
+### PR 3. Gone boards, backoff, and the health alarm (built)
 
 - The 404 rule, the 14-day definite-error backstop, backoff through
   `next_due_at`.
@@ -190,6 +190,39 @@ no errors or holds.
 - Check by hand how Ashby and Lever answer for a board that no longer exists
   before enabling their gone rule. Today 133 boards return 404, holding 34
   open jobs: the first real test.
+
+Built:
+- **Failures are classified** (`classifyFailure`): 404 and 410 are "not
+  found", 403 and an unreadable response (`UnreadableBoardError`, the
+  adapters' "malformed response") are "refused", everything else (timeouts,
+  5xx, 429, our own database errors) is transient and never counts.
+  Checked by hand on 2026-09-24: Greenhouse, Ashby and Lever all answer a
+  clean 404 for a board that doesn't exist.
+- **Gone** (`isGone`): the current failure is "not found" and the board has
+  failed 3 runs in a row over at least 5 days, or it's "refused" and has
+  failed for 14 days. Its open jobs close through `close_board_gone`
+  (migration `20260926000500`), which skips the mass-close hold, since the
+  board has already been confirmed gone several times, and takes 500 rows a
+  call. It follows `INGEST_CLOSE_MODE`: counted only in shadow, nothing in
+  off. A gone board is rechecked in 7 days; if it comes back, its next
+  successful fetch reopens its jobs. It stays active: switching gone boards
+  off is still an open decision (below).
+- **Backoff** (`next_due_at`): a first failure is retried on the next run,
+  then 2, 4 and 7 days. Boards not yet due are skipped and counted
+  ("backing off" in the summary). A success clears it.
+- **The alarm**: after each run, `coverageHealth` counts healthy boards (not
+  failing) with no successful fetch in 72 hours. Over 5%
+  (`INGEST_ALARM_PCT`) and the run exits red, so GitHub's failure email
+  means the ingest is falling behind. Failing boards are counted apart.
+- The failure history starts where PR 1's backfill could see it (the last
+  run before it), so boards that were already dead need about 5 more days to
+  be declared gone.
+
+Checked live with the real runner on three boards answering 404 (Greenhouse
+and Ashby): each went to a streak of 2 and a 2-day wait, not gone (they had
+failed for hours). Coverage right then: 1,111 of 8,575 unverified (13%), the
+never-fetched boards PR 0's first run takes first, so the first runs may go
+red until they're cleared.
 
 ### PR 4. Several boards at once (about 1 to 1.5 days)
 
