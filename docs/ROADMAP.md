@@ -15,8 +15,10 @@ them. `CLAUDE.md` carries the durable architecture; this file carries intent.
 **Browser extension.** Save a job from any career page to the feed and the
 tracker, then a tailored résumé (Pro/lifetime, PDF or DOCX, drag into the
 upload), then autofill. The build plan and its progress are in
-`docs/EXTENSION-BUILD-PLAN.md`. Phase 1 (save, score, track) is built and
-awaiting its first run in real Chrome.
+`docs/EXTENSION-BUILD-PLAN.md`. Save, score, track, tailor, attach and autofill
+(Greenhouse, Lever, Ashby) are built and awaiting their first run in real
+Chrome; Workday autofill and Phase 4 (hardening, privacy policy, store
+listings) remain.
 
 The résumé and cover letter builder (`/studio/resume`, `/studio/cover-letter`)
 and the interview coach (`/studio/coach`) are built.

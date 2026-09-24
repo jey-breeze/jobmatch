@@ -44,14 +44,14 @@ const REPLACEMENTS: Record<string, string> = {
   '←': '<-',
   '↑': '^',
   '≈': '~',
-  '‑': '-',
-  '‒': '-',
-  '−': '-',
-  ' ': ' ',
-  ' ': ' ',
-  ' ': ' ',
-  '​': '',
-  '﻿': '',
+  '\u2011': '-',
+  '\u2012': '-',
+  '\u2212': '-',
+  '\u00a0': ' ',
+  '\u2009': ' ',
+  '\u202f': ' ',
+  '\u200b': '',
+  '\ufeff': '',
   Ł: 'L',
   ł: 'l',
   Đ: 'D',
@@ -70,7 +70,7 @@ function makeSafe(font: PDFFont): Safe {
       if (supported.has(ch.codePointAt(0) ?? -1)) out += ch;
       else if (ch in REPLACEMENTS) out += REPLACEMENTS[ch];
       else {
-        const stripped = ch.normalize('NFKD').replace(/[̀-ͯ]/g, '');
+        const stripped = ch.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
         out += stripped && ok(stripped) ? stripped : '?';
       }
     }

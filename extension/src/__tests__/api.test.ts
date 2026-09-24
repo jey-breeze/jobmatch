@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fetchMe, saveJob, tailorResume, trackJob } from '../api';
+import { fetchMe, fetchProfile, saveJob, tailorResume, trackJob } from '../api';
 
 const BASE = 'https://weave.example';
 const TOKEN = `wv_ext_${'a'.repeat(43)}`;
@@ -143,6 +143,24 @@ describe('tailorResume', () => {
       kind: 'rejected',
       code: 'upgrade',
       message: 'Part of Weave Pro.',
+    });
+  });
+});
+
+describe('fetchProfile', () => {
+  it('returns the profile, or null when none is saved', async () => {
+    const profile = { first_name: 'Ann', eeo_decline: false };
+    expect(await fetchProfile(BASE, TOKEN, respond(200, { ok: true, profile }))).toEqual({ kind: 'ok', profile });
+    expect(await fetchProfile(BASE, TOKEN, respond(200, { ok: true, profile: null }))).toEqual({ kind: 'ok', profile: null });
+  });
+
+  it('reports a dead token, an outage and a malformed answer', async () => {
+    expect(await fetchProfile(BASE, TOKEN, respond(401, { ok: false, error: 'auth' }))).toEqual({ kind: 'auth' });
+    expect(await fetchProfile(BASE, TOKEN, (async () => { throw new TypeError('offline'); }) as typeof fetch)).toEqual({ kind: 'network' });
+    expect(await fetchProfile(BASE, TOKEN, respond(200, { ok: true }))).toMatchObject({ kind: 'server' });
+    expect(await fetchProfile(BASE, TOKEN, respond(500, { ok: false, error: 'server', message: 'Nope.' }))).toEqual({
+      kind: 'server',
+      message: 'Nope.',
     });
   });
 });
