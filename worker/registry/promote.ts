@@ -6,6 +6,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
+import { workdaySiteFromSlug } from '@/lib/ingestion/board-url';
 import type { DiscoverablePlatform, DiscoveredSlug } from './discover';
 
 type CompanyRow = Database['public']['Tables']['companies']['Row'];
@@ -21,7 +22,9 @@ const POSTGREST_PAGE_SIZE = 1000;
 function sourceConfigFor(platform: DiscoverablePlatform, slug: string, name: string): {
   type: Database['public']['Enums']['job_source_type'];
   config: Record<string, string>;
-} {
+  /** The source's display name, when the company name (the slug) isn't one. */
+  label?: string;
+} | null {
   switch (platform) {
     case 'greenhouse':
       return { type: 'greenhouse', config: { board_token: slug } };
@@ -29,6 +32,14 @@ function sourceConfigFor(platform: DiscoverablePlatform, slug: string, name: str
       return { type: 'lever', config: { company: slug, company_name: name } };
     case 'ashby':
       return { type: 'ashby', config: { board_name: slug, company_name: name } };
+    case 'workday': {
+      // No company_name: the companies row's name is the slug, and the adapter
+      // derives the brand from the employer Workday reports (workdayEmployer),
+      // the same way a capture of the same posting does, so fingerprints match.
+      const site = workdaySiteFromSlug(slug);
+      if (!site) return null;
+      return { type: 'workday', config: { site_url: site.siteUrl }, label: site.tenant };
+    }
   }
 }
 
@@ -91,17 +102,22 @@ export async function promoteAllowedCompanies(
       skipped++;
       continue;
     }
-    // Only greenhouse/lever/ashby have adapters today.
-    if (platform !== 'greenhouse' && platform !== 'lever' && platform !== 'ashby') {
+    // Platforms with an adapter and a discovery path.
+    if (platform !== 'greenhouse' && platform !== 'lever' && platform !== 'ashby' && platform !== 'workday') {
       skipped++;
       continue;
     }
 
-    const { type, config } = sourceConfigFor(platform, slug, company.name);
+    const planned = sourceConfigFor(platform, slug, company.name);
+    if (!planned) {
+      skipped++;
+      continue;
+    }
+    const { type, config, label } = planned;
 
     const { data: source, error: insertError } = await supabase
       .from('job_sources')
-      .insert({ user_id: null, name: `${company.name} (${platform})`, type, config, active: true })
+      .insert({ user_id: null, name: `${label ?? company.name} (${platform})`, type, config, active: true })
       .select('id')
       .single();
 

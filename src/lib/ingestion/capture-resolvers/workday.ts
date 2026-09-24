@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { htmlToText, MAX_DESCRIPTION_CHARS, type PageJob } from '@/lib/ext/page-job';
+import { workdaySiteFromUrl } from '../board-url';
 import { formatLocations, isSafeSegment, sameSiteUrl, type CaptureResolver } from './resolver';
 
 /**
@@ -17,9 +18,6 @@ import { formatLocations, isSafeSegment, sameSiteUrl, type CaptureResolver } fro
  * It needs no cookies. Sites on `myworkdaysite.com` use a different layout and
  * fall back to the page for now.
  */
-
-const HOST = /^([a-z0-9-]+)\.wd\d{1,3}\.myworkdayjobs\.com$/;
-const LOCALE = /^[a-z]{2}(-[a-z]{2})?$/i;
 
 const responseSchema = z.object({
   jobPostingInfo: z.object({
@@ -74,21 +72,17 @@ interface WorkdayTarget {
 }
 
 function targetOf(url: URL): WorkdayTarget | null {
-  if (url.protocol !== 'https:') return null;
-  const host = HOST.exec(url.hostname);
-  if (!host) return null;
-
-  const segments = url.pathname.split('/').filter(Boolean);
-  if (segments.length && LOCALE.test(segments[0])) segments.shift();
-  const [site, kind, ...rest] = segments;
+  const site = workdaySiteFromUrl(url.toString());
+  if (!site) return null;
+  const [kind, ...rest] = site.rest;
 
   let id: string | undefined;
   if (kind === 'details') id = rest[0];
   // /job/<location>/<id>, optionally followed by /apply; or /job/<id>.
   else if (kind === 'job') id = rest.length >= 2 && rest[1] !== 'apply' ? rest[1] : rest[0];
 
-  if (!isSafeSegment(site) || !isSafeSegment(id)) return null;
-  return { tenant: host[1], site, id };
+  if (!isSafeSegment(site.site) || !isSafeSegment(id)) return null;
+  return { tenant: site.tenant, site: site.site, id };
 }
 
 export const workdayResolver: CaptureResolver = {

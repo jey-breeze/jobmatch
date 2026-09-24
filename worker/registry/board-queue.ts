@@ -2,7 +2,7 @@
  * Drain the boards extension captures queued (`board_candidates`, extension
  * plan Step 1.7) through discovery's own path.
  *
- * A capture on a Greenhouse, Lever or Ashby posting names the employer's board.
+ * A capture on a Greenhouse, Lever, Ashby or Workday posting names the employer's board.
  * Here each queued board gets exactly what a Common Crawl or seed candidate
  * gets: validated against its ATS, run through the agency gate, recorded in
  * `companies` (discovered_via 'extension'), and promoted to a global source by
@@ -21,7 +21,7 @@ import type { PoliteFetcher } from '../fetch';
 import { existingSlugs, processCandidates, type ProcessCandidatesResult } from './candidates';
 import type { DiscoverablePlatform, DiscoveredSlug } from './discover';
 
-const PLATFORMS: readonly string[] = ['greenhouse', 'lever', 'ashby'] satisfies DiscoverablePlatform[];
+const PLATFORMS: readonly string[] = ['greenhouse', 'lever', 'ashby', 'workday'] satisfies DiscoverablePlatform[];
 
 export interface DrainResult {
   /** Queue rows read this run (most-captured first). */

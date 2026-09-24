@@ -8,10 +8,10 @@
  */
 
 /** ATS platforms with an ingestion adapter, a validator, and a promotion path. */
-export type BoardPlatform = 'greenhouse' | 'lever' | 'ashby';
+export type BoardPlatform = 'greenhouse' | 'lever' | 'ashby' | 'workday';
 
 interface BoardHost {
-  platform: BoardPlatform;
+  platform: Exclude<BoardPlatform, 'workday'>;
   host: string;
   /** Path segments that are never a company slug. */
   reserved: Set<string>;
@@ -67,8 +67,68 @@ export function extractSlug(rawUrl: string, reserved: Set<string>): string | nul
   return segments[0] ? sanitizeSlug(segments[0]) : null;
 }
 
+// ---------------------------------------------------------------- workday
+
+/** `<tenant>.wd<N>.myworkdayjobs.com`, the host of every Workday careers site. */
+const WORKDAY_HOST = /^([a-z0-9][a-z0-9-]*)\.(wd\d{1,3})\.myworkdayjobs\.com$/;
+const LOCALE = /^[a-z]{2}(-[a-z]{2})?$/i;
+const WORKDAY_SITE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+
+export interface WorkdaySite {
+  /** e.g. `nvidia.wd5.myworkdayjobs.com` */
+  host: string;
+  tenant: string;
+  /** e.g. `wd5`: which Workday data center; part of the board's identity. */
+  wd: string;
+  /** The site id as the URL spells it; Workday matches it case-insensitively. */
+  site: string;
+  /** Path segments after the site: `job/<location>/<id>`, `details/<id>`, ... */
+  rest: string[];
+}
+
+/**
+ * The Workday careers site any URL on it belongs to: its search page, a
+ * posting (`/job/...`, `/details/...`), or an apply page, with or without a
+ * locale prefix (`/en-US/`). https only. Null for anything else.
+ */
+export function workdaySiteFromUrl(rawUrl: string): WorkdaySite | null {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:') return null;
+  const host = WORKDAY_HOST.exec(url.hostname.toLowerCase());
+  if (!host) return null;
+
+  const segments = url.pathname.split('/').filter(Boolean);
+  if (segments.length && LOCALE.test(segments[0])) segments.shift();
+  const [site, ...rest] = segments;
+  if (!site || !WORKDAY_SITE.test(site)) return null;
+  return { host: url.hostname.toLowerCase(), tenant: host[1], wd: host[2], site, rest };
+}
+
+/** A Workday board's key in `companies` / `board_candidates`: `tenant/wdN/site`, lowercased. */
+export function workdayBoardSlug(site: Pick<WorkdaySite, 'tenant' | 'wd' | 'site'>): string {
+  return `${site.tenant}/${site.wd}/${site.site}`.toLowerCase();
+}
+
+/** Back from a board slug to the site's address, for the adapter config and the validator. */
+export function workdaySiteFromSlug(slug: string): { tenant: string; wd: string; site: string; siteUrl: string } | null {
+  const m = /^([a-z0-9][a-z0-9-]*)\/(wd\d{1,3})\/([a-z0-9][a-z0-9_.-]*)$/.exec(slug);
+  if (!m) return null;
+  const [, tenant, wd, site] = m;
+  return { tenant, wd, site, siteUrl: `https://${tenant}.${wd}.myworkdayjobs.com/${site}` };
+}
+
+// ---------------------------------------------------------------- any board
+
 /** The board a posting URL belongs to, or null when it isn't on a known board host. */
 export function boardFromUrl(rawUrl: string): { platform: BoardPlatform; slug: string } | null {
+  const workday = workdaySiteFromUrl(rawUrl);
+  if (workday) return { platform: 'workday', slug: workdayBoardSlug(workday) };
+
   let host: string;
   try {
     host = new URL(rawUrl).hostname.toLowerCase();

@@ -94,6 +94,29 @@ describe('promoteAllowedCompanies', () => {
     expect(result.skipped).toBe(0);
   });
 
+  it('promotes a Workday board with its site URL and a readable name', async () => {
+    const companies = [
+      fakeCompany('c1', 'workday', 'nvidia/wd5/nvidiaexternalcareersite'),
+      fakeCompany('c2', 'workday', 'not a workday slug'),
+    ];
+    const { client, insertedSources } = mockSupabase(companies);
+
+    const result = await promoteAllowedCompanies(client, []);
+
+    expect(result.promoted).toBe(1);
+    expect(result.skipped).toBe(1);
+    expect(insertedSources).toEqual([
+      {
+        user_id: null,
+        name: 'nvidia (workday)',
+        type: 'workday',
+        // No company_name: the adapter reads the brand from Workday itself.
+        config: { site_url: 'https://nvidia.wd5.myworkdayjobs.com/nvidiaexternalcareersite' },
+        active: true,
+      },
+    ]);
+  });
+
   it('treats everything as backlog when ownCandidates is empty', async () => {
     const companies = [fakeCompany('c1', 'greenhouse', 'someco')];
     const { client } = mockSupabase(companies);
