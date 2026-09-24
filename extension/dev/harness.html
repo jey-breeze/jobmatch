@@ -15,11 +15,13 @@
       // Dev-only preview of the popup outside Chrome. Copied into dist/ by
       // `npm run build:dev` and served by `node serve.mjs`. Stubs chrome.* and
       // fetch; pick a scenario with ?s=empty | connected | revoked | offline,
-      // and what Save does with ?save=new | existing | noscore | reject | error | expired.
+      // what Save does with ?save=new | existing | noscore | reject | error | expired,
+      // and what tailoring does with ?tailor=done | upgrade | no_resume | failed.
       const s = new URLSearchParams(location.search).get('s') || 'empty';
       const store = {};
       if (s !== 'empty') store.weaveToken = 'wv_ext_' + 'a'.repeat(43);
       const session = {};
+      const listeners = [];
       window.chrome = {
         storage: {
           local: {
@@ -29,14 +31,42 @@
           },
           session: {
             get: async (k) => ({ [k]: session[k] }),
-            set: async (o) => { Object.assign(session, o); },
+            set: async (o) => {
+              const changes = Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { oldValue: session[k], newValue: v }]));
+              Object.assign(session, o);
+              listeners.forEach((fn) => fn(changes, 'session'));
+            },
           },
+          onChanged: { addListener: (fn) => listeners.push(fn) },
         },
         tabs: {
           create: async (o) => { window.__opened = o.url; },
           query: async () => [{ id: 1 }],
         },
-        runtime: { id: 'eogdgcmkkomgjglhmokcpgiibocnooke' },
+        runtime: {
+          id: 'eogdgcmkkomgjglhmokcpgiibocnooke',
+          // Plays the background worker's part in tailoring (tailor-jobs.ts):
+          // ?tailor=done | upgrade | no_resume | failed, after a short "minute".
+          sendMessage: async (msg) => {
+            window.__tailorRequests = (window.__tailorRequests || []).concat([msg]);
+            const key = 'tailor:' + msg.jobId;
+            const set = (job) => window.chrome.storage.session.set({ [key]: job });
+            await set({ status: 'running', format: msg.format, mode: msg.mode, startedAt: Date.now() });
+            const outcome = new URLSearchParams(location.search).get('tailor') || 'done';
+            setTimeout(() => {
+              if (outcome === 'done') {
+                set({ status: 'done', format: msg.format, mode: msg.mode, mime: msg.format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', filename: 'Jesse_Briggs_Resume_Acme_Corp.' + msg.format, data: btoa('%PDF-1.4 harness'), atsScore: 78, finishedAt: Date.now() });
+              } else if (outcome === 'upgrade') {
+                set({ status: 'failed', format: msg.format, mode: msg.mode, code: 'upgrade', message: 'Tailoring from the extension is part of Weave Pro.' });
+              } else if (outcome === 'no_resume') {
+                set({ status: 'failed', format: msg.format, mode: msg.mode, code: 'no_resume', message: 'Upload your résumé in Weave first.' });
+              } else {
+                set({ status: 'failed', format: msg.format, mode: msg.mode, code: 'tailor_failed', message: 'Tailoring didn’t finish. Try again in a moment.' });
+              }
+            }, 1200);
+            return { ok: true, started: true };
+          },
+        },
         // ?page=job | text | notjob | restricted — what the active tab "contains".
         scripting: {
           executeScript: async () => {
@@ -53,6 +83,8 @@
         },
       };
       window.__store = store;
+      // Record downloads instead of saving files.
+      HTMLAnchorElement.prototype.click = function () { if (this.download) window.__downloaded = this.download; };
       window.__session = session;
       // The popup closes itself after opening the connect tab; record it instead.
       window.close = () => { window.__closed = true; };

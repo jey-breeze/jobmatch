@@ -1,14 +1,18 @@
-import { fetchMe } from './api';
+import { fetchMe, tailorResume } from './api';
 import { API_BASE } from './config';
 import { handleExternalMessage } from './messages';
-import { setToken } from './storage';
+import { getToken, setToken } from './storage';
+import { MSG_TAILOR_START, runTailor, tailorKey, type TailorJob, type TailorStartMessage } from './tailor-jobs';
 
 /**
- * Background service worker. Its only job for now is one-click connect: the
- * Weave site's /extension/connect page sends the new token here (the popup is
- * closed by then, so it can't receive it). Chrome only delivers messages from
- * origins listed in the manifest's `externally_connectable`, and
- * handleExternalMessage checks the origin again.
+ * Background service worker. Two jobs:
+ *
+ * - One-click connect: the Weave site's /extension/connect page sends the new
+ *   token here (the popup is closed by then, so it can't receive it). Chrome
+ *   only delivers messages from origins listed in the manifest's
+ *   `externally_connectable`, and handleExternalMessage checks the origin again.
+ * - Tailoring: the popup asks for a tailored résumé and the worker runs it, so
+ *   the minute it takes survives the popup closing (tailor-jobs.ts).
  */
 
 const ORIGIN = new URL(API_BASE).origin;
@@ -22,5 +26,68 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
     store: setToken,
   }).then(sendResponse);
   // Keep the channel open for the async response.
+  return true;
+});
+
+// ---------------------------------------------------------------- tailoring
+
+/**
+ * Chrome stops an idle extension worker after 30 s, and a pending fetch
+ * doesn't count as activity. An extension API call does, so ping one while a
+ * tailor is in flight.
+ */
+function keepAlive(): () => void {
+  const timer = setInterval(() => void chrome.runtime.getPlatformInfo(), 20_000);
+  return () => clearInterval(timer);
+}
+
+async function readJob(jobId: string): Promise<TailorJob | null> {
+  const stored = await chrome.storage.session.get(tailorKey(jobId));
+  return (stored[tailorKey(jobId)] as TailorJob | undefined) ?? null;
+}
+
+async function writeJob(jobId: string, job: TailorJob): Promise<void> {
+  await chrome.storage.session.set({ [tailorKey(jobId)]: job });
+}
+
+function isTailorStart(message: unknown): message is TailorStartMessage {
+  const m = message as Partial<TailorStartMessage> | null;
+  return (
+    m?.type === MSG_TAILOR_START &&
+    typeof m.jobId === 'string' &&
+    (m.format === 'pdf' || m.format === 'docx') &&
+    (m.mode === 'polish' || m.mode === 'rewrite')
+  );
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  // Only this extension's own pages (the popup) may start a tailor.
+  if (sender.id !== chrome.runtime.id || !isTailorStart(message)) return false;
+
+  const { jobId, format, mode } = message;
+  const release = keepAlive();
+  void runTailor(
+    { jobId, format, mode },
+    {
+      token: getToken,
+      tailor: (token, request) => tailorResume(API_BASE, token, request),
+      read: readJob,
+      write: writeJob,
+      now: Date.now,
+    },
+  )
+    .then((started) => sendResponse({ ok: true, started }))
+    .catch((error: unknown) => {
+      console.error('[weave] tailor failed', error);
+      void writeJob(jobId, {
+        status: 'failed',
+        format,
+        mode,
+        code: 'server',
+        message: 'Weave had a problem tailoring your résumé. Try again in a moment.',
+      });
+      sendResponse({ ok: false });
+    })
+    .finally(release);
   return true;
 });

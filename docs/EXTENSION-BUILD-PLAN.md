@@ -734,7 +734,7 @@ feed refused with 404; as Pro, a 24 KB PDF of the real résumé tailored to the
 top match in 50 s, read back by Weave's résumé reader. Unit tests cover every
 refusal and that none of them reaches the LLM claim or the tailor.
 
-### Step 2.5 — Format selector in the popup
+### Step 2.5 — Format selector in the popup ✅
 **Goal.** The user chooses the format before generating.
 A **segmented `PDF | DOCX` toggle** — the clearest control for two named formats,
 and it scales if a third (plain text) is added; a slider reads worse for discrete
@@ -742,6 +742,32 @@ options (recommend the toggle, your call). The value is sent as `format` and
 remembered in `chrome.storage` as the default.
 **Acceptance.** Flipping the toggle and generating produces the matching file
 type; the choice persists.
+
+**Built.** Once a job is saved, the popup's **Tailored résumé** section:
+format (PDF | Word) and style (Light polish | Full rewrite) toggles,
+remembered in `chrome.storage.local`; **Tailor my résumé**; a file card with
+name, format, style and ATS match, and **Download**; **Tailor again as …**.
+Refusals read as they should: `upgrade` says it's part of Pro, `no_resume`
+links to `/settings/resume`, anything else offers a retry. One change from the
+sketch: **the background worker runs the tailor, not the popup**
+(`extension/src/tailor-jobs.ts`, `background.ts`). A tailor takes about a
+minute and a popup closes the moment the user clicks back into the page, which
+would cancel the request after the server had already spent the LLM call. The
+worker records `running` / `done` (the file, base64) / `failed` (with Weave's
+code) in `chrome.storage.session` per job, the popup follows it live through
+`storage.onChanged`, and reopening the popup shows the file. A second request
+while one runs is ignored, so a double click never pays twice; a run cut off
+for over 3 minutes can be retried. The worker pings an extension API every 20 s
+while a tailor is in flight, since Chrome stops an idle worker after 30 s and a
+pending fetch doesn't count. Downloads use an `<a download>` on a blob URL (no
+`downloads` permission). The option toggles are styled as selections (outlined),
+so the only filled button is the action.
+**Verified** in the dev harness (the harness plays the worker): tailor as Word,
+the running state, the file card, the download named
+`…_Resume_Acme_Corp.docx`, the Word preference saved; upgrade, no-résumé (link
+opens `/settings/resume`) and failure states. Unit tests cover the job runner
+(including no double runs and stale retries), base64 and the API client. Still
+to do in real Chrome: a live tailor end to end.
 
 ### Step 2.6 — Drag the résumé into the site's uploader
 **Goal.** Get the generated file into the job site's own upload control.

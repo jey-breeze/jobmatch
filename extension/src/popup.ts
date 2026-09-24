@@ -12,11 +12,24 @@ import { collectPage } from './collect';
 import { API_BASE, SETTINGS_URL, connectUrl } from './config';
 import { recallSaved, rememberSaved } from './saved';
 import { clearToken, getToken, setToken } from './storage';
+import {
+  DEFAULT_PREFS,
+  fromBase64,
+  isActive,
+  MSG_TAILOR_START,
+  PREFS_KEY,
+  readPrefs,
+  tailorKey,
+  type TailorJob,
+  type TailorPrefs,
+} from './tailor-jobs';
 
 /**
  * The toolbar popup: connect this browser to a Weave account, read the job on
  * the current page, save it to Weave (scored against the user's profile), put
- * it on the tracker as Saved or Applied, and link back to it in Weave. The main
+ * it on the tracker as Saved or Applied, tailor a résumé to it as a PDF or Word
+ * file (Pro; the background worker runs it, tailor-jobs.ts), and link back to
+ * it in Weave. The main
  * connect path is one-click (open the Weave connect page, which hands the
  * extension a token); pasting a token is the fallback. Rendered with plain DOM
  * calls and textContent (never innerHTML), so nothing from the API or the page
@@ -60,7 +73,7 @@ function h(tag: string, props: Record<string, string> = {}, ...children: Child[]
   return el;
 }
 
-function button(label: string, onClick: () => void, variant: 'primary' | 'secondary' | 'link' = 'primary', disabled = false) {
+function button(label: string, onClick: () => void, variant: 'primary' | 'secondary' | 'link' | 'choice' = 'primary', disabled = false) {
   const el = h('button', { type: 'button', class: `btn btn-${variant}` }, label) as HTMLButtonElement;
   el.disabled = disabled;
   el.addEventListener('click', onClick);
@@ -143,6 +156,7 @@ async function showConnected(email: string | null, name: string | null) {
   const save: SaveState = earlier ? { kind: 'saved', saved: earlier, tracking: null } : { kind: 'idle' };
   // Only update if nothing else (e.g. Disconnect) changed the view meanwhile.
   if (current.kind === 'connected') render({ ...current, page, save });
+  if (earlier) await watchTailor(earlier.jobId);
 }
 
 /** Update the save state, if the connected view is still showing. */
@@ -185,6 +199,7 @@ async function saveCurrent() {
   if (result.kind === 'ok') {
     await rememberSaved(raw.url, result.saved);
     setSave({ kind: 'saved', saved: result.saved, tracking: null });
+    await watchTailor(result.saved.jobId);
     return;
   }
   const n = await apiFailure(result);
@@ -346,6 +361,136 @@ function saveControls(page: PageRead, save: SaveState): HTMLElement | null {
   );
 }
 
+// ---------------------------------------------------------------- tailoring
+
+/** The user's format and style, remembered in chrome.storage.local. */
+let prefs: TailorPrefs = DEFAULT_PREFS;
+/** The tailor for the job on screen, mirrored from chrome.storage.session. */
+let tailorFor: { jobId: string; job: TailorJob | null } | null = null;
+
+const FORMAT_LABEL = { pdf: 'PDF', docx: 'Word' } as const;
+const MODE_LABEL = { polish: 'Light polish', rewrite: 'Full rewrite' } as const;
+
+function rerender() {
+  render(current);
+}
+
+async function loadPrefs() {
+  prefs = readPrefs((await chrome.storage.local.get(PREFS_KEY))[PREFS_KEY]);
+}
+
+async function setPrefs(next: Partial<TailorPrefs>) {
+  prefs = { ...prefs, ...next };
+  rerender();
+  await chrome.storage.local.set({ [PREFS_KEY]: prefs });
+}
+
+/** Follow the tailor for this job: what's stored now, then every change. */
+async function watchTailor(jobId: string) {
+  const stored = await chrome.storage.session.get(tailorKey(jobId));
+  tailorFor = { jobId, job: (stored[tailorKey(jobId)] as TailorJob | undefined) ?? null };
+  rerender();
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'session' || !tailorFor) return;
+  const change = changes[tailorKey(tailorFor.jobId)];
+  if (!change) return;
+  tailorFor = { ...tailorFor, job: (change.newValue as TailorJob | undefined) ?? null };
+  rerender();
+});
+
+function startTailor(jobId: string) {
+  // Shown at once; the background worker then records the real state.
+  tailorFor = { jobId, job: { status: 'running', format: prefs.format, mode: prefs.mode, startedAt: Date.now() } };
+  rerender();
+  chrome.runtime
+    .sendMessage({ type: MSG_TAILOR_START, jobId, format: prefs.format, mode: prefs.mode })
+    // The popup may close before the worker answers; the stored state is what counts.
+    .catch((error: unknown) => console.warn('[weave] tailor request', error));
+}
+
+function download(job: Extract<TailorJob, { status: 'done' }>) {
+  const url = URL.createObjectURL(new Blob([new Uint8Array(fromBase64(job.data))], { type: job.mime }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: job.filename });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+function segmented<T extends string>(label: string, options: Record<T, string>, value: T, onPick: (v: T) => void, disabled: boolean) {
+  return h(
+    'div',
+    { class: 'segmented', role: 'group', 'aria-label': label },
+    ...(Object.keys(options) as T[]).map((key) => {
+      const selected = key === value;
+      const el = button(options[key], () => onPick(key), 'choice', disabled);
+      el.setAttribute('aria-pressed', String(selected));
+      return el;
+    }),
+  );
+}
+
+/** Pro: a résumé tailored to this job, in the format the user picks. */
+function tailorSection(saved: CaptureSaved): HTMLElement {
+  const job = tailorFor?.jobId === saved.jobId ? tailorFor.job : null;
+  const running = isActive(job, Date.now());
+  const done = job?.status === 'done' ? job : null;
+  const failed = job?.status === 'failed' ? job : null;
+
+  const failure = (() => {
+    if (!failed) return null;
+    if (failed.code === 'upgrade') return notice({ tone: 'info', text: failed.message });
+    if (failed.code === 'no_resume') {
+      return h(
+        'div',
+        { class: 'stack' },
+        notice({ tone: 'error', text: failed.message }),
+        button('Upload your résumé', () => openWeave('/settings/resume'), 'link'),
+      );
+    }
+    return notice({ tone: 'error', text: failed.message });
+  })();
+
+  return h(
+    'div',
+    { class: 'stack' },
+    h('p', { class: 'section-label' }, 'Tailored résumé'),
+    segmented('Format', FORMAT_LABEL, prefs.format, (format) => void setPrefs({ format }), running),
+    segmented('Style', MODE_LABEL, prefs.mode, (mode) => void setPrefs({ mode }), running),
+    done
+      ? h(
+          'div',
+          { class: 'card file' },
+          h('p', { class: 'file-name' }, done.filename),
+          h(
+            'p',
+            { class: 'muted small' },
+            [FORMAT_LABEL[done.format], MODE_LABEL[done.mode], done.atsScore !== null ? `ATS match ${done.atsScore}` : null]
+              .filter(Boolean)
+              .join(' · '),
+          ),
+          button(`Download ${FORMAT_LABEL[done.format]}`, () => download(done)),
+        )
+      : null,
+    failure,
+    button(
+      running ? 'Tailoring…' : done ? `Tailor again as ${FORMAT_LABEL[prefs.format]}` : 'Tailor my résumé',
+      () => startTailor(saved.jobId),
+      done ? 'secondary' : 'primary',
+      running,
+    ),
+    running
+      ? h(
+          'p',
+          { class: 'muted small center', role: 'status' },
+          'About a minute. You can close this popup; it keeps going, and the file is here when you reopen it.',
+        )
+      : null,
+  );
+}
+
 function body(view: View): HTMLElement {
   switch (view.kind) {
     case 'checking':
@@ -366,6 +511,7 @@ function body(view: View): HTMLElement {
         h('p', { class: 'section-label' }, 'On this page'),
         view.save.kind === 'saved' ? savedCard(view.save) : pageCard(view.page),
         saveControls(view.page, view.save),
+        view.save.kind === 'saved' ? tailorSection(view.save.saved) : null,
         button('Disconnect this browser', () => void disconnect(), 'link'),
       );
     }
@@ -474,6 +620,7 @@ async function disconnect() {
 
 /** On open: verify a stored token, so a revoked one is caught immediately. */
 async function boot() {
+  await loadPrefs();
   const token = await getToken();
   if (!token) {
     render({ kind: 'disconnected' });
