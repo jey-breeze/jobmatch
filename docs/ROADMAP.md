@@ -53,6 +53,13 @@ postings stays **rejected** on evidence grounds (too few decisions to know what
 age stops mattering, and deletion can't be undone); archiving descriptions to
 Storage remains the non-destructive lever if cost matters.
 
+**Ingest coverage.** The daily GitHub ingest couldn't reach every board inside
+its time limit, and the 5-day closing rule closed live jobs on boards it
+missed (1,111 boards never fetched, 543 two to seven days behind on
+2026-09-24). The fix is planned in `docs/INGEST-PLAN.md`: oldest boards first
+(PR 0, built), then close a job only when its own board was fetched and no
+longer lists it.
+
 **Migration history gap.** 32 migrations were applied directly through the
 Supabase MCP between 2026-08-19 and 2026-08-25 and are **not** in
 `supabase/migrations/`. The live schema is therefore ahead of the tracked

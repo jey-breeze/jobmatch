@@ -60,6 +60,15 @@ describe('reconcileOpenJobs', () => {
     expect(calls).toEqual([500, 500, 0]);
   });
 
+  it('stops between batches once its deadline passes, leaving the rest for next run', async () => {
+    const { client, calls } = fakeReconcile(5000);
+    let minute = 0;
+    const now = () => (minute++) * 60_000;
+    // Clock reads 0, 1, 2 min: two batches start before the 2-minute deadline.
+    expect(await reconcileOpenJobs(client, DEFAULT_STALE_DAYS, { deadline: 2 * 60_000, now })).toBe(1000);
+    expect(calls).toEqual([500, 500]);
+  });
+
   it('surfaces an RPC error rather than swallowing it', async () => {
     const client = {
       rpc: async () => ({ data: null, error: { message: 'boom' } }),

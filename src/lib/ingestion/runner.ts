@@ -72,18 +72,35 @@ export async function runIngestionForUser(
   return results;
 }
 
+export interface GlobalIngestRun {
+  results: IngestSourceResult[];
+  /** Boards left for the next run because the time budget ran out. */
+  notReached: number;
+}
+
 /**
  * Runs ingestion for every active *global* (system-owned, null user_id) source.
  * WORKER-SPEC §4a — company boards discovered by the worker are promoted to
  * global sources and fetched here, once, rather than per user. Same adapter
  * path as runIngestionForUser; only the source-selection filter differs.
+ *
+ * Oldest first, within a time budget (docs/INGEST-PLAN.md, PR 0). A run can't
+ * reach every board before GitHub's time limit, and the list used to come
+ * back in no particular order, so some boards were never fetched and others
+ * fell far enough behind for the 5-day rule to close their live jobs. Now the
+ * boards fetched longest ago (never-fetched first) go first, and once
+ * `deadline` passes no new board starts, so each run picks up where the last
+ * stopped. Every board commits its own writes as it finishes.
  */
 export async function runIngestionForGlobalSources(
   supabase: SupabaseClient<Database>,
-  opts?: { limitPerSource?: number },
-): Promise<IngestSourceResult[]> {
+  opts?: { limitPerSource?: number; deadline?: number; now?: () => number },
+): Promise<GlobalIngestRun> {
   const limitPerSource = opts?.limitPerSource ?? DEFAULT_LIMIT_PER_SOURCE;
+  const now = opts?.now ?? Date.now;
 
+  // All sources are loaded before any is processed, so the runner's own
+  // last_run_at writes can't shift the pages under it.
   const sources: JobSourceRow[] = [];
   let from = 0;
   for (;;) {
@@ -92,6 +109,8 @@ export async function runIngestionForGlobalSources(
       .select('*')
       .is('user_id', null)
       .eq('active', true)
+      .order('last_run_at', { ascending: true, nullsFirst: true })
+      .order('id', { ascending: true })
       .range(from, from + POSTGREST_PAGE_SIZE - 1);
     if (error) {
       throw new Error(`runIngestionForGlobalSources: failed to load sources: ${error.message}`);
@@ -103,9 +122,10 @@ export async function runIngestionForGlobalSources(
 
   const results: IngestSourceResult[] = [];
   for (const source of sources) {
+    if (opts?.deadline !== undefined && now() >= opts.deadline) break;
     results.push(await runOneSource(supabase, source, limitPerSource));
   }
-  return results;
+  return { results, notReached: sources.length - results.length };
 }
 
 // PostgREST caps a response at 1000 rows regardless of table size — an
@@ -125,8 +145,10 @@ const POSTGREST_PAGE_SIZE = 1000;
 export async function reconcileOpenJobs(
   supabase: SupabaseClient<Database>,
   staleDays: number = DEFAULT_STALE_DAYS,
+  opts?: { deadline?: number; now?: () => number },
 ): Promise<number> {
   let closed = 0;
+  const now = opts?.now ?? Date.now;
 
   // Each call closes up to RECONCILE_BATCH rows entirely inside the database:
   // the ids never reach the request URL (a client-side .in() of 2000 UUIDs got
@@ -134,7 +156,9 @@ export async function reconcileOpenJobs(
   // reach the timeout. Loop until a call closes a short page, meaning the
   // stale set is drained. A hard cap on iterations guards against a bug making
   // this never converge — at 500 a batch, it covers a million stale jobs.
+  // A deadline stops it between batches; whatever is left closes next run.
   for (let i = 0; i < 2_000; i++) {
+    if (opts?.deadline !== undefined && now() >= opts.deadline) break;
     const { data, error } = await supabase.rpc('reconcile_open_jobs_batch', {
       p_stale_days: staleDays,
       p_batch: RECONCILE_BATCH,

@@ -9,7 +9,10 @@
  * deliberately NOT here — new jobs land unscored and the webapp scores them
  * per-user (CLAUDE.md: matching is the webapp's job).
  *
- * Runs in GitHub Actions on a daily cron.
+ * Runs in GitHub Actions on a daily cron, inside a time budget: boards go
+ * oldest-fetched first and none starts after INGEST_BUDGET_MIN, so the run
+ * ends before the workflow's timeout and the next run continues where this one
+ * stopped (docs/INGEST-PLAN.md, PR 0).
  */
 
 import { runIngestionForGlobalSources, reconcileOpenJobs } from '@/lib/ingestion/runner';
@@ -21,6 +24,15 @@ import { promoteAllowedCompanies } from './registry/promote';
 
 /** Boards validated per run; each is one throttled ATS request. */
 const MAX_QUEUED_BOARDS = Number(process.env.INGEST_MAX_QUEUED_BOARDS ?? 50);
+
+/**
+ * Minutes after start when no new board begins. The workflow's timeout is 25
+ * and setup (checkout, npm ci) takes about a minute before this process
+ * starts, so 21 leaves room for the board in flight and for reconcile.
+ */
+const BUDGET_MIN = Number(process.env.INGEST_BUDGET_MIN ?? 21);
+/** Reconcile stops starting batches this long after the board budget. */
+const RECONCILE_GRACE_MIN = 1.5;
 
 /**
  * Boards captured with the extension. Non-fatal like reconcile: a failure here
@@ -50,12 +62,14 @@ async function drainCapturedBoards(supabase: ReturnType<typeof getWorkerClient>)
 }
 
 async function main(): Promise<void> {
+  const started = Date.now();
+  const deadline = started + BUDGET_MIN * 60_000;
   const supabase = getWorkerClient();
 
   await drainCapturedBoards(supabase);
 
-  console.log('[ingest] fetching global sources…');
-  const results = await runIngestionForGlobalSources(supabase);
+  console.log(`[ingest] fetching global sources, oldest first, until ${new Date(deadline).toISOString()}…`);
+  const { results, notReached } = await runIngestionForGlobalSources(supabase, { deadline });
 
   const fetched = results.reduce((n, r) => n + r.fetched, 0);
   const inserted = results.reduce((n, r) => n + r.inserted, 0);
@@ -70,14 +84,15 @@ async function main(): Promise<void> {
   let closed = 0;
   let reconcileError: string | null = null;
   try {
-    closed = await reconcileOpenJobs(supabase);
+    closed = await reconcileOpenJobs(supabase, undefined, { deadline: deadline + RECONCILE_GRACE_MIN * 60_000 });
   } catch (err) {
     reconcileError = err instanceof Error ? err.message : String(err);
     console.error(`[ingest] reconcile failed (non-fatal): ${reconcileError}`);
   }
 
   console.log(
-    `[ingest] done — ${results.length} sources, fetched ${fetched}, inserted ${inserted} new, ` +
+    `[ingest] done in ${((Date.now() - started) / 60_000).toFixed(1)} min: ${results.length} sources, ` +
+      `${notReached} left for the next run, fetched ${fetched}, inserted ${inserted} new, ` +
       `${errored.length} errored; ` +
       (reconcileError ? 'reconcile skipped this run' : `closed ${closed} stale jobs`),
   );

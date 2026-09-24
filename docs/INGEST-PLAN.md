@@ -1,0 +1,201 @@
+# Ingest plan: reach every board, close only what's gone
+
+How the global job ingest (the GitHub Actions `Ingest jobs` workflow,
+`worker/ingest.ts`) gets from "can't reach every board, and closes live jobs"
+to full, safe coverage on GitHub's Free plan. Decided 2026-09-24 from a design
+review: three independent designs, each attacked by a critic, then one
+recommendation. This is that recommendation, kept as the build plan.
+
+| PR | What | Status |
+|---|---|---|
+| 0 | Oldest boards first, stop cleanly inside a time budget | Built (`ingest-oldest-first`) |
+| 1 | Database groundwork for the new closing rule, not switched on | To do |
+| 2 | Switch the rule on: shadow mode, then for real | To do |
+| 3 | Gone boards, error backoff, a red run when coverage slips | To do |
+| 4 | Several boards at once, with per-platform rates | To do |
+| 5 | Fetch small and empty boards less often (only if PR 4 needs it) | To do |
+| 6 | Remove the old rule after a week of green runs | To do |
+
+## The problem (measured 2026-09-24)
+
+- 8,575 active global boards (4,938 Greenhouse, 3,404 Ashby, 233 Lever),
+  growing weekly through discovery.
+- The workflow fetched boards one at a time, in whatever order the database
+  returned them, and GitHub kills it at its time limit. 1,111 boards had never
+  been fetched; 543 were 2 to 7 days behind.
+- `reconcile_open_jobs_batch` closes any open job not seen for 5 days,
+  whichever board it came from. A board the run didn't reach therefore had its
+  live jobs closed.
+- Speed isn't the problem. A sequential run that evening fetched 5,311 boards
+  in 48.6 minutes (about 0.55 s each), with 81 errors and no rate-limit (429)
+  replies. An earlier estimate of 6 to 12 s a board was wrong: the boards it
+  counted were stamped across three separate hours, not one run.
+- GitHub Free plan: 2,000 Actions minutes a month for the private repo.
+  Discover takes up to 60 minutes a week (about 260 a month). Going over the
+  quota stops every workflow until the month ends.
+
+## The decision
+
+Keep one daily GitHub job and change how jobs close. **A job closes only when
+its own board was fetched successfully, all of that board's writes succeeded,
+and the job was missing from the listing.** A board that wasn't reached, timed
+out, or errored closes nothing. Jobs wrongly closed before this change reopen
+when their board is next fetched, because `ingest_jobs` and `touch_jobs` set
+`is_open = true`.
+
+Not now: moving ingest to Supabase (pg_cron plus Edge Functions). It means a
+Deno build of our code and two new database extensions (one in beta), and it
+fails silently. It's the escape hatch at about 12,000 boards.
+
+Rejected:
+- Two runs a day: its worst case is 60 × 30 + 260 = 2,060 minutes a month, over
+  the quota.
+- Leases and row locking: the workflow's concurrency group already stops two
+  GitHub runs overlapping.
+- Inserting the newest 500 missing jobs every run: it quietly grows the index
+  past the 500-per-board cap.
+- Moving a board up a tier when its listing changes, and random spreading of
+  due dates: not for v1.
+
+## Safeguards folded in from the critiques
+
+1. **Compare lists, with a guard on how much would close.** Pass the listed
+   fingerprints (our company + title + location key for a posting), count what
+   would close, and if that is over half the board's open jobs and at least
+   10, hold off until a second fetch agrees. This catches a company rename or
+   a change to our fingerprint code.
+2. **The last board to list a job owns it.** Today the first board to insert a
+   job owns it forever. `ingest_jobs` and `touch_jobs` set `company_id` to the
+   board that listed it, so a job on two boards closes wrongly at most once.
+3. **Only definite answers close a board's jobs.** Timeouts and server errors
+   never do. Three 404s over at least 5 days means the board is gone; a 403 or
+   unreadable response for 14 straight days counts too. Needs a typed fetch
+   error and a `first_error_at` column.
+4. **Error backoff lives in `next_due_at`,** so failing boards move back and
+   never block the front of the queue.
+5. **Slow start on database concurrency:** 2 to 3 lanes, rows sorted by
+   fingerprint before writing so parallel writes can't deadlock, a longer fetch
+   timeout for very large boards.
+6. **A red run when coverage slips:** exit with an error when over 5% of boards
+   have had no successful fetch in 72 hours, so GitHub's failure email means
+   something.
+7. **Workday keeps the time rule.** It only returns the newest 500 postings,
+   so it can't show what disappeared. No Workday global sources exist today,
+   but `worker/registry/promote.ts` can create them.
+
+## Build plan
+
+### PR 0. Oldest boards first, stop cleanly (built)
+
+- `runner.ts`: `runIngestionForGlobalSources` loads every active global board
+  ordered by `last_run_at` ascending, never-fetched first, then `id`, before
+  processing any; takes a `deadline`, after which no new board starts; returns
+  `{ results, notReached }`. `reconcileOpenJobs` takes a deadline too and stops
+  between batches.
+- `worker/ingest.ts`: boards stop starting at `INGEST_BUDGET_MIN` (default 21)
+  minutes after the process starts; reconcile gets 1.5 minutes more. The
+  summary logs the run time and how many boards were left for the next run.
+  (The recommendation said 22; 21 leaves room for about a minute of checkout
+  and `npm ci`, which count toward the workflow's timeout.)
+- `ingest.yml`: schedule `17 5 * * *` (clear of Monday's discover at 06:00 and
+  the Vercel scoring cron at 07:00, and off the hour), `timeout-minutes: 25`:
+  at most about 760 minutes a month, about 1,020 with discover.
+- Closing is unchanged.
+- **Verify:** unit tests for the order and the deadlines (done), a live
+  read-only check that the ordered query returns never-fetched boards first
+  (done). After merging, run the workflow by hand and watch `last_run_at` ages
+  for 3 days: the never-fetched count (1,111) should reach zero within 2 to 3
+  runs, and at about 2,700 boards a run the full cycle is about 3 days, under
+  the 5-day rule.
+
+### PR 1. Database groundwork, not switched on (about half a day)
+
+- Migration: `job_sources` columns `last_success_at`, `last_listed_count`
+  (backfilled from "Fetched N" in `last_run_message`), `fail_streak`,
+  `first_error_at`, `next_due_at`.
+- A unique index on `companies(job_source_id)` (missing today).
+- `close_board_unlisted(source, fingerprints[], dry_run)`, returning how many
+  jobs would close and how many the guard held back.
+- `reconcile_unowned_jobs_batch`: the 5-day rule, only for open jobs no active
+  global board owns (about 237 today: usajobs, remoteok, remotive, some Lever,
+  and a few Greenhouse and Ashby rows with no company).
+- `ingest_jobs` and `touch_jobs`: the last board to list a job owns it.
+- Regenerate `db.ts`.
+- **Verify:** dry-run the close on real data and compare with what the 5-day
+  rule would close; SQL checks.
+
+### PR 2. Switch the rule on (about half a day to a day)
+
+- `types.ts`: a `listsWholeBoard` flag on adapters and a `FetchError` carrying
+  the HTTP status; the Greenhouse, Ashby and Lever adapters throw it.
+- `runner.ts`: closing only for global, whole-board sources. The Vercel
+  per-user path stays unchanged.
+- `worker/ingest.ts`: call the narrowed reconcile.
+- `INGEST_CLOSE_MODE=shadow` logs what would close for 1 to 2 runs, then `on`.
+- Vitest tests (no network) for the close decision, the guard, and "no close
+  after a failed write".
+- **Verify:** shadow counts against the old rule; jobs closed from lagging
+  boards reopen on their next fetch.
+
+### PR 3. Gone boards, backoff, and the health alarm (about half a day)
+
+- The 404 rule, the 14-day definite-error backstop, backoff through
+  `next_due_at`.
+- The summary log, and the red exit at over 5% unverified in 72 hours.
+- Check by hand how Ashby and Lever answer for a board that no longer exists
+  before enabling their gone rule. Today 133 boards return 404, holding 34
+  open jobs: the first real test.
+
+### PR 4. Several boards at once (about 1 to 1.5 days)
+
+- `worker/fetch.ts`: a per-host scheduler that reserves request slots safely
+  (the current `PoliteFetcher` isn't safe under concurrency), with Retry-After
+  handling, halving the rate on 429s, and a circuit breaker.
+- A pool per platform, and a database semaphore with 3 lanes.
+- Starting rates: Greenhouse 2 requests a second, Ashby 1.5, Lever 0.5.
+  Raised toward 4, 3 and 1 only after a week with no 429s.
+- Unit tests with a fake clock; fetch and database time percentiles logged
+  each run.
+
+### PR 5. Fetch by board size (about half a day, only if needed)
+
+Only if PR 4's logs show daily coverage doesn't fit. Boards with 51+ jobs
+daily, 11 to 50 every 2 days, 1 to 10 every 3 days, empty boards weekly: about
+3,600 fetches a day, about 2,175 of them Greenhouse, which is 18 minutes at 2
+requests a second.
+
+### PR 6. Cleanup (about an hour, after a week of green runs)
+
+- Drop `reconcile_open_jobs_batch`; update `WORKER-SPEC.md`.
+- Optional, measured separately: skip re-stamping `last_seen_at` on rows seen
+  in the last 3 days, cutting about 130k index-heavy row rewrites a day.
+
+## Open decisions for the owners
+
+1. **Now:** should manual local ingest runs be allowed? The 5,311-board run on
+   the evening of 2026-09-24 ran 48.6 minutes, so it wasn't a GitHub run
+   (those stop at 30) and ran outside the setting that stops two ingest runs
+   overlapping.
+2. **Before PR 3:** should boards confirmed gone be switched off automatically?
+3. **Before PR 4:** are the starting rates (2, 1.5 and 0.5 a second)
+   acceptable, and how far may they rise?
+4. **Only with PR 5:** new postings on small boards could show up 2 to 3 days
+   late.
+5. **Optional:** should the feed hide jobs whose board hasn't been confirmed for
+   7 or more days? This affects what users see; it closes nothing.
+6. **At about 12,000 boards:** higher rates, a paid GitHub plan or a public
+   repo, or moving to Supabase.
+
+## What was verified, and what wasn't
+
+Checked with read-only SQL during the review: the 5,311-board run (48.6
+minutes, 5,230 ok, 81 errors, no 429s or timeouts); never-fetched boards (538
+Greenhouse, 573 Ashby); no index on `companies.job_source_id`; 15 indexes on
+`jobs`; 3 boards failing on a statement timeout; 137 boards failing, 133 of
+them with 404s holding 34 open jobs; pg_cron and pg_net not installed.
+
+Not verified: the job boards' real rate limits; how Ashby and Lever answer for
+a board that no longer exists; how many jobs are listed on more than one board
+(the critics measured 70, 2,490 and 2,897 by different methods); what this
+morning's scheduled run did (GitHub's run logs weren't visible); Supabase Edge
+CPU and memory figures.
