@@ -11,6 +11,7 @@ import { FeedFilterBar } from './FeedFilterBar';
 import { applyFilters, facetCounts, removableFilters } from './filters';
 import { FeedTabs } from './FeedTabs';
 import { groupFeedItems } from './group';
+import { linkedPage } from './linked';
 import { FeedSplit } from './FeedSplit';
 import { WarmPostings } from './WarmPostings';
 import { TrackView } from '@/lib/analytics/TrackView';
@@ -162,7 +163,8 @@ export default async function FeedPage({
   // Paginate the grouped cards. Clamp the requested page so a stale/too-high
   // ?page= (e.g. after switching to a smaller tab) lands on the last real page.
   const totalPages = Math.max(1, Math.ceil(groups.length / PAGE_SIZE));
-  const page = Math.min(query.page, totalPages);
+  // A `?job=` link without `?page=` opens on the page holding that role.
+  const { page, openId: openGroupId } = linkedPage(groups, openJobId, query.page, sp.page !== undefined, PAGE_SIZE);
   const pageGroups = groups.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
@@ -216,7 +218,7 @@ export default async function FeedPage({
             }}
           />
           <WarmPostings jobIds={pageGroups.map((g) => g.job_id)} />
-          <FeedSplit groups={pageGroups} candidate={candidate} initialJobId={openJobId} today={today} />
+          <FeedSplit groups={pageGroups} candidate={candidate} initialJobId={openGroupId} today={today} />
         </>
           <Pagination query={{ ...query, page }} totalPages={totalPages} />
         </>

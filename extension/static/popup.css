@@ -11,6 +11,8 @@
   --accent-fg: #ffffff;
   --success: #3f7d5e;
   --danger: #bb4a34;
+  --warning: #c0862b;
+  --warning-ink: #8a6206;
   color-scheme: light;
 }
 
@@ -27,6 +29,8 @@
     --accent-fg: #1a1613;
     --success: #6fb48d;
     --danger: #e8705f;
+    --warning: #e0a94d;
+    --warning-ink: #e0a94d;
     color-scheme: dark;
   }
 }
@@ -283,4 +287,52 @@ input:focus {
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 1px 8px;
+}
+
+.center {
+  text-align: center;
+}
+
+/* Match score, banded like the web app's feed (Strong / Good / Low). */
+.score-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 2px !important;
+}
+
+.score {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.score-strong {
+  color: var(--success);
+}
+
+.score-good {
+  color: var(--foreground);
+}
+
+.score-low {
+  color: var(--warning-ink);
+}
+
+.tag-ok {
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 35%, transparent);
+}
+
+/* Saved / Applied: two equal halves, the current stage filled. */
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.segmented .btn:disabled[aria-pressed='true'] {
+  opacity: 1;
+  cursor: default;
 }

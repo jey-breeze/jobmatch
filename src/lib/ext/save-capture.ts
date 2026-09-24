@@ -11,6 +11,7 @@ import { claimLlmCalls } from '@/lib/matching/llmBudget';
 import { computeMatch, loadMatchProfile, loadScoringState } from '@/lib/matching/score';
 import { CAPTURED_ORIGIN, type IngestedJob, type Job } from '@/lib/types';
 import type { RawPage } from './page-job';
+import type { CaptureSaved, FeedStatus } from './protocol';
 
 /**
  * Save a job from the extension into the user's feed (extension plan Step 1.4).
@@ -31,19 +32,7 @@ import type { RawPage } from './page-job';
 
 type ServiceClient = SupabaseClient<Database>;
 
-export interface SavedCapture {
-  ok: true;
-  jobId: string;
-  /** 0-100, or null when the user has no profile to score against yet. */
-  score: number | null;
-  /** Weave already had this job (from a feed or an earlier capture). */
-  alreadyExisted: boolean;
-  title: string;
-  company: string;
-  location: string | null;
-  looksLikeJob: boolean;
-  extraction: 'ats' | 'structured' | 'page' | 'page+llm';
-}
+export type SavedCapture = CaptureSaved;
 
 /** Claims one LLM call from the user's daily budget, only when a key exists. */
 function llmClaimer(supabase: ServiceClient, userId: string) {
@@ -148,6 +137,30 @@ async function scoreForUser(
   return result.score;
 }
 
+const FEED_STATUSES: readonly string[] = ['pending', 'save', 'applied', 'deny'] satisfies FeedStatus[];
+
+/**
+ * The job's status in the user's feed (read from job_feed, never recomputed)
+ * and its tracker stage, so the popup can say where it already stands.
+ */
+async function whereItStands(
+  supabase: ServiceClient,
+  userId: string,
+  jobId: string,
+): Promise<Pick<CaptureSaved, 'status' | 'trackerStage'>> {
+  const [feed, card] = await Promise.all([
+    supabase.from('job_feed').select('status').eq('user_id', userId).eq('job_id', jobId).maybeSingle(),
+    supabase.from('applications').select('stage').eq('user_id', userId).eq('job_id', jobId).maybeSingle(),
+  ]);
+  if (feed.error) throw new Error(`reading the job's status failed: ${feed.error.message}`);
+  if (card.error) throw new Error(`reading the tracker card failed: ${card.error.message}`);
+  const raw = feed.data?.status ?? 'pending';
+  return {
+    status: FEED_STATUSES.includes(raw) ? (raw as FeedStatus) : 'pending',
+    trackerStage: card.data?.stage ?? null,
+  };
+}
+
 export async function saveCapture(
   supabase: ServiceClient,
   userId: string,
@@ -176,6 +189,7 @@ export async function saveCapture(
   }
 
   const score = await scoreForUser(supabase, userId, jobId, claimLlm);
+  const { status, trackerStage } = await whereItStands(supabase, userId, jobId);
   // What the feed will show: the stored row when Weave already had the job.
   const shown = existing ?? captured.job;
 
@@ -189,5 +203,7 @@ export async function saveCapture(
     location: shown.location,
     looksLikeJob: captured.looksLikeJob,
     extraction: captured.extraction,
+    status,
+    trackerStage,
   };
 }

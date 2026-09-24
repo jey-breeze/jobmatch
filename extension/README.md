@@ -70,6 +70,15 @@ on that page — it never sees tabs you didn't point it at.
 page text as the fallback). Browser pages, the Chrome Web Store and PDFs can't be
 read; the popup says so.
 
+## Saving a job
+
+Open a posting (Lever, Ashby, Greenhouse, Workday, USAJOBS, or any page with a
+job on it), click the Weave icon, then **Save to Weave**. Weave reads the page on
+its side, saves the job (or finds it, if Weave already has it), and scores it
+against your profile; the popup shows the score. Choose **Saved** or **Applied**
+to put it on your tracker, and **Open in Weave** to land on it in the feed.
+Reopening the popup on the same page later in the session shows it saved.
+
 ## How it talks to Weave
 
 - The token lives in `chrome.storage.local`, so each browser has its own token
@@ -90,6 +99,12 @@ node serve.mjs       # http://127.0.0.1:5178
 Open `http://127.0.0.1:5178/harness.html?s=empty` (or `connected`, `revoked`,
 `offline`). The harness fakes `chrome.storage` and the API so each popup state
 can be checked in an ordinary tab. It is only copied into dev builds.
+
+With `s=connected`, two more parameters pick the rest of the flow:
+- `page=job | text | notjob | restricted`: what the active tab contains.
+- `save=new | existing | noscore | reject | error | expired`: what Save to
+  Weave gets back (a new job; one already on the tracker at Interviewing; a user
+  with no résumé; a page Weave refuses; a server error; a revoked token).
 
 ## Checks
 

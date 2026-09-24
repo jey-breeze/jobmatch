@@ -427,10 +427,41 @@ card saved, status save; Saved again → nothing recorded; Applied → card appl
 status applied; Applied again → nothing recorded; Saved after Applied → card
 stays applied; an unknown job id → not_found.
 
-### Step 1.6 — Popup result
+### Step 1.6 — Popup result ✅
 Show the match score, the chosen stage, and an "Open in Weave →" deep link
 (`/feed?job=<id>` or `/tracker`).
 **Acceptance.** One click captures, scores, optionally tracks, and links back.
+
+**Built ✅** The popup's connected view now runs the whole flow:
+- **Save to Weave** (or **Save anyway** when the page doesn't read as a
+  posting) sends the `RawPage` to `/api/ext/capture`, with a "Reading the
+  posting and scoring it" state (first saves take 3 to 6 s).
+- **Saved card:** Weave's own title, employer and location (the stored row when
+  Weave already had the job), the score with the web app's bands (Strong 75+,
+  Good 60+, Low; `SCORE_BANDS` in `protocol.ts`, kept equal to
+  `src/components/ui.tsx` by a test), and "Saved to your feed" / "Already in
+  Weave". No résumé: "Add your résumé in Weave to see how well this matches."
+- **Tracker:** Saved / Applied toggle (`/api/ext/track`); Applied never goes back
+  to Saved; past Applied it reads "On your tracker · Interviewing" instead.
+- **Open in Weave** → `feedPath(jobId, status)`: the tab the job's status files
+  it under, plus `?job=`. The feed now lands on the page that holds a linked job
+  (`linkedPage`, `src/app/feed/linked.ts`), including a job folded into another
+  listing's card; before, `?job=` only opened a job already on page 1. **View
+  tracker** once it has a card.
+- The capture response now carries `status` (from `job_feed`) and
+  `trackerStage`, so the popup knows where a job already stands. Shared response
+  shapes live in `src/lib/ext/protocol.ts`, compiled by both sides.
+- **Session memory** (`extension/src/saved.ts`, `chrome.storage.session`): the
+  popup closes when the user clicks into the page to apply; reopening it on the
+  same posting shows it saved, with its tracker buttons, rather than Save again.
+- Failures: a refused page shows Weave's reason; a server or network error
+  keeps the token and allows a retry; a revoked token disconnects with a
+  notice.
+**Verified** in the dev harness (new, existing at Interviewing, no score,
+refused, server error, revoked token, not a job, unreadable page; light and
+dark) and live on a Workday job through capture → Applied → recapture (status
+applied, link to the Applied tab), deleted after. The popup itself still needs
+a run in real Chrome.
 
 ### Step 1.7: a capture adds the employer's board to the shared index
 **Why.** A single captured job stays private (Step 1.4): its content may come
