@@ -1,0 +1,168 @@
+'use client';
+
+import { useState, useTransition } from 'react';
+import { Alert, Button, Card, Field, Input, cx } from '@/components/ui';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { createExtensionToken, revokeExtensionToken } from './actions';
+
+export interface TokenRow {
+  id: string;
+  label: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+
+function formatDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(d);
+}
+
+/**
+ * Mint, show-once, and revoke. A freshly minted token is held only in this
+ * component's state: it is never re-fetched and disappears on reload, which is
+ * the point — the server keeps just its hash.
+ */
+export function ExtensionTokens({ tokens }: { tokens: TokenRow[] }) {
+  const [label, setLabel] = useState('');
+  const [fresh, setFresh] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [creating, startCreate] = useTransition();
+  const [revoking, startRevoke] = useTransition();
+
+  const active = tokens.filter((t) => !t.revokedAt);
+  const revoked = tokens.filter((t) => t.revokedAt);
+  const confirming = tokens.find((t) => t.id === confirmId) ?? null;
+
+  function create() {
+    setError(null);
+    setCopied(false);
+    startCreate(async () => {
+      const res = await createExtensionToken(label);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setFresh(res.token);
+      setLabel('');
+    });
+  }
+
+  async function copy() {
+    if (!fresh) return;
+    try {
+      await navigator.clipboard.writeText(fresh);
+      setCopied(true);
+    } catch {
+      setError('Could not copy automatically — select the token and copy it by hand.');
+    }
+  }
+
+  function revoke() {
+    if (!confirmId) return;
+    const id = confirmId;
+    startRevoke(async () => {
+      const res = await revokeExtensionToken(id);
+      setConfirmId(null);
+      if (!res.ok) setError(res.error);
+    });
+  }
+
+  return (
+    <div className="space-y-3.5">
+      {fresh ? (
+        <Card className="border-accent/40">
+          <p className="m-0 text-sm font-semibold">Your new token</p>
+          <p className="mb-3 mt-1 text-xs text-muted">
+            Copy it now and paste it into the Weave extension. For your security it is shown only
+            once — if you lose it, revoke it and create another.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <code className="min-w-0 flex-1 select-all break-all rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs">
+              {fresh}
+            </code>
+            <Button size="sm" onClick={copy}>
+              {copied ? 'Copied' : 'Copy'}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setFresh(null)}>
+              Done
+            </Button>
+          </div>
+        </Card>
+      ) : null}
+
+      {error ? <Alert tone="error">{error}</Alert> : null}
+
+      <Card>
+        <Field label="Name this browser" help="So you can tell tokens apart later, e.g. “Chrome on my laptop”.">
+          <Input
+            value={label}
+            maxLength={60}
+            placeholder="Chrome on my laptop"
+            onChange={(e) => setLabel(e.target.value)}
+          />
+        </Field>
+        <Button onClick={create} disabled={creating}>
+          {creating ? 'Creating…' : 'Create extension token'}
+        </Button>
+      </Card>
+
+      <Card>
+        <p className="m-0 mb-2 text-sm font-semibold">Connected browsers</p>
+        {active.length === 0 ? (
+          <p className="m-0 text-sm text-muted">No browsers connected yet.</p>
+        ) : (
+          <ul className="m-0 list-none divide-y divide-border p-0">
+            {active.map((t) => (
+              <li key={t.id} className="flex items-center justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="m-0 truncate text-sm font-medium">{t.label}</p>
+                  <p className="m-0 text-xs text-muted">
+                    Created {formatDate(t.createdAt)} ·{' '}
+                    {t.lastUsedAt ? `last used ${formatDate(t.lastUsedAt)}` : 'never used'}
+                  </p>
+                </div>
+                <Button size="sm" variant="danger" onClick={() => setConfirmId(t.id)}>
+                  Revoke
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {revoked.length > 0 ? (
+          <details className="mt-3">
+            <summary className="cursor-pointer text-xs text-muted">
+              {revoked.length} revoked {revoked.length === 1 ? 'token' : 'tokens'}
+            </summary>
+            <ul className="m-0 mt-2 list-none p-0">
+              {revoked.map((t) => (
+                <li key={t.id} className={cx('py-1 text-xs text-muted')}>
+                  {t.label} — revoked {t.revokedAt ? formatDate(t.revokedAt) : ''}
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
+      </Card>
+
+      <ConfirmDialog
+        open={confirming !== null}
+        title="Revoke this token?"
+        body={
+          <>
+            <b>{confirming?.label}</b> will disconnect immediately and stop saving jobs to Weave.
+            You can connect it again with a new token.
+          </>
+        }
+        confirmLabel="Revoke token"
+        pending={revoking}
+        onConfirm={revoke}
+        onCancel={() => setConfirmId(null)}
+      />
+    </div>
+  );
+}
