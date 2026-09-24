@@ -385,3 +385,47 @@ describe('usajobsAdapter.fetchJobs', () => {
     expect(new Set(log.map((r) => r.value))).toEqual(new Set(MBA_FEDERAL_TITLES));
   });
 });
+
+describe('staleness: adapters report every posting a source still lists', () => {
+  // A `since` after every posting: the old behaviour returned nothing, so the
+  // board's existing jobs were never re-reported and reconcile closed them.
+  const LATER = '2099-01-01T00:00:00.000Z';
+
+  const greenhouseBoard = (n: number) => ({
+    jobs: Array.from({ length: n }, (_, i) => ({
+      id: i,
+      title: `Role ${i}`,
+      absolute_url: `https://job-boards.greenhouse.io/acme/jobs/${i}`,
+      location: { name: 'Remote' },
+      company_name: 'Acme',
+      content: 'A role.',
+      first_published: '2026-08-01T00:00:00Z',
+    })),
+  });
+
+  it('greenhouse ignores since and returns the whole board past the limit', async () => {
+    const jobs = await greenhouseAdapter.fetchJobs(
+      { board_token: 'acme' },
+      baseCtx({ limit: 2, since: LATER, fetch: fakeFetch(greenhouseBoard(5)) }),
+    );
+    expect(jobs).toHaveLength(5);
+  });
+
+  it('lever ignores since and returns the whole board past the limit', async () => {
+    const postings = Array.from({ length: 4 }, (_, i) => ({
+      id: `p${i}`,
+      text: `Role ${i}`,
+      hostedUrl: `https://jobs.lever.co/acme/p${i}`,
+      createdAt: Date.parse('2026-08-01T00:00:00Z'),
+      categories: { location: 'Remote' },
+      descriptionPlain: 'A role.',
+    }));
+    const jobs = await leverAdapter.fetchJobs({ company: 'acme' }, baseCtx({ limit: 1, since: LATER, fetch: fakeFetch(postings) }));
+    expect(jobs).toHaveLength(4);
+  });
+
+  it('remotive ignores since but still stops at the limit it requested', async () => {
+    const jobs = await remotiveAdapter.fetchJobs({}, baseCtx({ since: LATER, fetch: fakeFetch(REMOTIVE_FIXTURE) }));
+    expect(jobs).toHaveLength(1);
+  });
+});

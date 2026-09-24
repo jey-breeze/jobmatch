@@ -151,7 +151,7 @@ function toConfigRecord(config: Json): Record<string, string> {
   return result;
 }
 
-async function runOneSource(
+export async function runOneSource(
   supabase: SupabaseClient<Database>,
   source: JobSourceRow,
   limitPerSource: number,
@@ -175,14 +175,18 @@ async function runOneSource(
     });
 
     const fetched = ingested.length;
-    const inserted = await upsertJobs(supabase, ingested, await companyIdForSource(supabase, source.id));
+    const { insert, touch } = splitForCap(ingested, limitPerSource);
+    const inserted = await upsertJobs(supabase, insert, await companyIdForSource(supabase, source.id));
+    const refreshed = await touchJobs(supabase, touch);
 
     await supabase
       .from('job_sources')
       .update({
         last_run_at: runAt,
         last_run_status: 'ok',
-        last_run_message: `Fetched ${fetched}, inserted ${inserted} new.`,
+        last_run_message:
+          `Fetched ${fetched}, inserted ${inserted} new.` +
+          (touch.length ? ` ${refreshed} of ${touch.length} past the cap kept open.` : ''),
         last_run_job_count: inserted,
       })
       .eq('id', source.id);
@@ -231,6 +235,46 @@ async function companyIdForSource(
     return null;
   }
   return data?.id ?? null;
+}
+
+/**
+ * Which of a source's postings to insert and which only to mark seen.
+ *
+ * Whole-board adapters return every posting a board lists (AdapterContext).
+ * The newest `limit` go through `ingest_jobs` (inserted if new, refreshed if
+ * not); the rest are only refreshed (`touch_jobs`), so a job already in the
+ * index stays open while its board lists it, and the cap still bounds growth.
+ * Newest first so that on a big board new postings make the cut rather than
+ * whichever the API happens to list first. Undated postings sort last.
+ */
+export function splitForCap(jobs: IngestedJob[], limit: number): { insert: IngestedJob[]; touch: IngestedJob[] } {
+  if (jobs.length <= limit) return { insert: jobs, touch: [] };
+  const time = (j: IngestedJob) => {
+    const t = j.posted_at ? Date.parse(j.posted_at) : Number.NaN;
+    return Number.isNaN(t) ? -Infinity : t;
+  };
+  const sorted = [...jobs].sort((a, b) => time(b) - time(a));
+  return { insert: sorted.slice(0, limit), touch: sorted.slice(limit) };
+}
+
+/** Fingerprints per `touch_jobs` call, well inside the statement timeout. */
+const TOUCH_BATCH = 500;
+
+/**
+ * Marks postings past the insert cap as seen, keeping any we already have
+ * open. Inserts nothing. Returns how many rows it refreshed.
+ */
+async function touchJobs(supabase: SupabaseClient<Database>, jobs: IngestedJob[]): Promise<number> {
+  const fingerprints = [...new Set(jobs.filter((j) => j.title?.trim() && j.company?.trim()).map(fingerprint))];
+  let touched = 0;
+  for (let i = 0; i < fingerprints.length; i += TOUCH_BATCH) {
+    const { data, error } = await supabase.rpc('touch_jobs', {
+      p_fingerprints: fingerprints.slice(i, i + TOUCH_BATCH),
+    });
+    if (error) throw new Error(`touch_jobs failed: ${error.message}`);
+    touched += typeof data === 'number' ? data : 0;
+  }
+  return touched;
 }
 
 /** Payload row for the `ingest_jobs` RPC — the job fields plus its fingerprint. */

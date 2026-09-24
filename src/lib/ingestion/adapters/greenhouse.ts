@@ -66,7 +66,9 @@ export const greenhouseAdapter: JobSourceAdapter = {
       throw new Error('Greenhouse: malformed response, expected .jobs[]');
     }
 
-    const sinceMs = ctx.since ? new Date(ctx.since).getTime() : null;
+    // The whole board arrives in one response, so every posting it lists is
+    // returned: the runner inserts up to its per-source cap and marks the rest
+    // seen, which keeps them open (AdapterContext).
     const jobs: IngestedJob[] = [];
 
     for (const item of data.jobs) {
@@ -82,10 +84,6 @@ export const greenhouseAdapter: JobSourceAdapter = {
         : item.updated_at
           ? new Date(item.updated_at).toISOString()
           : null;
-      if (sinceMs != null && postedAt) {
-        const postedMs = new Date(postedAt).getTime();
-        if (!Number.isNaN(postedMs) && postedMs < sinceMs) continue;
-      }
 
       const location = item.location?.name?.trim() || null;
       const normalizedContent = normalizeText(item.content ?? '');
@@ -114,8 +112,6 @@ export const greenhouseAdapter: JobSourceAdapter = {
         posted_at: postedAt,
         raw: item,
       });
-
-      if (jobs.length >= ctx.limit) break;
     }
 
     return jobs;

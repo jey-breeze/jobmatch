@@ -102,7 +102,6 @@ export const adzunaAdapter: JobSourceAdapter = {
       throw new Error('Adzuna: malformed response, expected .results[]');
     }
 
-    const sinceMs = ctx.since ? new Date(ctx.since).getTime() : null;
     const jobs: IngestedJob[] = [];
 
     for (const item of data.results) {
@@ -113,10 +112,6 @@ export const adzunaAdapter: JobSourceAdapter = {
       if (!title || !company || !url) continue;
 
       const postedAt = item.created ? new Date(item.created).toISOString() : null;
-      if (sinceMs != null && postedAt) {
-        const postedMs = new Date(postedAt).getTime();
-        if (!Number.isNaN(postedMs) && postedMs < sinceMs) continue;
-      }
 
       const location = item.location?.display_name?.trim() || null;
       const description = truncateDescription(stripBoilerplate(normalizeText(item.description ?? '')));

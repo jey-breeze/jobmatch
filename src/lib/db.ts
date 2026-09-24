@@ -665,6 +665,10 @@ export type Database = {
         Args: { p_user_id: string; p_count: number; p_cap: number };
         Returns: number;
       };
+      touch_jobs: {
+        Args: { p_fingerprints: string[] };
+        Returns: number;
+      };
       queue_board_candidate: {
         Args: { p_platform: Database['public']['Enums']['ats_platform']; p_slug: string };
         Returns: undefined;

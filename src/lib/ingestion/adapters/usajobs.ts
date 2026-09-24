@@ -64,7 +64,7 @@ const MAX_PAGE_SIZE = 500;
 const DEFAULT_PAGE_SIZE = 100;
 /** Per-run ceiling on total jobs, a guard against a runaway pull. */
 const HARD_MAX_RESULTS = 500;
-/** Page-walk bound per search (with a `since` filter many pages may be skips). */
+/** Page-walk bound per search. */
 const MAX_PAGES = 25;
 /** Request bound for the whole run, across every search. */
 const MAX_REQUESTS = 60;
@@ -148,8 +148,8 @@ export function searchesFor(config: Record<string, string | undefined>): Search[
   return MBA_FEDERAL_TITLES.map((value) => ({ field: 'PositionTitle', value }));
 }
 
-/** Map one search result to an IngestedJob, or null if unusable / too old. */
-function mapItem(wrapper: UsaJobsSearchResultItem | undefined, sinceMs: number | null): IngestedJob | null {
+/** Map one search result to an IngestedJob, or null if unusable. */
+function mapItem(wrapper: UsaJobsSearchResultItem | undefined): IngestedJob | null {
   const item = wrapper?.MatchedObjectDescriptor;
   if (!item) return null;
 
@@ -159,10 +159,6 @@ function mapItem(wrapper: UsaJobsSearchResultItem | undefined, sinceMs: number |
   if (!title || !company || !url) return null;
 
   const postedAt = item.PublicationStartDate ? new Date(item.PublicationStartDate).toISOString() : null;
-  if (sinceMs != null && postedAt) {
-    const postedMs = new Date(postedAt).getTime();
-    if (!Number.isNaN(postedMs) && postedMs < sinceMs) return null;
-  }
 
   const location = item.PositionLocationDisplay?.trim() || null;
   const description = truncateDescription(stripBoilerplate(normalizeText(item.UserArea?.Details?.JobSummary ?? '')));
@@ -215,7 +211,6 @@ export const usajobsAdapter: JobSourceAdapter = {
     const searches = searchesFor(config);
     const target = Math.min(HARD_MAX_RESULTS, intConfig(config.max_results, ctx.limit));
     const configuredPageSize = intConfig(config.page_size, DEFAULT_PAGE_SIZE);
-    const sinceMs = ctx.since ? new Date(ctx.since).getTime() : null;
 
     const jobs: IngestedJob[] = [];
     const seenUrls = new Set<string>();
@@ -254,7 +249,7 @@ export const usajobsAdapter: JobSourceAdapter = {
         }
 
         for (const wrapper of items) {
-          const job = mapItem(wrapper, sinceMs);
+          const job = mapItem(wrapper);
           // The same posting can match several titles; keep it once.
           if (job && !seenUrls.has(job.url)) {
             seenUrls.add(job.url);

@@ -57,7 +57,6 @@ export const remotiveAdapter: JobSourceAdapter = {
       throw new Error('Remotive: malformed response, expected .jobs[]');
     }
 
-    const sinceMs = ctx.since ? new Date(ctx.since).getTime() : null;
     const jobs: IngestedJob[] = [];
 
     for (const item of data.jobs) {
@@ -68,10 +67,6 @@ export const remotiveAdapter: JobSourceAdapter = {
       if (!title || !company || !url) continue;
 
       const postedAt = item.publication_date ? new Date(item.publication_date).toISOString() : null;
-      if (sinceMs != null && postedAt) {
-        const postedMs = new Date(postedAt).getTime();
-        if (!Number.isNaN(postedMs) && postedMs < sinceMs) continue;
-      }
 
       const location = item.candidate_required_location?.trim() || null;
       const description = truncateDescription(stripBoilerplate(normalizeText(item.description ?? '')));
