@@ -57,10 +57,28 @@ body {
 }
 
 .mark {
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  background: linear-gradient(180deg, var(--accent-strong), var(--accent-dark));
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+/* The mark's two strands, as the site's --mark-a / --mark-b. */
+.strand-a {
+  fill: #c65d3b;
+}
+
+.strand-b {
+  fill: #e39a6e;
+}
+
+@media (prefers-color-scheme: dark) {
+  .strand-a {
+    fill: #e7714b;
+  }
+
+  .strand-b {
+    fill: #f2b48c;
+  }
 }
 
 .wordmark {

@@ -2,12 +2,13 @@
   "name": "weave-extension",
   "private": true,
   "version": "0.1.0",
-  "description": "Weave browser extension: save jobs to Weave from any job site.",
+  "description": "Save jobs from any career site to Weave, tailor your résumé to each one, and fill in applications with your details.",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
     "build:dev": "node build.mjs --dev",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "package": "node build.mjs --store"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.0",

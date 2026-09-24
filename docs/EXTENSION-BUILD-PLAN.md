@@ -1063,6 +1063,34 @@ and describe it in the listing before submitting the version that adds it.
 updates without doing anything, and connects in one click from the production
 domain.
 
+**Built (the part that doesn't need the developer account).** What's left is
+yours: the domain decision, `PRIVACY_CONTACT_EMAIL`, the developer account and
+the submission, all walked through in `extension/store/LISTING.md`.
+- **Icons:** the Weave mark from the site (`static/icons/icon.svg`), rendered
+  to 16, 32, 48 and 128 px by `scripts/icons.mjs` (headless Chrome), the 128
+  padded to the store's 96px artwork; in the manifest as `icons` and
+  `action.default_icon`. The popup header now draws the same mark instead of a
+  clay square.
+- **Package:** `npm run package` makes `extension/weave-<version>.zip`, the
+  production build without `key` (checked: manifest at the root, no key, no
+  dev harness). The manifest description is now the store summary.
+- **Listing:** `extension/store/LISTING.md` has the name, summary,
+  description, category, single-purpose statement, permission justifications,
+  data-use answers (matched to `/privacy`), and the steps before and after
+  submitting.
+- **Images:** three 1280×800 screenshots and the 440×280 promo tile in
+  `extension/store/`, rendered by `scripts/screenshots.mjs` from
+  `dev/screenshot.html`, which stages the real popup (the harness, with a
+  fictional Alex Rivera at Acme Corp) beside a mock job site; the fill shot is
+  the real filler filling the mock form (the harness's new `?target=parent`
+  runs page scripts in the embedding page, as Chrome runs them in the tab).
+- **Web app:** Settings → Extension shows **Add to Chrome** once
+  `CHROME_WEB_STORE_URL` is set, for Chrome and the browsers that install from
+  its store; Firefox, Safari and phones get a note instead
+  (`installTarget` in `src/lib/ext/browser-label.ts`, unit-tested).
+- **Unchanged until the store assigns the ID:** `WEAVE_EXTENSION_IDS` in
+  Vercel takes it, so one-click connect accepts the store build.
+
 ---
 
 ## Appendix A — What the browser will not let you do

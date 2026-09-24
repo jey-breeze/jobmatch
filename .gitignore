@@ -39,9 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 
-# browser extension (own package; built output and deps are local)
+# browser extension (own package; built output, store zips and deps are local)
 /extension/node_modules
 /extension/dist
+/extension/*.zip
 next-env.d.ts
 
 # .env.example carries no secrets and should be committed

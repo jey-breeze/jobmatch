@@ -34,3 +34,19 @@ export function browserLabel(userAgent: string, isBrave = false): string {
               : null;
   return os ? `${browser} on ${os}` : browser;
 }
+
+/**
+ * Where this browser gets the extension from: the Chrome Web Store for
+ * Chrome and every browser that installs from it (Edge, Brave, Arc, Opera,
+ * Vivaldi), or nowhere yet. Phones and tablets can't run desktop extensions.
+ */
+export type InstallTarget = 'chrome-web-store' | 'firefox' | 'safari' | 'mobile' | 'unknown';
+
+export function installTarget(userAgent: string): InstallTarget {
+  const ua = userAgent;
+  if (/Android|iPhone|iPad|Mobile/.test(ua)) return 'mobile';
+  if (/Firefox\//.test(ua)) return 'firefox';
+  if (/Chrome\/|Chromium\/|Edg\//.test(ua)) return 'chrome-web-store';
+  if (/Safari\//.test(ua)) return 'safari';
+  return 'unknown';
+}

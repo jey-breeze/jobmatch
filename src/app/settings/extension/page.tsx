@@ -2,7 +2,9 @@ import { redirect } from 'next/navigation';
 import { Alert } from '@/components/ui';
 import { createClient } from '@/lib/supabase/server';
 import { TrackView } from '@/lib/analytics/TrackView';
+import { chromeWebStoreUrl } from '@/lib/legal';
 import { ExtensionTokens, type TokenRow } from './ExtensionTokens';
+import { InstallExtension } from './InstallExtension';
 
 export default async function ExtensionSettingsPage() {
   const supabase = await createClient();
@@ -37,6 +39,7 @@ export default async function ExtensionSettingsPage() {
         Connect the Weave browser extension to your account. Each token lets one browser save jobs
         to Weave as you. Revoke a token any time and that browser disconnects immediately.
       </p>
+      <InstallExtension storeUrl={chromeWebStoreUrl()} />
       <ExtensionTokens tokens={tokens} />
     </div>
   );

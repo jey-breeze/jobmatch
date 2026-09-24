@@ -18,9 +18,12 @@ upload), then autofill. The build plan and its progress are in
 `docs/EXTENSION-BUILD-PLAN.md`. Save, score, track, tailor, attach and autofill
 (Greenhouse, Lever, Ashby) are built and awaiting their first run in real
 Chrome, and so are the API's rate limits and request ids (Step 4.1), the
-privacy policy at `/privacy` and Delete account (4.2). Before the store
-listings (4.3): set `PRIVACY_CONTACT_EMAIL` in Vercel so the policy lists a
-contact. Workday autofill also remains.
+privacy policy at `/privacy` and Delete account (4.2), and the store package,
+listing copy and images (4.3). **To publish** (`extension/store/LISTING.md`):
+decide the domain (the extension is built against the vercel.app address),
+set `PRIVACY_CONTACT_EMAIL`, create the Chrome Web Store developer account,
+upload, then set `WEAVE_EXTENSION_IDS` and `CHROME_WEB_STORE_URL`. Workday
+autofill also remains.
 
 The résumé and cover letter builder (`/studio/resume`, `/studio/cover-letter`)
 and the interview coach (`/studio/coach`) are built.
