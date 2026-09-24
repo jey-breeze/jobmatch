@@ -1,5 +1,6 @@
 import type { RawPage } from '../../src/lib/ext/page-job';
 import {
+  REQUEST_ID_HEADER,
   TAILOR_HEADERS,
   type ApiFailure,
   type ApplicationProfileData,
@@ -28,8 +29,21 @@ export type MeResult =
   | { kind: 'auth' }
   /** The request never got a response (offline, DNS, blocked). */
   | { kind: 'network' }
-  /** Any other failure on Weave's side. */
-  | { kind: 'server' };
+  /** Any other failure on Weave's side: its message, if any, and the request id. */
+  | { kind: 'server'; message: string | null; ref: string | null };
+
+/** The request id Weave tagged a response with, for the user to quote. */
+const refOf = (res: Response): string | null => res.headers.get(REQUEST_ID_HEADER);
+
+/** A failure message with the request id appended, so a report finds the log line. */
+export function withReference(text: string, ref: string | null): string {
+  return ref ? `${text} (Reference ${ref})` : text;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+
+const messageOf = (json: unknown): string | null =>
+  json && typeof json === 'object' && typeof (json as ApiFailure).message === 'string' ? (json as ApiFailure).message ?? null : null;
 
 export async function fetchMe(
   apiBase: string,
@@ -49,19 +63,19 @@ export async function fetchMe(
   }
 
   if (res.status === 401) return { kind: 'auth' };
-  if (!res.ok) return { kind: 'server' };
 
+  let body: unknown = null;
   try {
-    const body = (await res.json()) as { ok?: unknown; email?: unknown; name?: unknown };
-    if (body.ok !== true) return { kind: 'server' };
-    return {
-      kind: 'ok',
-      email: typeof body.email === 'string' ? body.email : null,
-      name: typeof body.name === 'string' ? body.name : null,
-    };
+    body = await res.json();
   } catch {
-    return { kind: 'server' };
+    // Not JSON (a gateway error page): a server failure, below.
   }
+  if (!res.ok || !isRecord(body) || body.ok !== true) return { kind: 'server', message: messageOf(body), ref: refOf(res) };
+  return {
+    kind: 'ok',
+    email: typeof body.email === 'string' ? body.email : null,
+    name: typeof body.name === 'string' ? body.name : null,
+  };
 }
 
 // ---------------------------------------------------------------- save + track
@@ -73,7 +87,7 @@ export type ApiError =
   | { kind: 'network' }
   /** Weave refused the request and said why (e.g. no job title on the page). */
   | { kind: 'rejected'; message: string; code: string | null }
-  | { kind: 'server'; message: string | null };
+  | { kind: 'server'; message: string | null; ref: string | null };
 
 export type SaveResult = { kind: 'ok'; saved: CaptureSaved } | ApiError;
 export type TrackResult = { kind: 'ok'; tracked: TrackSaved } | ApiError;
@@ -84,7 +98,7 @@ async function postJson(
   token: string,
   body: unknown,
   fetchImpl: typeof fetch,
-): Promise<{ status: number; json: unknown } | { kind: 'network' }> {
+): Promise<{ status: number; json: unknown; ref: string | null } | { kind: 'network' }> {
   let res: Response;
   try {
     res = await fetchImpl(`${apiBase}${path}`, {
@@ -102,23 +116,19 @@ async function postJson(
   } catch {
     // A non-JSON body (a proxy error page) is handled as a server failure below.
   }
-  return { status: res.status, json };
+  return { status: res.status, json, ref: refOf(res) };
 }
 
-function failure(status: number, json: unknown): ApiError {
+function failure(status: number, json: unknown, ref: string | null): ApiError {
   if (status === 401) return { kind: 'auth' };
-  const message =
-    json && typeof json === 'object' && typeof (json as ApiFailure).message === 'string'
-      ? (json as ApiFailure).message ?? null
-      : null;
+  const message = messageOf(json);
   const code =
     json && typeof json === 'object' && typeof (json as ApiFailure).error === 'string' ? (json as ApiFailure).error : null;
   // 4xx other than auth: Weave looked at the request and said no, with a reason.
   if (status >= 400 && status < 500 && message) return { kind: 'rejected', message, code };
-  return { kind: 'server', message };
+  return { kind: 'server', message, ref };
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
 /** Send the page to Weave: it is read, saved (or found), and scored. */
 export async function saveJob(
@@ -129,11 +139,11 @@ export async function saveJob(
 ): Promise<SaveResult> {
   const res = await postJson(apiBase, '/api/ext/capture', token, { page }, fetchImpl);
   if ('kind' in res) return res;
-  const { status, json } = res;
+  const { status, json, ref } = res;
   if (status === 200 && isRecord(json) && json.ok === true && typeof json.jobId === 'string') {
     return { kind: 'ok', saved: json as unknown as CaptureSaved };
   }
-  return failure(status, json);
+  return failure(status, json, ref);
 }
 
 /** Put a saved job on the tracker at Saved or Applied. */
@@ -146,11 +156,11 @@ export async function trackJob(
 ): Promise<TrackResult> {
   const res = await postJson(apiBase, '/api/ext/track', token, { jobId, stage }, fetchImpl);
   if ('kind' in res) return res;
-  const { status, json } = res;
+  const { status, json, ref } = res;
   if (status === 200 && isRecord(json) && json.ok === true && typeof json.stage === 'string') {
     return { kind: 'ok', tracked: json as unknown as TrackSaved };
   }
-  return failure(status, json);
+  return failure(status, json, ref);
 }
 
 // ---------------------------------------------------------------- tailor
@@ -206,7 +216,7 @@ export async function tailorResume(
   } catch {
     // Not JSON (a gateway timeout page): reported as a server failure.
   }
-  return failure(res.status, json);
+  return failure(res.status, json, refOf(res));
 }
 
 // ---------------------------------------------------------------- autofill
@@ -234,5 +244,5 @@ export async function fetchProfile(apiBase: string, token: string, fetchImpl: ty
   if (res.status === 200 && isRecord(json) && json.ok === true && (json.profile === null || isRecord(json.profile))) {
     return { kind: 'ok', profile: json.profile as ApplicationProfileData | null };
   }
-  return failure(res.status, json);
+  return failure(res.status, json, refOf(res));
 }

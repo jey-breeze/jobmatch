@@ -123,6 +123,12 @@ reachable, so a form embedded from another site needs opening on its own page.
   listed in `host_permissions` without CORS, while injected scripts cannot.
 - Requests send the bearer token and omit cookies, so the extension only ever
   acts as the token's user.
+- Every response carries `X-Weave-Request-Id`, and Weave's log lines for the
+  request carry the same id. A server error in the popup ends with
+  "(Reference …)" so a report can be matched to its log.
+- Requests are rate-limited per account, per hour: 60 saves, 12 tailors, 120
+  tracker changes, 600 reads (`src/lib/ext/route.ts`). Over the limit, Weave
+  answers 429 with a message saying when to try again, which the popup shows.
 
 ## Preview the popup without Chrome
 
@@ -137,9 +143,10 @@ can be checked in an ordinary tab. It is only copied into dev builds.
 
 With `s=connected`, two more parameters pick the rest of the flow:
 - `page=job | text | notjob | restricted`: what the active tab contains.
-- `save=new | existing | noscore | reject | error | expired`: what Save to
-  Weave gets back (a new job; one already on the tracker at Interviewing; a user
-  with no résumé; a page Weave refuses; a server error; a revoked token).
+- `save=new | existing | noscore | reject | error | limited | expired`: what
+  Save to Weave gets back (a new job; one already on the tracker at
+  Interviewing; a user with no résumé; a page Weave refuses; a server error,
+  shown with its reference; the hourly rate limit; a revoked token).
 - `tailor=done | upgrade | no_resume | failed`: what a tailor ends in (the
   harness plays the background worker, with a short wait).
 - `form=1`: a mock application with Resume/CV and Cover letter fields, for

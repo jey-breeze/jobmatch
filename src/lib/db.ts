@@ -639,6 +639,22 @@ export type Database = {
         Update: Partial<Database['public']['Tables']['application_profiles']['Insert']>;
         Relationships: [];
       };
+      extension_rate_limits: {
+        Row: {
+          user_id: string;
+          bucket: 'capture' | 'tailor' | 'track' | 'read';
+          window_start: string;
+          hits: number;
+        };
+        Insert: {
+          user_id: string;
+          bucket: 'capture' | 'tailor' | 'track' | 'read';
+          window_start: string;
+          hits: number;
+        };
+        Update: Partial<Database['public']['Tables']['extension_rate_limits']['Insert']>;
+        Relationships: [];
+      };
       user_plans: {
         Row: {
           user_id: string;
@@ -728,6 +744,10 @@ export type Database = {
       claim_llm_calls: {
         Args: { p_user_id: string; p_count: number; p_cap: number };
         Returns: number;
+      };
+      hit_extension_rate_limit: {
+        Args: { p_user_id: string; p_bucket: string; p_limit: number; p_window_seconds: number };
+        Returns: { allowed: boolean; retry_after: number }[];
       };
       touch_jobs: {
         Args: { p_fingerprints: string[] };

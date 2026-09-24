@@ -73,9 +73,13 @@ describe('runTailor', () => {
     await runTailor(REQUEST, offline.d);
     expect(offline.writes.at(-1)).toMatchObject({ status: 'failed', code: 'network' });
 
-    const server = deps({ kind: 'server', message: 'Tailoring didn’t finish.' });
+    const server = deps({ kind: 'server', message: 'Tailoring didn’t finish.', ref: 'a1b2c3d4e5f6' });
     await runTailor(REQUEST, server.d);
-    expect(server.writes.at(-1)).toMatchObject({ status: 'failed', code: 'server', message: 'Tailoring didn’t finish.' });
+    expect(server.writes.at(-1)).toMatchObject({
+      status: 'failed',
+      code: 'server',
+      message: 'Tailoring didn’t finish. (Reference a1b2c3d4e5f6)',
+    });
   });
 });
 

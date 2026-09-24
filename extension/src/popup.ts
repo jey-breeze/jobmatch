@@ -8,7 +8,7 @@ import {
   type TrackChoice,
   type TrackerStage,
 } from '../../src/lib/ext/protocol';
-import { fetchMe, fetchProfile, saveJob, trackJob, type ApiError, type MeResult } from './api';
+import { fetchMe, fetchProfile, saveJob, trackJob, withReference, type ApiError, type MeResult } from './api';
 import type { FillReport } from './autofill/fill';
 import { collectPage } from './collect';
 import { showDropChip } from './dropchip';
@@ -126,7 +126,7 @@ function failureNotice(result: Exclude<MeResult, { kind: 'ok' }>): Notice {
     case 'network':
       return { tone: 'error', text: 'Couldn’t reach Weave. Check your connection and try again.' };
     case 'server':
-      return { tone: 'error', text: 'Weave had a problem. Try again in a minute.' };
+      return { tone: 'error', text: withReference(result.message ?? 'Weave had a problem. Try again in a minute.', result.ref) };
   }
 }
 
@@ -195,7 +195,7 @@ async function apiFailure(error: ApiError): Promise<Notice | null> {
     case 'rejected':
       return { tone: 'error', text: error.message };
     case 'server':
-      return { tone: 'error', text: error.message ?? 'Weave had a problem. Try again in a minute.' };
+      return { tone: 'error', text: withReference(error.message ?? 'Weave had a problem. Try again in a minute.', error.ref) };
   }
 }
 

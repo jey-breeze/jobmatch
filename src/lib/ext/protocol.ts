@@ -61,6 +61,12 @@ export interface TrackSaved {
 }
 
 /** Any non-200 from an extension API route. */
+/**
+ * Response header on every /api/ext response: the request's id, which the
+ * server's log lines carry too. The popup shows it on server errors.
+ */
+export const REQUEST_ID_HEADER = 'X-Weave-Request-Id';
+
 export interface ApiFailure {
   ok: false;
   error: string;

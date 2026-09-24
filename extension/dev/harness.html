@@ -49,7 +49,7 @@
       // Dev-only preview of the popup outside Chrome. Copied into dist/ by
       // `npm run build:dev` and served by `node serve.mjs`. Stubs chrome.* and
       // fetch; pick a scenario with ?s=empty | connected | revoked | offline,
-      // what Save does with ?save=new | existing | noscore | reject | error | expired,
+      // what Save does with ?save=new | existing | noscore | reject | error | limited | expired,
       // what tailoring does with ?tailor=done | upgrade | no_resume | failed,
       // and whether the user has an application profile with ?profile=set | none.
       const s = new URLSearchParams(location.search).get('s') || 'empty';
@@ -137,7 +137,9 @@
       // The popup closes itself after opening the connect tab; record it instead.
       window.close = () => { window.__closed = true; };
       const save = new URLSearchParams(location.search).get('save') || 'new';
-      const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
+      // Every Weave response carries a request id (src/lib/ext/route.ts).
+      const json = (body, status = 200, headers = {}) =>
+        new Response(JSON.stringify(body), { status, headers: { 'X-Weave-Request-Id': 'a1b2c3d4e5f6', ...headers } });
       let stage = save === 'existing' ? 'interview' : null;
       window.__calls = [];
       window.fetch = async (url, init) => {
@@ -150,6 +152,7 @@
           if (save === 'expired') return json({ ok: false, error: 'auth' }, 401);
           if (save === 'reject') return json({ ok: false, error: 'no_title', message: 'Couldn’t find a job title on this page.' }, 422);
           if (save === 'error') return json({ ok: false, error: 'server', message: 'Couldn’t save this job. Try again in a moment.' }, 500);
+          if (save === 'limited') return json({ ok: false, error: 'rate_limited', message: 'That\'s more requests than Weave allows in an hour. Try again in 25 minutes.' }, 429, { 'Retry-After': '1500' });
           return json({
             ok: true, jobId: '0693e073-c8a1-4d3b-95e2-0bb74774a73c',
             score: save === 'noscore' ? null : save === 'existing' ? 81 : 64,

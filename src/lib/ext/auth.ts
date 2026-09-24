@@ -32,15 +32,24 @@ function unauthorized(): ExtAuth {
   };
 }
 
-export async function authenticateExt(request: NextRequest): Promise<ExtAuth> {
+function unavailable(): ExtAuth {
+  return {
+    ok: false,
+    response: NextResponse.json(
+      { ok: false, error: 'unavailable', message: 'Weave is briefly unavailable. Try again in a minute.' },
+      { status: 503 },
+    ),
+  };
+}
+
+/** `requestId` tags the log lines (see route.ts). */
+export async function authenticateExt(request: NextRequest, requestId = '-'): Promise<ExtAuth> {
   const token = parseBearer(request.headers.get('authorization'));
   if (!token) return unauthorized();
 
   if (!hasServiceRole()) {
-    return {
-      ok: false,
-      response: NextResponse.json({ ok: false, error: 'unavailable' }, { status: 503 }),
-    };
+    console.error(`[ext-auth] ${requestId} SUPABASE_SERVICE_ROLE_KEY is not set`);
+    return unavailable();
   }
 
   const supabase = createServiceClient();
@@ -52,11 +61,8 @@ export async function authenticateExt(request: NextRequest): Promise<ExtAuth> {
     .maybeSingle();
 
   if (error) {
-    console.error('[ext-auth] token lookup failed:', error.message);
-    return {
-      ok: false,
-      response: NextResponse.json({ ok: false, error: 'unavailable' }, { status: 503 }),
-    };
+    console.error(`[ext-auth] ${requestId} token lookup failed:`, error.message);
+    return unavailable();
   }
   if (!row) return unauthorized();
 
@@ -67,7 +73,7 @@ export async function authenticateExt(request: NextRequest): Promise<ExtAuth> {
       .update({ last_used_at: new Date().toISOString() })
       .eq('id', row.id);
     // A failed timestamp write must not fail the request; it is bookkeeping.
-    if (touchError) console.error('[ext-auth] last_used_at update failed:', touchError.message);
+    if (touchError) console.error(`[ext-auth] ${requestId} last_used_at update failed:`, touchError.message);
   }
 
   return { ok: true, userId: row.user_id, supabase };

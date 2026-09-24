@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { fetchMe, fetchProfile, saveJob, tailorResume, trackJob } from '../api';
+import { fetchMe, fetchProfile, saveJob, tailorResume, trackJob, withReference } from '../api';
 
 const BASE = 'https://weave.example';
 const TOKEN = `wv_ext_${'a'.repeat(43)}`;
 
-function respond(status: number, body: unknown): typeof fetch {
+function respond(status: number, body: unknown, headers: Record<string, string> = {}): typeof fetch {
   return (async () =>
     ({
       ok: status >= 200 && status < 300,
       status,
+      headers: new Headers(headers),
       json: async () => body,
     }) as Response) as typeof fetch;
 }
+
+const REF = { 'X-Weave-Request-Id': 'a1b2c3d4e5f6' };
 
 describe('fetchMe', () => {
   it('returns the account on success, sending the token and no cookies', async () => {
@@ -49,12 +52,17 @@ describe('fetchMe', () => {
     expect(await fetchMe(BASE, TOKEN, offline)).toEqual({ kind: 'network' });
   });
 
-  it('maps other failures and unexpected bodies to server', async () => {
-    expect(await fetchMe(BASE, TOKEN, respond(503, { ok: false }))).toEqual({ kind: 'server' });
-    expect(await fetchMe(BASE, TOKEN, respond(200, { ok: false }))).toEqual({ kind: 'server' });
+  it('maps other failures and unexpected bodies to server, with the message and request id', async () => {
+    expect(await fetchMe(BASE, TOKEN, respond(503, { ok: false, message: 'Weave is briefly unavailable.' }, REF))).toEqual({
+      kind: 'server',
+      message: 'Weave is briefly unavailable.',
+      ref: 'a1b2c3d4e5f6',
+    });
+    expect(await fetchMe(BASE, TOKEN, respond(200, { ok: false }))).toEqual({ kind: 'server', message: null, ref: null });
+    expect(await fetchMe(BASE, TOKEN, respond(200, null))).toEqual({ kind: 'server', message: null, ref: null });
     const badJson = (async () =>
-      ({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad'); } }) as unknown as Response) as typeof fetch;
-    expect(await fetchMe(BASE, TOKEN, badJson)).toEqual({ kind: 'server' });
+      ({ ok: true, status: 200, headers: new Headers(), json: async () => { throw new SyntaxError('bad'); } }) as unknown as Response) as typeof fetch;
+    expect(await fetchMe(BASE, TOKEN, badJson)).toEqual({ kind: 'server', message: null, ref: null });
   });
 
   it('treats missing email and name as null', async () => {
@@ -73,7 +81,7 @@ describe('saveJob and trackJob', () => {
     let seen: { url: string; init?: RequestInit } | null = null;
     const fetchImpl = (async (url: string, init?: RequestInit) => {
       seen = { url, init };
-      return { ok: true, status: 200, json: async () => SAVED } as Response;
+      return { ok: true, status: 200, headers: new Headers(), json: async () => SAVED } as Response;
     }) as typeof fetch;
     expect(await saveJob(BASE, TOKEN, PAGE, fetchImpl)).toEqual({ kind: 'ok', saved: SAVED });
     expect(seen!.url).toBe(`${BASE}/api/ext/capture`);
@@ -88,11 +96,15 @@ describe('saveJob and trackJob', () => {
     expect(
       await saveJob(BASE, TOKEN, PAGE, respond(422, { ok: false, error: 'no_title', message: 'No title.' })),
     ).toEqual({ kind: 'rejected', message: 'No title.', code: 'no_title' });
-    expect(await saveJob(BASE, TOKEN, PAGE, respond(500, { ok: false, message: 'Try again.' }))).toEqual({
+    expect(await saveJob(BASE, TOKEN, PAGE, respond(500, { ok: false, message: 'Try again.' }, REF))).toEqual({
       kind: 'server',
       message: 'Try again.',
+      ref: 'a1b2c3d4e5f6',
     });
-    expect(await saveJob(BASE, TOKEN, PAGE, respond(502, 'not json'))).toEqual({ kind: 'server', message: null });
+    expect(await saveJob(BASE, TOKEN, PAGE, respond(502, 'not json'))).toEqual({ kind: 'server', message: null, ref: null });
+    expect(
+      await saveJob(BASE, TOKEN, PAGE, respond(429, { ok: false, error: 'rate_limited', message: 'Try again in 25 minutes.' })),
+    ).toEqual({ kind: 'rejected', message: 'Try again in 25 minutes.', code: 'rate_limited' });
     const offline = (async () => {
       throw new TypeError('Failed to fetch');
     }) as typeof fetch;
@@ -103,7 +115,7 @@ describe('saveJob and trackJob', () => {
     let body: unknown = null;
     const fetchImpl = (async (_url: string, init?: RequestInit) => {
       body = JSON.parse(String(init?.body));
-      return { ok: true, status: 200, json: async () => ({ ok: true, stage: 'interview', recorded: false }) } as Response;
+      return { ok: true, status: 200, headers: new Headers(), json: async () => ({ ok: true, stage: 'interview', recorded: false }) } as Response;
     }) as typeof fetch;
     expect(await trackJob(BASE, TOKEN, 'j1', 'applied', fetchImpl)).toEqual({
       kind: 'ok',
@@ -161,6 +173,14 @@ describe('fetchProfile', () => {
     expect(await fetchProfile(BASE, TOKEN, respond(500, { ok: false, error: 'server', message: 'Nope.' }))).toEqual({
       kind: 'server',
       message: 'Nope.',
+      ref: null,
     });
+  });
+});
+
+describe('withReference', () => {
+  it('appends the request id when there is one', () => {
+    expect(withReference('Weave had a problem.', 'a1b2c3d4e5f6')).toBe('Weave had a problem. (Reference a1b2c3d4e5f6)');
+    expect(withReference('Weave had a problem.', null)).toBe('Weave had a problem.');
   });
 });

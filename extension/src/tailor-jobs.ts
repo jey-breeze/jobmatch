@@ -1,5 +1,5 @@
 import type { ResumeFormat, TailorModeChoice } from '../../src/lib/ext/protocol';
-import type { TailorResult } from './api';
+import { withReference, type TailorResult } from './api';
 
 /**
  * Tailoring runs in the background worker, not the popup.
@@ -134,7 +134,8 @@ export async function runTailor(request: Omit<TailorStartMessage, 'type'>, deps:
   } else if (result.kind === 'rejected') {
     await deps.write(jobId, { status: 'failed', format, mode, code: result.code ?? 'rejected', message: result.message });
   } else {
-    const message = result.kind === 'server' && result.message ? result.message : FAILURE_TEXT[result.kind];
+    const message =
+      result.kind === 'server' ? withReference(result.message ?? FAILURE_TEXT.server, result.ref) : FAILURE_TEXT[result.kind];
     await deps.write(jobId, { status: 'failed', format, mode, code: result.kind, message });
   }
   return true;
