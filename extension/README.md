@@ -79,6 +79,16 @@ against your profile; the popup shows the score. Choose **Saved** or **Applied**
 to put it on your tracker, and **Open in Weave** to land on it in the feed.
 Reopening the popup on the same page later in the session shows it saved.
 
+## Tailoring a résumé (Pro)
+
+Once a job is saved, **Tailored résumé** offers PDF or Word and a light
+polish or full rewrite (both remembered). **Tailor my résumé** takes about a
+minute. The background worker runs it (`src/tailor-jobs.ts`), not the popup,
+so closing the popup doesn't cancel it; the finished file waits in session
+storage and **Download** saves it. Accounts on the beta plan are told it's part
+of Pro; someone with no résumé on file gets a link to upload one. To try it on
+your own account: `npm run grant-plan -- you@example.com pro` at the repo root.
+
 ## How it talks to Weave
 
 - The token lives in `chrome.storage.local`, so each browser has its own token
@@ -105,6 +115,8 @@ With `s=connected`, two more parameters pick the rest of the flow:
 - `save=new | existing | noscore | reject | error | expired`: what Save to
   Weave gets back (a new job; one already on the tracker at Interviewing; a user
   with no résumé; a page Weave refuses; a server error; a revoked token).
+- `tailor=done | upgrade | no_resume | failed`: what a tailor ends in (the
+  harness plays the background worker, with a short wait).
 
 ## Checks
 

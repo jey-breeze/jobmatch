@@ -1,5 +1,13 @@
 import type { RawPage } from '../../src/lib/ext/page-job';
-import type { ApiFailure, CaptureSaved, TrackChoice, TrackSaved } from '../../src/lib/ext/protocol';
+import {
+  TAILOR_HEADERS,
+  type ApiFailure,
+  type CaptureSaved,
+  type ResumeFormat,
+  type TailorModeChoice,
+  type TrackChoice,
+  type TrackSaved,
+} from '../../src/lib/ext/protocol';
 import { isTokenShaped } from '../../src/lib/ext/token-shape';
 
 /**
@@ -63,7 +71,7 @@ export type ApiError =
   | { kind: 'auth' }
   | { kind: 'network' }
   /** Weave refused the request and said why (e.g. no job title on the page). */
-  | { kind: 'rejected'; message: string }
+  | { kind: 'rejected'; message: string; code: string | null }
   | { kind: 'server'; message: string | null };
 
 export type SaveResult = { kind: 'ok'; saved: CaptureSaved } | ApiError;
@@ -102,8 +110,10 @@ function failure(status: number, json: unknown): ApiError {
     json && typeof json === 'object' && typeof (json as ApiFailure).message === 'string'
       ? (json as ApiFailure).message ?? null
       : null;
+  const code =
+    json && typeof json === 'object' && typeof (json as ApiFailure).error === 'string' ? (json as ApiFailure).error : null;
   // 4xx other than auth: Weave looked at the request and said no, with a reason.
-  if (status >= 400 && status < 500 && message) return { kind: 'rejected', message };
+  if (status >= 400 && status < 500 && message) return { kind: 'rejected', message, code };
   return { kind: 'server', message };
 }
 
@@ -140,4 +150,60 @@ export async function trackJob(
     return { kind: 'ok', tracked: json as unknown as TrackSaved };
   }
   return failure(status, json);
+}
+
+// ---------------------------------------------------------------- tailor
+
+export interface TailoredFile {
+  bytes: Uint8Array;
+  filename: string;
+  mime: string;
+  atsScore: number | null;
+}
+
+export type TailorResult = { kind: 'ok'; file: TailoredFile } | ApiError;
+
+/**
+ * Ask Weave for a résumé tailored to a saved job. Takes about a minute; the
+ * background worker makes this call so closing the popup doesn't cancel it.
+ */
+export async function tailorResume(
+  apiBase: string,
+  token: string,
+  request: { jobId: string; mode: TailorModeChoice; format: ResumeFormat },
+  fetchImpl: typeof fetch = fetch,
+): Promise<TailorResult> {
+  let res: Response;
+  try {
+    res = await fetchImpl(`${apiBase}/api/ext/tailor`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      credentials: 'omit',
+      body: JSON.stringify(request),
+    });
+  } catch {
+    return { kind: 'network' };
+  }
+
+  if (res.status === 200) {
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const ats = Number(res.headers.get(TAILOR_HEADERS.atsScore));
+    return {
+      kind: 'ok',
+      file: {
+        bytes,
+        filename: res.headers.get(TAILOR_HEADERS.filename) || `Resume.${request.format}`,
+        mime: res.headers.get('Content-Type') ?? 'application/octet-stream',
+        atsScore: Number.isFinite(ats) ? ats : null,
+      },
+    };
+  }
+
+  let json: unknown = null;
+  try {
+    json = await res.json();
+  } catch {
+    // Not JSON (a gateway timeout page): reported as a server failure.
+  }
+  return failure(res.status, json);
 }

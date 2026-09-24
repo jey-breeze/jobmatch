@@ -336,3 +336,35 @@ input:focus {
   opacity: 1;
   cursor: default;
 }
+
+/* The tailored résumé, ready to download. */
+.file .file-name {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.file .btn {
+  margin-top: 4px;
+}
+
+/* Options (format, style): a selection, not an action, so never a filled button. */
+.btn-choice {
+  color: var(--muted);
+  background: var(--surface);
+  border-color: var(--border);
+  font-weight: 500;
+  padding: 5px 10px;
+  font-size: 12.5px;
+}
+
+.btn-choice[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  font-weight: 600;
+}
+
+.btn-choice:disabled[aria-pressed='true'] {
+  opacity: 1;
+}

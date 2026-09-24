@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fetchMe, saveJob, trackJob } from '../api';
+import { fetchMe, saveJob, tailorResume, trackJob } from '../api';
 
 const BASE = 'https://weave.example';
 const TOKEN = `wv_ext_${'a'.repeat(43)}`;
@@ -87,7 +87,7 @@ describe('saveJob and trackJob', () => {
     expect(await saveJob(BASE, TOKEN, PAGE, respond(401, { ok: false, error: 'auth' }))).toEqual({ kind: 'auth' });
     expect(
       await saveJob(BASE, TOKEN, PAGE, respond(422, { ok: false, error: 'no_title', message: 'No title.' })),
-    ).toEqual({ kind: 'rejected', message: 'No title.' });
+    ).toEqual({ kind: 'rejected', message: 'No title.', code: 'no_title' });
     expect(await saveJob(BASE, TOKEN, PAGE, respond(500, { ok: false, message: 'Try again.' }))).toEqual({
       kind: 'server',
       message: 'Try again.',
@@ -113,6 +113,36 @@ describe('saveJob and trackJob', () => {
     expect(await trackJob(BASE, TOKEN, 'j1', 'saved', respond(404, { ok: false, message: 'Save it first.' }))).toEqual({
       kind: 'rejected',
       message: 'Save it first.',
+      code: null,
+    });
+  });
+});
+
+describe('tailorResume', () => {
+  it('returns the file with its name and ATS score from the headers', async () => {
+    let body: unknown = null;
+    const fetchImpl = (async (_url: string, init?: RequestInit) => {
+      body = JSON.parse(String(init?.body));
+      return new Response(new Uint8Array([37, 80, 68, 70]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/pdf', 'X-Weave-Filename': 'J_Resume_Acme.pdf', 'X-Weave-Ats-Score': '72' },
+      });
+    }) as typeof fetch;
+    const result = await tailorResume(BASE, TOKEN, { jobId: 'j1', mode: 'polish', format: 'pdf' }, fetchImpl);
+    expect(result).toEqual({
+      kind: 'ok',
+      file: { bytes: new Uint8Array([37, 80, 68, 70]), filename: 'J_Resume_Acme.pdf', mime: 'application/pdf', atsScore: 72 },
+    });
+    expect(body).toEqual({ jobId: 'j1', mode: 'polish', format: 'pdf' });
+  });
+
+  it("passes Weave's refusal code through", async () => {
+    const fetchImpl = (async () =>
+      new Response(JSON.stringify({ ok: false, error: 'upgrade', message: 'Part of Weave Pro.' }), { status: 402 })) as typeof fetch;
+    expect(await tailorResume(BASE, TOKEN, { jobId: 'j1', mode: 'polish', format: 'pdf' }, fetchImpl)).toEqual({
+      kind: 'rejected',
+      code: 'upgrade',
+      message: 'Part of Weave Pro.',
     });
   });
 });
