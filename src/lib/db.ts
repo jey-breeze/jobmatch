@@ -484,6 +484,28 @@ export type Database = {
         Update: Partial<Database['public']['Tables']['entitlement_usage']['Insert']>;
         Relationships: [];
       };
+      extension_tokens: {
+        Row: {
+          id: string;
+          user_id: string;
+          token_hash: string;
+          label: string;
+          created_at: string;
+          last_used_at: string | null;
+          revoked_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          token_hash: string;
+          label?: string;
+          created_at?: string;
+          last_used_at?: string | null;
+          revoked_at?: string | null;
+        };
+        Update: Partial<Database['public']['Tables']['extension_tokens']['Insert']>;
+        Relationships: [];
+      };
       companies: {
         Row: {
           id: string;
