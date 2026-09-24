@@ -41,6 +41,9 @@ export type JobOrigin = (typeof JOB_ORIGINS)[number];
  * later ingests the same job replaces the capture (`ingest_jobs`), after which
  * it is an ordinary listing.
  */
+/** The application profile autofill uses (src/lib/application-profile.ts). */
+export type { ApplicationProfileData as ApplicationProfile } from './ext/protocol';
+
 export const CAPTURED_ORIGIN = 'extension' satisfies JobOrigin;
 
 export function isJobSourceType(value: string): value is JobSourceType {

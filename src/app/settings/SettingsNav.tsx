@@ -7,6 +7,7 @@ import { cx } from '@/components/ui';
 const TABS = [
   { href: '/settings/profile', label: 'Profile' },
   { href: '/settings/resume', label: 'Resume' },
+  { href: '/settings/applications', label: 'Applications' },
   { href: '/settings/extension', label: 'Extension' },
 ];
 
