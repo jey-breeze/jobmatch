@@ -26,19 +26,17 @@ and the interview coach (`/studio/coach`) are built.
 ## Operational watch
 
 **Database size.** 705 MB on 2026-09-23, `jobs` 677 MB of it (156k rows,
-mostly descriptions). That is past the free plan's 500 MB, so the plan in use
-should be confirmed and the notes below revisited against it. (Was 393 MB on
-2026-08-22.)
+mostly descriptions). Supabase is on the **Pro plan** since 2026-09-24, so the
+free plan's 500 MB ceiling that forced the August incident no longer applies;
+storage is now a cost, not a wall. The incident's
+`default_transaction_read_only = 'off'` override is no longer set (checked
+2026-09-24), so Supabase's own full-disk guard is back.
 
-`ALTER DATABASE postgres SET default_transaction_read_only = 'off'` is still
-active from the 2026-08-21 incident, so Supabase's own full-disk guard is
-switched off and nothing will stop the database going over quota. Reset it once
-there is comfortable headroom.
-
-Deleting old postings is **rejected**: with 53 decisions there is no evidence
-about what age of posting stops mattering, and deletion cannot be undone. The
-non-destructive options are archiving descriptions to Supabase Storage (a
-separate 1 GB quota, nothing lost) or paying for disk.
+What that changes: the per-source insert cap (Deferred, "Raise the per-source
+insert cap") is now a pure cost call. Deleting old postings stays **rejected**
+on evidence grounds (too few decisions to know what age stops mattering, and
+deletion can't be undone); archiving descriptions to Storage remains the
+non-destructive lever if cost matters.
 
 **Migration history gap.** 32 migrations were applied directly through the
 Supabase MCP between 2026-08-19 and 2026-08-25 and are **not** in
