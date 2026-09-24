@@ -1,4 +1,5 @@
 import type { IngestedJob, JobSourceAdapter, SourceConfigField } from '@/lib/types';
+import { FetchError } from '@/lib/types';
 import {
   extractSalaryFromDescription,
   inferRemoteModeFrom,
@@ -47,6 +48,7 @@ export const greenhouseAdapter: JobSourceAdapter = {
   label: 'Greenhouse',
   description: 'Direct-from-company listings hosted on Greenhouse. Add one source per company board token.',
   keyless: true,
+  listsWholeBoard: true,
   configFields,
   async fetchJobs(config, ctx): Promise<IngestedJob[]> {
     const boardToken = config.board_token?.trim();
@@ -58,7 +60,7 @@ export const greenhouseAdapter: JobSourceAdapter = {
       `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(boardToken)}/jobs?content=true`,
     );
     if (!res.ok) {
-      throw new Error(`Greenhouse: request failed with status ${res.status} for board "${boardToken}"`);
+      throw new FetchError(`Greenhouse: request failed with status ${res.status} for board "${boardToken}"`, res.status);
     }
 
     const data = (await res.json()) as GreenhouseResponse;

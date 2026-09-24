@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { AdapterContext } from '@/lib/types';
+import { FetchError, type AdapterContext } from '@/lib/types';
+import { ADAPTERS } from '../registry';
+import { ashbyAdapter } from '../adapters/ashby';
 import { remotiveAdapter } from '../adapters/remotive';
 import { greenhouseAdapter } from '../adapters/greenhouse';
 import { leverAdapter } from '../adapters/lever';
@@ -427,5 +429,22 @@ describe('staleness: adapters report every posting a source still lists', () => 
   it('remotive ignores since but still stops at the limit it requested', async () => {
     const jobs = await remotiveAdapter.fetchJobs({}, baseCtx({ since: LATER, fetch: fakeFetch(REMOTIVE_FIXTURE) }));
     expect(jobs).toHaveLength(1);
+  });
+});
+
+describe('closing by board: which sources can, and how failures are typed', () => {
+  it('only Greenhouse, Ashby and Lever return whole boards', () => {
+    const whole = Object.values(ADAPTERS).filter((a) => a.listsWholeBoard).map((a) => a.type).sort();
+    expect(whole).toEqual(['ashby', 'greenhouse', 'lever']);
+  });
+
+  it.each([
+    ['greenhouse', () => greenhouseAdapter.fetchJobs({ board_token: 'gone' }, baseCtx({ fetch: fakeFetch({}, false, 404) }))],
+    ['ashby', () => ashbyAdapter.fetchJobs({ board_name: 'gone' }, baseCtx({ fetch: fakeFetch({}, false, 404) }))],
+    ['lever', () => leverAdapter.fetchJobs({ company: 'gone' }, baseCtx({ fetch: fakeFetch({}, false, 404) }))],
+  ])('%s throws a FetchError carrying the HTTP status', async (_name, run) => {
+    const error = await run().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(FetchError);
+    expect((error as FetchError).status).toBe(404);
   });
 });

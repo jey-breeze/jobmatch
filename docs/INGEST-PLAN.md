@@ -9,8 +9,8 @@ recommendation. This is that recommendation, kept as the build plan.
 | PR | What | Status |
 |---|---|---|
 | 0 | Oldest boards first, stop cleanly inside a time budget | Merged |
-| 1 | Database groundwork for the new closing rule, not switched on | Built (`board-closing-groundwork`), migration applied |
-| 2 | Switch the rule on: shadow mode, then for real | To do |
+| 1 | Database groundwork for the new closing rule, not switched on | Merged, migration applied |
+| 2 | Switch the rule on: shadow mode, then for real | Built (`board-closing-on`); shadow until `INGEST_CLOSE_MODE=on` |
 | 3 | Gone boards, error backoff, a red run when coverage slips | To do |
 | 4 | Several boards at once, with per-platform rates | To do |
 | 5 | Fetch small and empty boards less often (only if PR 4 needs it) | To do |
@@ -108,7 +108,7 @@ Rejected:
   runs, and at about 2,700 boards a run the full cycle is about 3 days, under
   the 5-day rule.
 
-### PR 1. Database groundwork, not switched on (built)
+### PR 1. Database groundwork, not switched on (merged)
 
 - Migration: `job_sources` columns `last_success_at`, `last_listed_count`
   (backfilled from "Fetched N" in `last_run_message`), `fail_streak`,
@@ -144,7 +144,7 @@ statement timeout. Checked:
 - Ownership changes are live from this migration: a feed listing now takes
   ownership of a job it lists. Nothing else changes until PR 2.
 
-### PR 2. Switch the rule on (about half a day to a day)
+### PR 2. Switch the rule on (built)
 
 - `types.ts`: a `listsWholeBoard` flag on adapters and a `FetchError` carrying
   the HTTP status; the Greenhouse, Ashby and Lever adapters throw it.
@@ -159,6 +159,28 @@ statement timeout. Checked:
   after a failed write".
 - **Verify:** shadow counts against the old rule; jobs closed from lagging
   boards reopen on their next fetch.
+
+Built as planned, plus bookkeeping: every board run now records
+`last_success_at`, `last_listed_count` and its failure streak
+(`fail_streak`, `first_error_at`), and a failed fetch keeps its HTTP status
+(`FetchError`) for PR 3. A close that errors is logged and reported in the
+board's run message but doesn't fail the board; its postings were written, and
+the next run tries again. The Vercel cron switched to the narrowed rule
+outright: in shadow mode the GitHub run still applies the old one, so nothing
+stays open longer. `listsWholeBoard` is required on every adapter, so a new
+source type has to say which kind it is.
+
+**Switching it on.** The GitHub workflow reads the `INGEST_CLOSE_MODE`
+repository variable (GitHub: Settings, Secrets and variables, Actions,
+Variables), defaulting to `shadow`. After one or two shadow runs, read the
+run's closing line ("by board (shadow) would close N across M boards", plus
+any held boards), then set the variable to `on`. Setting it back to `shadow`
+(or `off`) is the rollback; no deploy needed.
+
+Checked on 6 live boards with the real runner in shadow mode: each fetched,
+wrote its postings (up to 183 new per board under the 500 cap), recorded its
+run and bookkeeping, and reported 0 to 7 jobs that closing would remove, with
+no errors or holds.
 
 ### PR 3. Gone boards, backoff, and the health alarm (about half a day)
 

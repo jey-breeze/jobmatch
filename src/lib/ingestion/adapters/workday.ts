@@ -75,6 +75,7 @@ export const workdayAdapter: JobSourceAdapter = {
   label: 'Workday',
   description: 'Careers sites hosted on Workday (myworkdayjobs.com). Add one source per careers site.',
   keyless: true,
+  listsWholeBoard: false,
   configFields,
   async fetchJobs(config, ctx): Promise<IngestedJob[]> {
     const site = workdaySiteFromUrl(config.site_url?.trim() ?? '');

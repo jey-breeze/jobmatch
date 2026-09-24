@@ -15,7 +15,12 @@
  * stopped (docs/INGEST-PLAN.md, PR 0).
  */
 
-import { runIngestionForGlobalSources, reconcileOpenJobs } from '@/lib/ingestion/runner';
+import {
+  parseCloseMode,
+  reconcileOpenJobs,
+  reconcileUnownedJobs,
+  runIngestionForGlobalSources,
+} from '@/lib/ingestion/runner';
 import { getWorkerClient } from './env';
 import { PoliteFetcher } from './fetch';
 import { drainBoardQueue } from './registry/board-queue';
@@ -33,6 +38,15 @@ const MAX_QUEUED_BOARDS = Number(process.env.INGEST_MAX_QUEUED_BOARDS ?? 50);
 const BUDGET_MIN = Number(process.env.INGEST_BUDGET_MIN ?? 21);
 /** Reconcile stops starting batches this long after the board budget. */
 const RECONCILE_GRACE_MIN = 1.5;
+
+/**
+ * How jobs close (docs/INGEST-PLAN.md, PR 2). `shadow` (the default) closes as
+ * before, on the 5-day rule, and only reports what closing by board would do;
+ * `on` closes a job when its own board no longer lists it and keeps the
+ * 5-day rule for jobs no board can vouch for. Set by the INGEST_CLOSE_MODE
+ * repository variable in GitHub.
+ */
+const CLOSE_MODE = parseCloseMode(process.env.INGEST_CLOSE_MODE);
 
 /**
  * Boards captured with the extension. Non-fatal like reconcile: a failure here
@@ -68,8 +82,10 @@ async function main(): Promise<void> {
 
   await drainCapturedBoards(supabase);
 
-  console.log(`[ingest] fetching global sources, oldest first, until ${new Date(deadline).toISOString()}…`);
-  const { results, notReached } = await runIngestionForGlobalSources(supabase, { deadline });
+  console.log(
+    `[ingest] fetching global sources, oldest first, until ${new Date(deadline).toISOString()}; closing: ${CLOSE_MODE}…`,
+  );
+  const { results, notReached } = await runIngestionForGlobalSources(supabase, { deadline, closeMode: CLOSE_MODE });
 
   const fetched = results.reduce((n, r) => n + r.fetched, 0);
   const inserted = results.reduce((n, r) => n + r.inserted, 0);
@@ -77,14 +93,31 @@ async function main(): Promise<void> {
 
   for (const r of errored) console.error(`[ingest] ${r.name}: ${r.error}`);
 
+  const closes = results.flatMap((r) => (r.close ? [{ name: r.name, ...r.close }] : []));
+  const byBoard = {
+    boards: closes.length,
+    wouldClose: closes.reduce((n, c) => n + c.wouldClose, 0),
+    closed: closes.reduce((n, c) => n + c.closed, 0),
+    held: closes.filter((c) => c.held),
+    failed: closes.filter((c) => c.error),
+  };
+  for (const c of byBoard.held) console.log(`[ingest] held a close on ${c.name}: ${c.wouldClose} of ${c.openOwned} open jobs`);
+  for (const c of byBoard.failed) console.error(`[ingest] closing failed on ${c.name}: ${c.error}`);
+
   // Reconcile is idempotent and runs daily, so one skipped pass is harmless —
   // but a failure here used to exit non-zero and paint a 26-minute successful
   // ingest as a red X, which just trains us to ignore the signal. Report it
   // and keep the run green; the next cron reconciles what this one missed.
+  // In shadow mode the old rule still closes everything stale; switched on,
+  // only jobs no board can vouch for close on time.
   let closed = 0;
   let reconcileError: string | null = null;
   try {
-    closed = await reconcileOpenJobs(supabase, undefined, { deadline: deadline + RECONCILE_GRACE_MIN * 60_000 });
+    const reconcileOpts = { deadline: deadline + RECONCILE_GRACE_MIN * 60_000 };
+    closed =
+      CLOSE_MODE === 'on'
+        ? await reconcileUnownedJobs(supabase, undefined, reconcileOpts)
+        : await reconcileOpenJobs(supabase, undefined, reconcileOpts);
   } catch (err) {
     reconcileError = err instanceof Error ? err.message : String(err);
     console.error(`[ingest] reconcile failed (non-fatal): ${reconcileError}`);
@@ -94,7 +127,16 @@ async function main(): Promise<void> {
     `[ingest] done in ${((Date.now() - started) / 60_000).toFixed(1)} min: ${results.length} sources, ` +
       `${notReached} left for the next run, fetched ${fetched}, inserted ${inserted} new, ` +
       `${errored.length} errored; ` +
-      (reconcileError ? 'reconcile skipped this run' : `closed ${closed} stale jobs`),
+      (CLOSE_MODE === 'shadow'
+        ? `by board (shadow) would close ${byBoard.wouldClose} across ${byBoard.boards} boards, `
+        : CLOSE_MODE === 'on'
+          ? `closed ${byBoard.closed} no longer listed across ${byBoard.boards} boards, `
+          : '') +
+      (byBoard.held.length ? `${byBoard.held.length} boards held, ` : '') +
+      (byBoard.failed.length ? `${byBoard.failed.length} closes failed, ` : '') +
+      (reconcileError
+        ? 'reconcile skipped this run'
+        : `closed ${closed} stale ${CLOSE_MODE === 'on' ? 'unowned ' : ''}jobs`),
   );
 }
 

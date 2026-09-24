@@ -29,6 +29,7 @@ export const remoteokAdapter: JobSourceAdapter = {
   label: 'RemoteOK',
   description: 'Large aggregator of remote jobs across engineering, design, marketing and more. No API key required.',
   keyless: true,
+  listsWholeBoard: false,
   configFields,
   async fetchJobs(_config, ctx): Promise<IngestedJob[]> {
     const res = await ctx.fetch('https://remoteok.com/api', {

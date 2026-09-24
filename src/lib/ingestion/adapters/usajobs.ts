@@ -198,6 +198,7 @@ export const usajobsAdapter: JobSourceAdapter = {
   label: 'USAJOBS',
   description: 'Official U.S. federal government job listings. Requires a free USAJOBS API key.',
   keyless: false,
+  listsWholeBoard: false,
   configFields,
   async fetchJobs(config, ctx): Promise<IngestedJob[]> {
     // Prefer server environment variables so the key never sits in the

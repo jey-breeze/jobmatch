@@ -75,6 +75,7 @@ export const adzunaAdapter: JobSourceAdapter = {
   label: 'Adzuna',
   description: 'Job search aggregator with broad country coverage. Requires a free Adzuna API app id/key.',
   keyless: false,
+  listsWholeBoard: false,
   configFields,
   async fetchJobs(config, ctx): Promise<IngestedJob[]> {
     const appId = config.app_id?.trim();

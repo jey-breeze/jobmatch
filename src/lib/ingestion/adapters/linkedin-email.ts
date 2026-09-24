@@ -41,6 +41,7 @@ export const linkedinEmailAdapter: JobSourceAdapter = {
   description:
     'Not yet implemented. LinkedIn has no public jobs API; this would parse forwarded job-alert emails.',
   keyless: true,
+  listsWholeBoard: false,
   configFields,
   async fetchJobs(): Promise<IngestedJob[]> {
     throw new Error(

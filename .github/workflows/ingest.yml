@@ -35,3 +35,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # shadow (default) or on: set the INGEST_CLOSE_MODE repository
+          # variable (Settings > Secrets and variables > Actions > Variables).
+          # docs/INGEST-PLAN.md, PR 2.
+          INGEST_CLOSE_MODE: ${{ vars.INGEST_CLOSE_MODE || 'shadow' }}
