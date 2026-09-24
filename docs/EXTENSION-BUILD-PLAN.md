@@ -130,9 +130,9 @@ the same way job sources are:
 
 | ATS | Read the job | Résumé into upload | Autofill | Notes |
 |---|---|---|---|---|
-| Lever | ✅ JSON-LD, tested | ✅ Attach, tested (2.6) | untested | Plain form; generic path likely enough |
-| Ashby | ✅ JSON-LD, tested | ✅ Attach, tested (2.6) | untested | Also has an autofill uploader and a cover-letter field; Attach skips both |
-| Greenhouse | ✅ board API (1.3b), tested | ✅ Attach, tested (2.6) | untested | New `job-boards` pages have no JSON-LD; the resolver reads the API instead |
+| Lever | ✅ JSON-LD, tested | ✅ Attach, tested (2.6) | ✅ generic, tested (3.2) | Location is a search box; the filler picks the suggestion |
+| Ashby | ✅ JSON-LD, tested | ✅ Attach, tested (2.6) | ✅ generic, tested (3.2) | Also has an autofill uploader and a cover-letter field; Attach skips both |
+| Greenhouse | ✅ board API (1.3b), tested | ✅ Attach, tested (2.6) | ✅ generic, tested (3.2) | New `job-boards` pages have no JSON-LD; the resolver reads the API instead |
 | USAJOBS | ✅ JSON-LD, tested | n/a | n/a | Applications happen on login.gov-gated USAJOBS; out of scope |
 | Workday | ✅ per-job API (1.3b), tested; imported as a source (1.8) | needs handler | needs handler | Split view fixed by the resolver; apply flow is the hard part |
 | iCIMS, SmartRecruiters, Oracle/Taleo, SuccessFactors | untested | untested | untested | Test before Phase 3 |
@@ -864,7 +864,7 @@ on the owner's real data filled name, email, phone, LinkedIn and city from the
 résumé; RLS checked in a rolled-back transaction. The page itself needs a
 signed-in look.
 
-### Step 3.2 — Fill the form
+### Step 3.2 — Fill the form ✅
 **Goal.** Populate matching fields on the application page for the user to review.
 **Files.** `extension/content/autofill.ts`; a `GET /api/ext/profile` route.
 Generic path: match inputs by `label`, `name`, `autocomplete`, and `placeholder`
@@ -877,6 +877,48 @@ rather than guessing.
 **Acceptance.** On a supported ATS, name/email/phone/location/links fill
 correctly and nothing is submitted automatically; on an unknown site, it fills
 what it can and skips the rest without error.
+
+**Built.** `extension/src/autofill/` (bundled to `dist/autofill.js`, injected
+only on the popup's **Fill in my details** click, then called with the
+profile from `GET /api/ext/profile`, built in 3.1). One generic filler, no
+per-ATS code: the three ATSs tested all yielded to it.
+- `fields.ts` (pure, unit-tested) classifies a field from its label, then
+  name / id / placeholder, `autocomplete` and input type, and picks options:
+  yes / no (exactly one option starting with the word), the decline option,
+  a value by any spelling ("TX" and "Texas", "USA" and "United States", a phone
+  picker's "United States +1" but not "United States Minor Outlying Islands
+  +1"), and a place in the right region. Refusal comes first: credentials,
+  payment, government ids, pay and birth dates are never filled; labels about
+  someone else (company, reference, manager, school) are left unless it's an
+  eligibility question naming the employer.
+- `fill.ts` does the DOM work: only empty, visible, enabled fields; the native
+  value setter plus input / change so React registers the value; native
+  selects; radio groups by their question; react-select dropdowns opened with
+  a full pointer / mouse click sequence (focus alone doesn't open them while
+  the popup holds focus), typing to filter place pickers; and place boxes that
+  search on key events (Lever), where it picks the new suggestion in the right
+  region and counts the field only if the value stays after blur. Labels come
+  from `<label>` (rendered text only, controls removed), `aria-labelledby`,
+  `aria-label`, a sole fieldset legend, or the title beside the control
+  (Ashby's labels point at a wrapper id). Filled fields get a green outline
+  until focused.
+- The popup's **Application** section: "Add my details" when nothing is saved,
+  otherwise the list of what was filled; "Fill again" for a multi-step form.
+**Never:** submit, check a box (consent, terms, ethnicity lists), fill a free
+text question, upload, or overwrite what the user typed.
+**Verified live** (the bundle run in the page with a test profile):
+Greenhouse (Twilio) 10 fields, including Country from the phone picker,
+Location (City) as "San Francisco, California, United States", work
+authorization Yes and gender "I don't wish to answer", leaving "source of your
+right to work" and the consent boxes; Lever (Meds) 6, including Current
+location picked from Lever's own suggestions (its hidden `selectedLocation`
+set), leaving Current company; Ashby (Halter) 8, including "Where are you
+located?", work authorization and gender, leaving SMS consent, age, ethnicity
+and salary. Harness `?form=1` covers the refusals and the popup states.
+**Not covered yet:** Workday (a multi-step wizard with its own widgets; the
+*Autofill with Resume* path in the Workday findings above is the better first
+move), iCIMS and the rest, forms inside another site's iframe (activeTab
+reaches only the top frame), and the real-Chrome run.
 
 ---
 

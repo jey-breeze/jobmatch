@@ -93,6 +93,27 @@ posting's application page (`/apply`, `/application`) as the same job. Accounts 
 of Pro; someone with no résumé on file gets a link to upload one. To try it on
 your own account: `npm run grant-plan -- you@example.com pro` at the repo root.
 
+## Filling in an application
+
+On an application form, **Fill in my details** fills the fields it is sure of
+from your application details (Weave, Settings → Applications): name,
+preferred name, email, phone, where you live, your links, the work
+authorization, sponsorship and relocation questions you answered, and, if you
+asked for it, "I don't wish to answer" on gender, race, veteran and disability
+questions. It only fills empty fields, leaves anything unclear for you, never
+touches passwords, payment, ID numbers, pay or birth dates, fields about
+someone else (a reference, your manager, your company), checkboxes, file
+uploads or free-text questions, and never submits. Filled fields get a soft
+green outline until you click into them, and the popup lists what it filled.
+
+The filler (`src/autofill/`, built to `dist/autofill.js`) is injected only when
+you click, like the page reader. `fields.ts` decides what a field asks and which
+option answers it (unit-tested); `fill.ts` does the page work: text boxes,
+native selects, radio groups, react-select dropdowns (Greenhouse), and place
+boxes that search as you type (Lever, Ashby), where it picks the suggestion in
+your region. Tested on Greenhouse, Lever and Ashby. Only the top frame is
+reachable, so a form embedded from another site needs opening on its own page.
+
 ## How it talks to Weave
 
 - The token lives in `chrome.storage.local`, so each browser has its own token
@@ -122,7 +143,11 @@ With `s=connected`, two more parameters pick the rest of the flow:
 - `tailor=done | upgrade | no_resume | failed`: what a tailor ends in (the
   harness plays the background worker, with a short wait).
 - `form=1`: a mock application with Resume/CV and Cover letter fields, for
-  trying **Use it on this page** and **Attach**.
+  trying **Use it on this page** and **Attach**, plus contact, location,
+  eligibility, self-identification, company, password and free-text fields
+  for **Fill in my details** (the last three must stay empty, and so must the
+  email that's already typed in).
+- `profile=set | none`: whether the user has saved application details.
 
 ## Checks
 

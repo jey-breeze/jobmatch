@@ -3,11 +3,13 @@ import {
   feedPath,
   scoreBandOf,
   statusForChoice,
+  type ApplicationProfileData,
   type CaptureSaved,
   type TrackChoice,
   type TrackerStage,
 } from '../../src/lib/ext/protocol';
-import { fetchMe, saveJob, trackJob, type ApiError, type MeResult } from './api';
+import { fetchMe, fetchProfile, saveJob, trackJob, type ApiError, type MeResult } from './api';
+import type { FillReport } from './autofill/fill';
 import { collectPage } from './collect';
 import { showDropChip } from './dropchip';
 import { API_BASE, SETTINGS_URL, connectUrl } from './config';
@@ -29,8 +31,9 @@ import {
  * The toolbar popup: connect this browser to a Weave account, read the job on
  * the current page, save it to Weave (scored against the user's profile), put
  * it on the tracker as Saved or Applied, tailor a résumé to it as a PDF or Word
- * file (Pro; the background worker runs it, tailor-jobs.ts), and link back to
- * it in Weave. The main
+ * file (Pro; the background worker runs it, tailor-jobs.ts), fill the
+ * application form from the user's application profile (autofill/), and link
+ * back to it in Weave. The main
  * connect path is one-click (open the Weave connect page, which hands the
  * extension a token); pasting a token is the fallback. Rendered with plain DOM
  * calls and textContent (never innerHTML), so nothing from the API or the page
@@ -49,11 +52,20 @@ type SaveState =
   | { kind: 'saved'; saved: CaptureSaved; tracking: TrackChoice | null; notice?: Notice }
   | { kind: 'failed'; notice: Notice };
 
+/** Filling the application form on this page from the application profile. */
+type FillState =
+  | { kind: 'idle' }
+  | { kind: 'filling' }
+  | { kind: 'filled'; report: FillReport }
+  /** The user hasn't saved an application profile in Weave yet. */
+  | { kind: 'no_profile' }
+  | { kind: 'failed'; notice: Notice };
+
 type View =
   | { kind: 'checking' }
   | { kind: 'disconnected'; notice?: Notice; draft?: string; paste?: boolean }
   | { kind: 'connecting'; draft: string }
-  | { kind: 'connected'; email: string | null; name: string | null; page: PageRead; save: SaveState }
+  | { kind: 'connected'; email: string | null; name: string | null; page: PageRead; save: SaveState; fill: FillState }
   | { kind: 'unreachable'; notice: Notice };
 
 const app = document.getElementById('app') as HTMLElement;
@@ -150,7 +162,7 @@ async function readActivePage(): Promise<PageRead> {
 
 /** Show the connected view, then fill in the page once it's read. */
 async function showConnected(email: string | null, name: string | null) {
-  render({ kind: 'connected', email, name, page: { kind: 'reading' }, save: { kind: 'idle' } });
+  render({ kind: 'connected', email, name, page: { kind: 'reading' }, save: { kind: 'idle' }, fill: { kind: 'idle' } });
   const page = await readActivePage();
   // Saved from this page earlier this session: show that, not a Save button.
   const earlier = page.kind === 'read' ? await recallSaved(page.raw.url) : null;
@@ -525,6 +537,115 @@ function tailorSection(saved: CaptureSaved): HTMLElement {
   );
 }
 
+// ---------------------------------------------------------------- autofill
+
+function setFill(fill: FillState) {
+  if (current.kind === 'connected') render({ ...current, fill });
+}
+
+/** Runs in the page, after autofill.js has defined the filler there. */
+function runFill(profile: ApplicationProfileData) {
+  const fill = globalThis.weaveFillApplication;
+  if (!fill) throw new Error('The autofill script did not load.');
+  return fill(profile);
+}
+
+/**
+ * Fill the application form on the active tab. The filler is injected only
+ * now, on the user's click (activeTab), and fills empty fields it is sure of;
+ * it never submits. The popup stays open to show what it filled.
+ */
+async function fillCurrent() {
+  if (current.kind !== 'connected') return;
+  const token = await getToken();
+  if (!token) {
+    render({ kind: 'disconnected' });
+    return;
+  }
+  setFill({ kind: 'filling' });
+  const result = await fetchProfile(API_BASE, token);
+  if (result.kind !== 'ok') {
+    const n = await apiFailure(result);
+    if (n) setFill({ kind: 'failed', notice: n });
+    return;
+  }
+  if (!result.profile) {
+    setFill({ kind: 'no_profile' });
+    return;
+  }
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab?.id === undefined) throw new Error('no active tab');
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['autofill.js'] });
+    const [ran] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: runFill, args: [result.profile] });
+    const report = ran?.result as FillReport | undefined;
+    if (!report) throw new Error('no report from the page');
+    setFill({ kind: 'filled', report });
+  } catch (error) {
+    console.warn('[weave] autofill', error);
+    setFill({
+      kind: 'failed',
+      notice: { tone: 'error', text: 'Weave couldn’t fill this page. If the form sits inside a frame, open it on its own page and try again.' },
+    });
+  }
+}
+
+/** Fill in the application: the button, then what was filled. */
+function fillSection(fill: FillState): HTMLElement {
+  const busy = fill.kind === 'filling';
+  const filled = fill.kind === 'filled' ? fill.report.filled : null;
+
+  const outcome = (() => {
+    switch (fill.kind) {
+      case 'no_profile':
+        return h(
+          'div',
+          { class: 'stack' },
+          notice({ tone: 'info', text: 'Add your application details in Weave first. Autofill uses what you save there.' }),
+          button('Add my details', () => openWeave('/settings/applications'), 'link'),
+        );
+      case 'failed':
+        return notice(fill.notice);
+      case 'filled':
+        if (fill.report.filled.length === 0) {
+          return notice({
+            tone: 'info',
+            text: 'Nothing here to fill. If the application opens after you click Apply, open it and try again.',
+          });
+        }
+        return h(
+          'div',
+          { class: 'card' },
+          h('p', { class: 'small' }, `Filled ${fill.report.filled.length} ${fill.report.filled.length === 1 ? 'field' : 'fields'}. Check them before you submit.`),
+          h(
+            'ul',
+            { class: 'filled-list' },
+            ...fill.report.filled.map((f) =>
+              h('li', {}, h('span', { class: 'filled-label', title: f.label }, f.label), h('span', { class: 'filled-value' }, f.value)),
+            ),
+          ),
+          h('p', { class: 'muted small' }, 'Anything Weave wasn’t sure of is left for you. It never submits the form.'),
+        );
+      default:
+        return null;
+    }
+  })();
+
+  return h(
+    'div',
+    { class: 'stack' },
+    h('p', { class: 'section-label' }, 'Application'),
+    outcome,
+    button(
+      busy ? 'Filling…' : filled ? 'Fill again' : 'Fill in my details',
+      () => void fillCurrent(),
+      filled && filled.length > 0 ? 'secondary' : 'primary',
+      busy,
+    ),
+    filled ? button('Edit my details', () => openWeave('/settings/applications'), 'link') : null,
+  );
+}
+
 function body(view: View): HTMLElement {
   switch (view.kind) {
     case 'checking':
@@ -546,6 +667,7 @@ function body(view: View): HTMLElement {
         view.save.kind === 'saved' ? savedCard(view.save) : pageCard(view.page),
         saveControls(view.page, view.save),
         view.save.kind === 'saved' ? tailorSection(view.save.saved) : null,
+        view.page.kind === 'read' ? fillSection(view.fill) : null,
         button('Disconnect this browser', () => void disconnect(), 'link'),
       );
     }

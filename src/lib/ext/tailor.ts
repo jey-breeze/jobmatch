@@ -57,7 +57,7 @@ export function resumeFilename(name: string | null | undefined, company: string 
   const part = (s: string | null | undefined) =>
     (s ?? '')
       .normalize('NFKD')
-      .replace(/[̀-ͯ]/g, '')
+      .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^A-Za-z0-9]+/g, '_')
       .replace(/^_+|_+$/g, '')
       .slice(0, 40);

@@ -2,6 +2,7 @@ import type { RawPage } from '../../src/lib/ext/page-job';
 import {
   TAILOR_HEADERS,
   type ApiFailure,
+  type ApplicationProfileData,
   type CaptureSaved,
   type ResumeFormat,
   type TailorModeChoice,
@@ -204,6 +205,34 @@ export async function tailorResume(
     json = await res.json();
   } catch {
     // Not JSON (a gateway timeout page): reported as a server failure.
+  }
+  return failure(res.status, json);
+}
+
+// ---------------------------------------------------------------- autofill
+
+/** `profile` is null until the user saves one in Settings, Applications. */
+export type ProfileResult = { kind: 'ok'; profile: ApplicationProfileData | null } | ApiError;
+
+/** The user's application profile, which autofill fills forms from. */
+export async function fetchProfile(apiBase: string, token: string, fetchImpl: typeof fetch = fetch): Promise<ProfileResult> {
+  let res: Response;
+  try {
+    res = await fetchImpl(`${apiBase}/api/ext/profile`, {
+      headers: { Authorization: `Bearer ${token}` },
+      credentials: 'omit',
+    });
+  } catch {
+    return { kind: 'network' };
+  }
+  let json: unknown = null;
+  try {
+    json = await res.json();
+  } catch {
+    // Not JSON: reported as a server failure below.
+  }
+  if (res.status === 200 && isRecord(json) && json.ok === true && (json.profile === null || isRecord(json.profile))) {
+    return { kind: 'ok', profile: json.profile as ApplicationProfileData | null };
   }
   return failure(res.status, json);
 }

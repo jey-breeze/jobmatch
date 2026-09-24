@@ -24,9 +24,12 @@ const out = new URL('./dist/', import.meta.url);
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 
-for (const entry of ['popup', 'background']) {
+// popup and background, plus the autofill script injected into application
+// pages on click (src/autofill/index.ts).
+const entries = { popup: 'popup.ts', background: 'background.ts', autofill: 'autofill/index.ts' };
+for (const [entry, source] of Object.entries(entries)) {
   await build({
-    entryPoints: [new URL(`./src/${entry}.ts`, import.meta.url).pathname],
+    entryPoints: [new URL(`./src/${source}`, import.meta.url).pathname],
     bundle: true,
     outfile: new URL(`./${entry}.js`, out).pathname,
     format: 'iife',

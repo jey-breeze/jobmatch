@@ -17,6 +17,22 @@
       <p id="resume-shows">No file</p>
       <label>Cover letter <input type="file" id="cover" accept=".pdf,.doc,.docx"></label>
       <p id="cover-shows">No file</p>
+      <div id="autofill-fields" style="display:grid;gap:6px;margin-top:8px">
+        <label>First Name * <input id="first_name" type="text"></label>
+        <label>Last Name * <input id="last_name" type="text"></label>
+        <label>Preferred First Name <input id="preferred_name" type="text"></label>
+        <label>Email * <input id="email" type="text" value="already@typed.example"></label>
+        <label>Phone <input id="phone" type="tel"></label>
+        <label>Current location <input id="location" type="text"></label>
+        <label>Country <select id="country"><option>Select...</option><option>Canada</option><option>United States</option></select></label>
+        <fieldset><legend>Are you legally authorized to work in the United States?</legend>
+          <label><input type="radio" name="auth" value="1"> Yes</label> <label><input type="radio" name="auth" value="0"> No</label></fieldset>
+        <label>Will you now or in the future require visa sponsorship? <select id="sponsor"><option>Select...</option><option>Yes</option><option>No</option></select></label>
+        <label>Gender <select id="gender"><option>Select...</option><option>Female</option><option>Male</option><option>Decline to self-identify</option></select></label>
+        <label>Company name (current employer) <input id="company" type="text"></label>
+        <label>Create a password <input id="pw" type="password"></label>
+        <label>Why do you want to work here? <textarea id="why"></textarea></label>
+      </div>
     </form>
     <script>
       if (new URLSearchParams(location.search).get('form')) {
@@ -34,7 +50,8 @@
       // `npm run build:dev` and served by `node serve.mjs`. Stubs chrome.* and
       // fetch; pick a scenario with ?s=empty | connected | revoked | offline,
       // what Save does with ?save=new | existing | noscore | reject | error | expired,
-      // and what tailoring does with ?tailor=done | upgrade | no_resume | failed.
+      // what tailoring does with ?tailor=done | upgrade | no_resume | failed,
+      // and whether the user has an application profile with ?profile=set | none.
       const s = new URLSearchParams(location.search).get('s') || 'empty';
       const store = {};
       if (s !== 'empty') store.weaveToken = 'wv_ext_' + 'a'.repeat(43);
@@ -87,11 +104,19 @@
         },
         // ?page=job | text | notjob | restricted — what the active tab "contains".
         scripting: {
-          executeScript: async ({ func, args }) => {
-            // The résumé card (dropchip.ts) runs right here, as it would on the job site.
+          executeScript: async ({ func, args, files }) => {
+            // The autofill bundle loads into this page, as it would on the job site.
+            if (files) {
+              await new Promise((resolve, reject) => {
+                const el = Object.assign(document.createElement('script'), { src: files[0], onload: resolve, onerror: reject });
+                document.head.append(el);
+              });
+              return [{ result: undefined }];
+            }
+            // The résumé card (dropchip.ts) and the filler run right here, as they would on the job site.
             if (args) {
               window.__closed = false;
-              return [{ result: func(...args) }];
+              return [{ result: await func(...args) }];
             }
             const p = new URLSearchParams(location.search).get('page') || 'job';
             if (p === 'restricted') throw new Error('Cannot access a chrome:// URL');
@@ -133,6 +158,16 @@
             looksLikeJob: true, extraction: 'structured',
             status: save === 'existing' ? 'applied' : 'pending', trackerStage: stage,
           });
+        }
+        if (url.endsWith('/api/ext/profile')) {
+          await new Promise((r) => setTimeout(r, 300));
+          if (new URLSearchParams(location.search).get('profile') === 'none') return json({ ok: true, profile: null });
+          return json({ ok: true, profile: {
+            first_name: 'Jesse', last_name: 'Briggs', preferred_name: null, pronouns: null,
+            email: 'jessebrig@gmail.com', phone: '(541) 555-0100', city: 'Portland', region: 'OR', country: 'United States',
+            postal_code: '97205', linkedin_url: 'https://linkedin.com/in/jessebriggs', github_url: null, portfolio_url: null,
+            website_url: null, work_authorized: true, needs_sponsorship: false, willing_to_relocate: null, eeo_decline: true,
+          } });
         }
         if (url.endsWith('/api/ext/track')) {
           await new Promise((r) => setTimeout(r, 500));
