@@ -1,0 +1,11 @@
+{
+  "_comment": "Public keys that pin the unpacked extension IDs (see README). Public by design; no private key is kept.",
+  "prod": {
+    "id": "cejfhagfdkomokknhgplodbhckcfgbgp",
+    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAiTv4Zuliz/1cpSrchA5qTlmI+sdiq40PvfzfGv8cT4Uu/o6ZEpcvKhlc9ziIeR+B/fjZzBlCKENSVYQvbVvX7qYaI2pVFFZTWB0deURhDyLtawJbOQEnEVE8Qo/0NFtsEb9GpHRR3RhzGSibwgF8tmXytWC+JbuNoDQaQJr6ufZjf7iimh2ge5IEqnmbUUyCJ2EAeB9YE8gZ/BLhqSybmkqEJfB9r0ptyuLxHHYDSOaKs+gAliB+Tp+4aZuko1GfRr0bjJAV7t76Yk8xxYHfbyNpKxwEqytWR02MK0tWrJvEmFyWsiyzxQQe9mSUyRWth5NrC8Ye2pViBU1+0y558wIDAQAB"
+  },
+  "dev": {
+    "id": "eogdgcmkkomgjglhmokcpgiibocnooke",
+    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAu5F+DT/7wPbKeM+AlFVGmdZou1wZgXhjNVqmKNLOCEROTUvsv8lVO9fx2NCbZkMvT/pYQLaGvED/3jnFq/8AuNXCGX3zDM8q0pO3rMLumxV/JtFBv4g6M3LgKEmzJw9oXoWHiTsrNcSuI8I7RL4eYQdt8/cCLgHI8/KrnxRhR2kKoIuRlgFnspvw5MBICAKo+k4LgTC3z2OIq3cJYEGAEndjiMcdj0VPpf7e4adlLq7W1bA9bs+GHOfEyyZACMCX7jQwFb3IlljFVxYDLBGsZr2E8vWX2mMkT133n4X4bI7qlIj2scREuunVmVqyzC8I0e6cIFGao0iGN/xEDMxlRQIDAQAB"
+  }
+}

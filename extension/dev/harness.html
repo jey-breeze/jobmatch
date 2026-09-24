@@ -25,8 +25,11 @@
           remove: async (k) => { delete store[k]; },
         } },
         tabs: { create: async (o) => { window.__opened = o.url; } },
+        runtime: { id: 'eogdgcmkkomgjglhmokcpgiibocnooke' },
       };
       window.__store = store;
+      // The popup closes itself after opening the connect tab; record it instead.
+      window.close = () => { window.__closed = true; };
       window.fetch = async (url, init) => {
         window.__lastFetch = { url, init };
         if (s === 'offline') throw new TypeError('Failed to fetch');

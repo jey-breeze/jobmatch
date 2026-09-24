@@ -15,7 +15,7 @@ const MAX_ACTIVE_TOKENS = 5;
 
 export async function createExtensionToken(
   label: string,
-): Promise<{ ok: true; token: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; token: string; id: string } | { ok: false; error: string }> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -38,15 +38,19 @@ export async function createExtensionToken(
   }
 
   const token = generateToken();
-  const { error } = await supabase.from('extension_tokens').insert({
-    user_id: user.id,
-    token_hash: hashToken(token),
-    label: cleanLabel,
-  });
-  if (error) return { ok: false, error: 'Could not create the token. Try again.' };
+  const { data, error } = await supabase
+    .from('extension_tokens')
+    .insert({
+      user_id: user.id,
+      token_hash: hashToken(token),
+      label: cleanLabel,
+    })
+    .select('id')
+    .single();
+  if (error || !data) return { ok: false, error: 'Could not create the token. Try again.' };
 
   revalidatePath('/settings/extension');
-  return { ok: true, token };
+  return { ok: true, token, id: data.id };
 }
 
 export async function revokeExtensionToken(

@@ -27,12 +27,36 @@ After rebuilding, click the reload arrow on the Weave card in
 
 ## Connect it to your account
 
-1. In Weave, go to **Settings → Extension**, name the browser, and click
-   **Create extension token**. Copy the token (it's shown once).
-2. Click the Weave toolbar icon, paste the token, and click **Connect**.
+**One click (Chrome, Edge, Brave):** click the Weave toolbar icon, then
+**Connect with Weave**. A Weave tab opens; if you're signed in, click
+**Connect this browser**. Weave creates a token and hands it straight to the
+extension — nothing to copy.
 
-The popup should say **Connected** and show your email. Revoking the token in
-Settings disconnects the browser the next time the popup opens.
+**Paste a token (any browser, including Firefox):** in Weave go to
+**Settings → Extension**, create a token, copy it, then in the popup choose
+**Paste a token instead**.
+
+Either way the popup then says **Connected** with your email. Revoking the
+token in Settings disconnects that browser the next time the popup opens.
+
+### How one-click connect stays safe
+
+- The Weave page only sends a token to extension IDs on the server's allowlist
+  (`src/lib/ext/extension-ids.ts`), never to whatever ID a link asks for.
+- The extension only accepts messages from its Weave origin
+  (`externally_connectable` plus an explicit origin check in
+  `src/messages.ts`), and verifies a token against the API before storing it.
+- If the hand-off fails, the page revokes the token it just created.
+
+### Pinned extension IDs
+
+`keys.json` holds public keys that pin the unpacked extension's ID, so the
+allowlist can name it: production builds are
+`cejfhagfdkomokknhgplodbhckcfgbgp`, dev builds are
+`eogdgcmkkomgjglhmokcpgiibocnooke` (different, so both can be installed at
+once). No private key is kept. Before a Chrome Web Store upload, drop the
+`key` field from the manifest (the store assigns its own ID) and add the
+store's ID to `WEAVE_EXTENSION_IDS`.
 
 ## How it talks to Weave
 

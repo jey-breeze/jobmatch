@@ -1,18 +1,20 @@
 import { fetchMe, type MeResult } from './api';
-import { API_BASE, SETTINGS_URL } from './config';
+import { API_BASE, SETTINGS_URL, connectUrl } from './config';
 import { clearToken, getToken, setToken } from './storage';
 
 /**
- * The toolbar popup: connect this browser to a Weave account with a token,
- * show who it's connected as, and disconnect. Rendered with plain DOM calls
- * and textContent (never innerHTML), so nothing from the API is parsed as HTML.
+ * The toolbar popup: connect this browser to a Weave account, show who it's
+ * connected as, and disconnect. The main path is one-click connect (open the
+ * Weave connect page, which hands the extension a token); pasting a token by
+ * hand is the fallback. Rendered with plain DOM calls and textContent (never
+ * innerHTML), so nothing from the API is parsed as HTML.
  */
 
 type Notice = { tone: 'error' | 'info'; text: string };
 
 type View =
   | { kind: 'checking' }
-  | { kind: 'disconnected'; notice?: Notice; draft?: string }
+  | { kind: 'disconnected'; notice?: Notice; draft?: string; paste?: boolean }
   | { kind: 'connecting'; draft: string }
   | { kind: 'connected'; email: string | null; name: string | null }
   | { kind: 'unreachable'; notice: Notice };
@@ -47,6 +49,12 @@ function notice(n: Notice | undefined) {
 
 function openSettings() {
   void chrome.tabs.create({ url: SETTINGS_URL });
+}
+
+/** Open the Weave connect page; it finishes the connection in that tab. */
+function openConnect() {
+  void chrome.tabs.create({ url: connectUrl(chrome.runtime.id) });
+  window.close();
 }
 
 /** What to tell the user for each failed connect, in their terms. */
@@ -112,6 +120,26 @@ function body(view: View): HTMLElement {
       );
 
     case 'disconnected':
+      if (!view.paste) {
+        return h(
+          'section',
+          { class: 'body' },
+          h('h1', { class: 'title' }, 'Connect this browser'),
+          h(
+            'p',
+            { class: 'muted small' },
+            'Save jobs to Weave from any job site. Connecting opens Weave in a new tab — if you’re signed in, it takes one click.',
+          ),
+          notice(view.notice),
+          h(
+            'div',
+            { class: 'stack' },
+            button('Connect with Weave', openConnect),
+            button('Paste a token instead', () => render({ kind: 'disconnected', paste: true }), 'link'),
+          ),
+        );
+      }
+    // falls through: the paste form
     case 'connecting': {
       const busy = view.kind === 'connecting';
       const input = h('input', {
@@ -132,11 +160,11 @@ function body(view: View): HTMLElement {
       return h(
         'section',
         { class: 'body' },
-        h('h1', { class: 'title' }, 'Connect this browser'),
+        h('h1', { class: 'title' }, 'Paste a token'),
         h(
           'p',
           { class: 'muted small', id: 'token-help' },
-          'Paste an extension token from Weave. Each browser gets its own, and you can revoke it any time.',
+          'Create one in Weave under Settings → Extension. Each browser gets its own, and you can revoke it any time.',
         ),
         h('label', { class: 'label', for: 'token' }, 'Extension token'),
         input,
@@ -147,6 +175,7 @@ function body(view: View): HTMLElement {
           button(busy ? 'Connecting…' : 'Connect', () => void connect(input.value), 'primary', busy),
           button('Get a token', openSettings, 'link'),
         ),
+        busy ? null : button('← Back to one-click connect', () => render({ kind: 'disconnected' }), 'link'),
       );
     }
   }
@@ -155,7 +184,7 @@ function body(view: View): HTMLElement {
 async function connect(raw: string) {
   const token = raw.trim();
   if (!token) {
-    render({ kind: 'disconnected', notice: { tone: 'error', text: 'Paste your token first.' } });
+    render({ kind: 'disconnected', paste: true, notice: { tone: 'error', text: 'Paste your token first.' } });
     return;
   }
   render({ kind: 'connecting', draft: token });
@@ -164,7 +193,7 @@ async function connect(raw: string) {
     await setToken(token);
     render({ kind: 'connected', email: result.email, name: result.name });
   } else {
-    render({ kind: 'disconnected', notice: failureNotice(result), draft: token });
+    render({ kind: 'disconnected', paste: true, notice: failureNotice(result), draft: token });
   }
 }
 

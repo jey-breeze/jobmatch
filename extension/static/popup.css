@@ -127,7 +127,20 @@ input:focus {
   margin-top: 4px;
 }
 
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.stack > .btn-link {
+  align-self: center;
+}
+
 .btn {
+  white-space: nowrap;
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -166,6 +179,13 @@ input:focus {
 
 .btn-link:hover {
   text-decoration: underline;
+}
+
+.body > .btn-link {
+  align-self: flex-start;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
 }
 
 .notice {
