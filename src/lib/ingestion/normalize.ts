@@ -68,10 +68,30 @@ export function normalizeText(input: string | null | undefined): string {
 // the matcher reads while leaving room for late-appearing deal-breaker phrases.
 export const MAX_DESCRIPTION_CHARS = 8000;
 
-/** Caps a (already-normalized) description at MAX_DESCRIPTION_CHARS. */
+/**
+ * Caps a (already-normalized) description at MAX_DESCRIPTION_CHARS, never
+ * between the two halves of a surrogate pair: cutting an emoji in half left a
+ * lone surrogate, which isn't valid JSON, and the whole board's write was
+ * refused (loopio, 2026-09-24).
+ */
 export function truncateDescription(text: string | null | undefined): string | null {
   if (!text) return null;
-  return text.length > MAX_DESCRIPTION_CHARS ? text.slice(0, MAX_DESCRIPTION_CHARS) : text;
+  if (text.length <= MAX_DESCRIPTION_CHARS) return text;
+  const last = text.charCodeAt(MAX_DESCRIPTION_CHARS - 1);
+  const end = last >= 0xd800 && last <= 0xdbff ? MAX_DESCRIPTION_CHARS - 1 : MAX_DESCRIPTION_CHARS;
+  return text.slice(0, end);
+}
+
+/**
+ * Text as Postgres and JSON can carry it: drops NUL characters (Postgres text
+ * refuses them) and lone surrogates, half an emoji that JSON can't encode.
+ * Either one in a single posting fails the whole board's write, so every text
+ * field is passed through this before it's stored.
+ */
+export function storableText(text: string): string {
+  return text
+    .replace(/\u0000/g, '')
+    .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
 }
 
 // Sentence-level signatures for boilerplate that carries no matching signal.

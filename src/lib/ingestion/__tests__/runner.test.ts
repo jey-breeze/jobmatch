@@ -277,3 +277,21 @@ describe('coverageHealth', () => {
     expect(queries[2]).toContain('fail_streak > 0');
   });
 });
+
+describe('upsertJobs cleans text before storing', () => {
+  it('sends no lone surrogates or NUL characters, whatever the board sent', async () => {
+    let sent: Array<Record<string, unknown>> = [];
+    const client = {
+      rpc: vi.fn((_name: string, args: { p_jobs: Array<Record<string, unknown>> }) => {
+        sent = args.p_jobs;
+        return Promise.resolve({ data: 1, error: null });
+      }),
+    } as unknown as SupabaseClient<Database>;
+    const dirty = { ...job(1), title: 'Recruiter \uD83D', description: 'AI in Recruitment \uD83D', location: 'Remote\u0000' };
+
+    await upsertJobs(client, [dirty], null);
+
+    expect(sent[0]).toMatchObject({ title: 'Recruiter ', description: 'AI in Recruitment ', location: 'Remote' });
+    expect(() => JSON.parse(JSON.stringify(sent))).not.toThrow();
+  });
+});
