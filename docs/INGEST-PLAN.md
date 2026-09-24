@@ -8,8 +8,8 @@ recommendation. This is that recommendation, kept as the build plan.
 
 | PR | What | Status |
 |---|---|---|
-| 0 | Oldest boards first, stop cleanly inside a time budget | Built (`ingest-oldest-first`) |
-| 1 | Database groundwork for the new closing rule, not switched on | To do |
+| 0 | Oldest boards first, stop cleanly inside a time budget | Merged |
+| 1 | Database groundwork for the new closing rule, not switched on | Built (`board-closing-groundwork`), migration applied |
 | 2 | Switch the rule on: shadow mode, then for real | To do |
 | 3 | Gone boards, error backoff, a red run when coverage slips | To do |
 | 4 | Several boards at once, with per-platform rates | To do |
@@ -85,7 +85,7 @@ Rejected:
 
 ## Build plan
 
-### PR 0. Oldest boards first, stop cleanly (built)
+### PR 0. Oldest boards first, stop cleanly (merged)
 
 - `runner.ts`: `runIngestionForGlobalSources` loads every active global board
   ordered by `last_run_at` ascending, never-fetched first, then `id`, before
@@ -108,7 +108,7 @@ Rejected:
   runs, and at about 2,700 boards a run the full cycle is about 3 days, under
   the 5-day rule.
 
-### PR 1. Database groundwork, not switched on (about half a day)
+### PR 1. Database groundwork, not switched on (built)
 
 - Migration: `job_sources` columns `last_success_at`, `last_listed_count`
   (backfilled from "Fetched N" in `last_run_message`), `fail_streak`,
@@ -124,6 +124,26 @@ Rejected:
 - **Verify:** dry-run the close on real data and compare with what the 5-day
   rule would close; SQL checks.
 
+Built as migration `20260926000400_board_scoped_closing` (applied 2026-09-24),
+plus the types and the runner passing its board's company to `touch_jobs`.
+One addition: `close_held_at` on `job_sources`, which is how the guard waits
+for a second fetch (a hold older than 7 days doesn't count). The close takes
+at most 500 rows a call and reports what remains, so no call nears the 8 s
+statement timeout. Checked:
+- In a rolled-back transaction on a real 20-job board: a full listing closes
+  nothing, two missing close exactly two, an empty listing is held the first
+  time and closes on the second (capped, with the rest reported), and both
+  `touch_jobs` and `ingest_jobs` move ownership to the listing board.
+- On 40 real boards (25 two to seven days behind, 15 fetched that day), with
+  their live listings (26,314 postings) and the close in dry-run mode: no
+  errors, no holds. The old 5-day rule would close 164 of their jobs, 58 of
+  them (35%) still listed; the new rule would close 282 jobs no longer listed,
+  and by construction nothing listed.
+- Right now the old rule would close 4,253 jobs across the table; the narrowed
+  rule, 0.
+- Ownership changes are live from this migration: a feed listing now takes
+  ownership of a job it lists. Nothing else changes until PR 2.
+
 ### PR 2. Switch the rule on (about half a day to a day)
 
 - `types.ts`: a `listsWholeBoard` flag on adapters and a `FetchError` carrying
@@ -131,6 +151,9 @@ Rejected:
 - `runner.ts`: closing only for global, whole-board sources. The Vercel
   per-user path stays unchanged.
 - `worker/ingest.ts`: call the narrowed reconcile.
+- `src/app/api/cron/ingest/route.ts`: the Vercel cron also calls the old
+  `reconcileOpenJobs`; switch it to the narrowed rule in the same PR, or it
+  keeps closing the jobs of boards the GitHub run hasn't reached.
 - `INGEST_CLOSE_MODE=shadow` logs what would close for 1 to 2 runs, then `on`.
 - Vitest tests (no network) for the close decision, the guard, and "no close
   after a failed write".

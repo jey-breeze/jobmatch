@@ -208,8 +208,9 @@ export async function runOneSource(
 
     const fetched = ingested.length;
     const { insert, touch } = splitForCap(ingested, limitPerSource);
-    const inserted = await upsertJobs(supabase, insert, await companyIdForSource(supabase, source.id));
-    const refreshed = await touchJobs(supabase, touch);
+    const companyId = await companyIdForSource(supabase, source.id);
+    const inserted = await upsertJobs(supabase, insert, companyId);
+    const refreshed = await touchJobs(supabase, touch, companyId);
 
     await supabase
       .from('job_sources')
@@ -294,14 +295,21 @@ const TOUCH_BATCH = 500;
 
 /**
  * Marks postings past the insert cap as seen, keeping any we already have
- * open. Inserts nothing. Returns how many rows it refreshed.
+ * open, and makes this board their owner (the last board to list a job owns
+ * it; docs/INGEST-PLAN.md). Inserts nothing. Returns how many rows it
+ * refreshed.
  */
-async function touchJobs(supabase: SupabaseClient<Database>, jobs: IngestedJob[]): Promise<number> {
+async function touchJobs(
+  supabase: SupabaseClient<Database>,
+  jobs: IngestedJob[],
+  companyId: string | null,
+): Promise<number> {
   const fingerprints = [...new Set(jobs.filter((j) => j.title?.trim() && j.company?.trim()).map(fingerprint))];
   let touched = 0;
   for (let i = 0; i < fingerprints.length; i += TOUCH_BATCH) {
     const { data, error } = await supabase.rpc('touch_jobs', {
       p_fingerprints: fingerprints.slice(i, i + TOUCH_BATCH),
+      p_company_id: companyId,
     });
     if (error) throw new Error(`touch_jobs failed: ${error.message}`);
     touched += typeof data === 'number' ? data : 0;

@@ -113,6 +113,13 @@ export type Database = {
           last_run_status: string | null;
           last_run_message: string | null;
           last_run_job_count: number | null;
+          /** Board-scoped closing (docs/INGEST-PLAN.md, migration 20260926000400). */
+          last_success_at: string | null;
+          last_listed_count: number | null;
+          fail_streak: number;
+          first_error_at: string | null;
+          next_due_at: string | null;
+          close_held_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -127,6 +134,12 @@ export type Database = {
           last_run_status?: string | null;
           last_run_message?: string | null;
           last_run_job_count?: number | null;
+          last_success_at?: string | null;
+          last_listed_count?: number | null;
+          fail_streak?: number;
+          first_error_at?: string | null;
+          next_due_at?: string | null;
+          close_held_at?: string | null;
         };
         Update: Partial<Database['public']['Tables']['job_sources']['Insert']>;
         Relationships: [];
@@ -758,7 +771,19 @@ export type Database = {
         Returns: { allowed: boolean; retry_after: number }[];
       };
       touch_jobs: {
-        Args: { p_fingerprints: string[] };
+        Args: { p_fingerprints: string[]; p_company_id?: string | null };
+        Returns: number;
+      };
+      close_board_unlisted: {
+        Args: { p_source_id: string; p_fingerprints: string[]; p_dry_run?: boolean; p_max_close?: number };
+        Returns: { open_owned: number; would_close: number; closed: number; held: boolean; remaining: number }[];
+      };
+      reconcile_unowned_jobs_batch: {
+        Args: {
+          p_stale_days: number;
+          p_batch: number;
+          p_whole_board_types: Database['public']['Enums']['job_source_type'][];
+        };
         Returns: number;
       };
       queue_board_candidate: {
