@@ -12,7 +12,27 @@ import type { CaptureSaved } from '../../src/lib/ext/protocol';
  * synced. The server stays the source of truth; this only avoids a round trip.
  */
 
-const key = (url: string) => `saved:${url}`;
+/**
+ * The posting a page belongs to. Many boards put the application form at the
+ * posting's URL plus `/apply` (Lever, Workday) or `/application` (Ashby), and
+ * that's where the tailored résumé is needed, so those count as the same
+ * posting. The fragment never matters.
+ */
+export function pageKey(url: string): string {
+  try {
+    const u = new URL(url);
+    u.hash = '';
+    const segments = u.pathname.split('/').filter(Boolean);
+    const at = segments.findIndex((s) => /^(apply|application)$/i.test(s));
+    if (at > 0) segments.length = at;
+    u.pathname = `/${segments.join('/')}`;
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
+const key = (url: string) => `saved:${pageKey(url)}`;
 
 export async function recallSaved(url: string): Promise<CaptureSaved | null> {
   const stored = await chrome.storage.session.get(key(url));

@@ -130,9 +130,9 @@ the same way job sources are:
 
 | ATS | Read the job | Résumé into upload | Autofill | Notes |
 |---|---|---|---|---|
-| Lever | ✅ JSON-LD, tested | untested | untested | Plain form; generic path likely enough |
-| Ashby | ✅ JSON-LD, tested | untested | untested | |
-| Greenhouse | ✅ board API (1.3b), tested | untested | untested | New `job-boards` pages have no JSON-LD; the resolver reads the API instead |
+| Lever | ✅ JSON-LD, tested | ✅ Attach, tested (2.6) | untested | Plain form; generic path likely enough |
+| Ashby | ✅ JSON-LD, tested | ✅ Attach, tested (2.6) | untested | Also has an autofill uploader and a cover-letter field; Attach skips both |
+| Greenhouse | ✅ board API (1.3b), tested | ✅ Attach, tested (2.6) | untested | New `job-boards` pages have no JSON-LD; the resolver reads the API instead |
 | USAJOBS | ✅ JSON-LD, tested | n/a | n/a | Applications happen on login.gov-gated USAJOBS; out of scope |
 | Workday | ✅ per-job API (1.3b), tested; imported as a source (1.8) | needs handler | needs handler | Split view fixed by the resolver; apply flow is the hard part |
 | iCIMS, SmartRecruiters, Oracle/Taleo, SuccessFactors | untested | untested | untested | Test before Phase 3 |
@@ -769,7 +769,7 @@ opens `/settings/resume`) and failure states. Unit tests cover the job runner
 (including no double runs and stale retries), base64 and the API client. Still
 to do in real Chrome: a live tailor end to end.
 
-### Step 2.6 — Drag the résumé into the site's uploader
+### Step 2.6 — Drag the résumé into the site's uploader ✅
 **Goal.** Get the generated file into the job site's own upload control.
 **Files.** `extension/content/dropchip.ts`.
 The popup fetches the bytes from `/api/ext/tailor` and hands them to the content
@@ -787,6 +787,34 @@ the file; the user picks it with the site's normal dialog. Ships on 100% of site
 rely on this generally — it breaks on custom/React/SDK uploaders (Appendix A).
 **Acceptance.** On a standard dropzone the chip attaches the file; on any site the
 download fallback works.
+
+
+**Built.** `extension/src/dropchip.ts` (`showDropChip`), injected from the
+popup's **Use it on this page** (`activeTab` + `scripting`), adds a card in the
+page's corner inside a shadow root. The order of the plan flipped, on evidence:
+- **Attach to this application is the primary path.** Tested live 2026-09-24
+  on real application forms: Greenhouse and Ashby hide their file inputs as
+  1x1 elements behind buttons with no drop target at all, so dragging can't
+  work there; setting the input's files and firing `input`/`change` was taken
+  by all three (Greenhouse showed the file with a remove control, Lever showed
+  it and began its own résumé parse, Ashby showed it under Resume with Replace).
+  Nothing was submitted. The field is chosen by label and surroundings (résumé,
+  CV) against cover letter, transcript, portfolio, photo, and Ashby's "Autofill
+  from resume" uploader; on Ashby it picked Resume (5) over autofill (0) and
+  cover letter (-5). No clear match: it says so and suggests dragging.
+- **Dragging the card** stays as the second path, for sites with a real
+  dropzone: the card's `dragstart` carries the file. An automated drag onto
+  Lever's input started but didn't attach in the test browser, which doesn't
+  settle what a real mouse drag does; it isn't relied on.
+- **Download** in the card and in the popup, always.
+- `saved.ts` `pageKey`: a posting's application page (`/apply`,
+  `/application`, Workday's `/apply/...`) counts as the posting, so the popup
+  on Lever's or Ashby's form page still finds the job and its tailored file.
+**Verified** in the dev harness with a mock form (`?form=1`): Use it on this
+page closes the popup and shows the card; Attach fills Resume/CV and leaves
+Cover letter empty. Not covered: forms inside a cross-origin iframe (a company
+page embedding Greenhouse), which `activeTab` can't reach; Download covers
+them until the Phase 3/4 per-ATS host permissions.
 
 ---
 
