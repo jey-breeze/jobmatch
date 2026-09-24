@@ -591,6 +591,22 @@ export type Database = {
         Update: never;
         Relationships: [];
       };
+      board_candidates: {
+        Row: {
+          ats_platform: Database['public']['Enums']['ats_platform'];
+          ats_slug: string;
+          first_seen_at: string;
+          captures: number;
+        };
+        Insert: {
+          ats_platform: Database['public']['Enums']['ats_platform'];
+          ats_slug: string;
+          first_seen_at?: string;
+          captures?: number;
+        };
+        Update: Partial<Database['public']['Tables']['board_candidates']['Insert']>;
+        Relationships: [];
+      };
       agency_block_list: {
         Row: {
           id: string;
@@ -649,6 +665,10 @@ export type Database = {
         Args: { p_user_id: string; p_count: number; p_cap: number };
         Returns: number;
       };
+      queue_board_candidate: {
+        Args: { p_platform: Database['public']['Enums']['ats_platform']; p_slug: string };
+        Returns: undefined;
+      };
       claim_entitlement: {
         Args: {
           p_user_id: string;
@@ -702,7 +722,7 @@ export type Database = {
         | 'workable'
         | 'workday'
         | 'none';
-      company_discovery_source: 'discover' | 'seed' | 'seed_list';
+      company_discovery_source: 'discover' | 'seed' | 'seed_list' | 'extension';
       company_resolution_status: 'pending' | 'resolved' | 'unreachable';
       company_review_status: 'allowed' | 'pending' | 'blocked';
       company_size: 'seed' | 'early' | 'growth' | 'midmarket' | 'large' | 'enterprise';

@@ -12,21 +12,14 @@ them. `CLAUDE.md` carries the durable architecture; this file carries intent.
 
 ## Now
 
-**Frontend pass.** Ironing out the existing screens. Feed, Home, Tracker,
-Network, Settings.
+**Browser extension.** Save a job from any career page to the feed and the
+tracker, then a tailored résumé (Pro/lifetime, PDF or DOCX, drag into the
+upload), then autofill. The build plan and its progress are in
+`docs/EXTENSION-BUILD-PLAN.md`. Phase 1 (save, score, track) is built and
+awaiting its first run in real Chrome.
 
-**Resume and cover letter builder, then interview coach.** Beta moved out about
-two weeks from 2026-08-22 to build them. They live inside the app with their
-own workflow, not as a separate site, matching how competitors do it. Routes
-are `/studio/resume`, `/studio/cover-letter`, `/studio/coach`, currently
-placeholder pages that each fire a `studio_viewed` event so build order can be
-settled by which one people actually open.
-
-Groundwork already landed: the `documents` table (builder output, deliberately
-separate from `resumes` so a tailored document can never re-enter the parse
-path and drift the candidate profile) and `src/lib/documents/brief.ts` (the
-payload the builder consumes, reusing `requirementRows` so the builder and the
-decision card cannot disagree about whether a requirement is met).
+The résumé and cover letter builder (`/studio/resume`, `/studio/cover-letter`)
+and the interview coach (`/studio/coach`) are built.
 
 ---
 
@@ -168,6 +161,23 @@ ad blockers without a server-side proxy, and identity stitching via
 
 The argument for keeping anything in Postgres is **score at decision**. It
 needs a join to `job_matches` and no external tool can do it.
+
+### Publish the browser extension
+
+It runs today only as an unpacked developer install. Chrome and Edge don't
+install extensions from outside their stores for ordinary users, so a download
+from the web app can't be the real channel. A zip plus "Load unpacked" is fine
+for a tester or two; it never auto-updates.
+
+Order: an **unlisted** Chrome Web Store listing first (reachable only by link,
+auto-updating; one listing also covers Brave, Arc, Opera and Edge), then public,
+then Firefox Add-ons, then Safari (an Xcode app wrapper through the App Store,
+$99 a year). Checklist: `docs/EXTENSION-BUILD-PLAN.md` Step 4.3.
+
+**Revisit when** Phase 1 has been tried in real Chrome and someone beyond the
+two of us should have it. **The custom domain comes first**: the API origin is
+baked into every build, so moving off `jobmatch-phi-azure.vercel.app` after
+publishing forces an update and strands anyone who hasn't taken it.
 
 ### Archive descriptions to object storage
 
