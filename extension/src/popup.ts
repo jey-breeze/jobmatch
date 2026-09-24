@@ -130,12 +130,39 @@ function failureNotice(result: Exclude<MeResult, { kind: 'ok' }>): Notice {
   }
 }
 
+/** The Weave mark, as on the site (src/components/WeaveMark.tsx). */
+function mark(): SVGSVGElement {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 120 120');
+  svg.setAttribute('class', 'mark');
+  svg.setAttribute('aria-hidden', 'true');
+  const g = document.createElementNS(NS, 'g');
+  g.setAttribute('transform', 'rotate(45 60 60)');
+  const strands: [number, number, number, number, number, 'a' | 'b'][] = [
+    [33, 8, 18, 104, 9, 'a'],
+    [69, 8, 18, 104, 9, 'a'],
+    [8, 33, 104, 18, 9, 'b'],
+    [8, 69, 104, 18, 9, 'b'],
+    [69, 33, 18, 18, 5, 'a'],
+    [33, 69, 18, 18, 5, 'a'],
+  ];
+  for (const [x, y, width, height, rx, strand] of strands) {
+    const rect = document.createElementNS(NS, 'rect');
+    for (const [k, v] of Object.entries({ x, y, width, height, rx })) rect.setAttribute(k, String(v));
+    rect.setAttribute('class', `strand-${strand}`);
+    g.append(rect);
+  }
+  svg.append(g);
+  return svg;
+}
+
 function header() {
   const host = new URL(API_BASE).host;
   return h(
     'header',
     { class: 'header' },
-    h('span', { class: 'mark', 'aria-hidden': 'true' }),
+    mark(),
     h('span', { class: 'wordmark' }, 'weave'),
     API_BASE.startsWith('http://localhost') ? h('span', { class: 'env' }, host) : null,
   );

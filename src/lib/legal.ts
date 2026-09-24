@@ -1,6 +1,6 @@
 /**
- * Facts the privacy policy (src/app/privacy/page.tsx) states that aren't in
- * the code. Change them here.
+ * Facts the privacy policy (src/app/privacy/page.tsx) and the extension's
+ * install card state that aren't in the code. Change them here.
  */
 
 /** Who runs Weave, as the policy names them. */
@@ -17,4 +17,14 @@ export const PRIVACY_UPDATED = 'September 24, 2026';
  */
 export function privacyContactEmail(): string | null {
   return process.env.PRIVACY_CONTACT_EMAIL?.trim() || null;
+}
+
+/**
+ * The extension's Chrome Web Store listing: the `CHROME_WEB_STORE_URL`
+ * environment variable, set once the listing exists (unlisted or public).
+ * Until then Settings → Extension says the extension isn't in the store yet.
+ */
+export function chromeWebStoreUrl(): string | null {
+  const url = process.env.CHROME_WEB_STORE_URL?.trim();
+  return url && /^https:\/\/chromewebstore\.google\.com\//.test(url) ? url : null;
 }

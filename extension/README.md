@@ -165,6 +165,15 @@ With `s=connected`, two more parameters pick the rest of the flow:
   email that's already typed in).
 - `profile=set | none`: whether the user has saved application details.
 
+## Publishing
+
+`npm run package` builds the Chrome Web Store zip (`weave-<version>.zip`,
+production, without the pinned `key`). The listing text, privacy answers,
+images and the steps before and after a submission are in
+[`store/LISTING.md`](store/LISTING.md). Regenerate the images with
+`node scripts/icons.mjs` and `node scripts/screenshots.mjs` (macOS, Chrome
+installed).
+
 ## Checks
 
 ```bash
