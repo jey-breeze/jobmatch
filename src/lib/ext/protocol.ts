@@ -130,3 +130,39 @@ export const TAILOR_HEADERS = {
   atsScore: 'X-Weave-Ats-Score',
   documentId: 'X-Weave-Document-Id',
 } as const;
+
+// ---------------------------------------------------------------- autofill
+
+/**
+ * The user's application profile (Settings → Applications, table
+ * application_profiles): what forms ask that the résumé doesn't carry.
+ * Every field may be null, meaning "not set": autofill leaves it for the user.
+ * No answers to voluntary self-identification questions are stored;
+ * `eeo_decline` only asks autofill to choose "I don't wish to answer".
+ */
+export interface ApplicationProfileData {
+  first_name: string | null;
+  last_name: string | null;
+  preferred_name: string | null;
+  pronouns: string | null;
+  email: string | null;
+  phone: string | null;
+  city: string | null;
+  region: string | null;
+  country: string | null;
+  postal_code: string | null;
+  linkedin_url: string | null;
+  github_url: string | null;
+  portfolio_url: string | null;
+  website_url: string | null;
+  work_authorized: boolean | null;
+  needs_sponsorship: boolean | null;
+  willing_to_relocate: boolean | null;
+  eeo_decline: boolean;
+}
+
+/** 200 from GET /api/ext/profile. `profile` is null until the user saves one. */
+export interface ProfileResponse {
+  ok: true;
+  profile: ApplicationProfileData | null;
+}

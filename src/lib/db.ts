@@ -591,6 +591,54 @@ export type Database = {
         Update: never;
         Relationships: [];
       };
+      application_profiles: {
+        Row: {
+          user_id: string;
+          first_name: string | null;
+          last_name: string | null;
+          preferred_name: string | null;
+          pronouns: string | null;
+          email: string | null;
+          phone: string | null;
+          city: string | null;
+          region: string | null;
+          country: string | null;
+          postal_code: string | null;
+          linkedin_url: string | null;
+          github_url: string | null;
+          portfolio_url: string | null;
+          website_url: string | null;
+          work_authorized: boolean | null;
+          needs_sponsorship: boolean | null;
+          willing_to_relocate: boolean | null;
+          eeo_decline: boolean;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          first_name?: string | null;
+          last_name?: string | null;
+          preferred_name?: string | null;
+          pronouns?: string | null;
+          email?: string | null;
+          phone?: string | null;
+          city?: string | null;
+          region?: string | null;
+          country?: string | null;
+          postal_code?: string | null;
+          linkedin_url?: string | null;
+          github_url?: string | null;
+          portfolio_url?: string | null;
+          website_url?: string | null;
+          work_authorized?: boolean | null;
+          needs_sponsorship?: boolean | null;
+          willing_to_relocate?: boolean | null;
+          eeo_decline?: boolean;
+          updated_at?: string;
+        };
+        Update: Partial<Database['public']['Tables']['application_profiles']['Insert']>;
+        Relationships: [];
+      };
       user_plans: {
         Row: {
           user_id: string;

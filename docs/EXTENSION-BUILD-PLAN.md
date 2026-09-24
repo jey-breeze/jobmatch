@@ -823,7 +823,7 @@ them until the Phase 3/4 per-ATS host permissions.
 Autofill is the most maintenance-heavy feature and the one most bounded by the
 site. Treat it as assistive, never autonomous.
 
-### Step 3.1 — The application profile
+### Step 3.1 — The application profile ✅
 **Goal.** A single source of truth for the fields employers ask that the résumé
 does not carry.
 **Files.** migration for an `application_profile` (name, email, phone, location,
@@ -836,6 +836,33 @@ inside the résumé's `raw_text` or the LLM-derived `TailorHeader`). So this sto
 is required, not optional, for autofill to have a reliable source.
 **Acceptance.** The user fills it once; the endpoint can return it (scoped to the
 token's user) for the extension to use.
+
+**Built.** Migration `20260925000100_application_profiles` (applied live):
+`application_profiles`, one row per user (RLS: own select, insert, update;
+verified a user can't write another's row): first, last and preferred name,
+pronouns, email, phone, city, region, country, postal code, LinkedIn, GitHub,
+portfolio and website, and three yes / no / not-set answers (authorized to
+work, needs sponsorship, willing to relocate). **One change from the sketch:
+no self-identification answers are stored.** `eeo_decline` only asks autofill
+to choose "I don't wish to answer" on gender, race, veteran and disability
+questions; anyone who wants to answer does so on the form. Weave never holds
+that data.
+- **Settings → Applications** (`src/app/settings/applications/`): the form,
+  saved by `saveApplicationProfile` (zod: blanks become not-set, bare links get
+  `https://`, bad email, phone or links are refused). Until the first save it
+  opens on a draft from what Weave knows, and says so: the account's name and
+  email, else the résumé's first line for the name, and the résumé's contact
+  lines for phone, LinkedIn, GitHub and home city
+  (`src/lib/application-profile.ts`). Not the job-preference locations: forms
+  ask where someone lives. `SaveBar` takes optional wording, since this page
+  doesn't rescore.
+- **`GET /api/ext/profile`** returns `{ ok, profile }` for the token's user,
+  null until saved (`ApplicationProfileData` in protocol.ts, re-exported as
+  `ApplicationProfile` from types.ts).
+**Verified:** unit tests for validation and every draft source; the draft run
+on the owner's real data filled name, email, phone, LinkedIn and city from the
+résumé; RLS checked in a rolled-back transaction. The page itself needs a
+signed-in look.
 
 ### Step 3.2 — Fill the form
 **Goal.** Populate matching fields on the application page for the user to review.

@@ -18,11 +18,16 @@ export function SaveBar({
   pending = false,
   onDiscard,
   onSave,
+  note = { long: 'saving rescores every match, your feed order will change', short: 'rescores every match' },
+  saveLabel = { idle: 'Save and rescore', pending: 'Saving and rescoring…' },
 }: {
   visible: boolean;
   pending?: boolean;
   onDiscard: () => void;
   onSave: () => void;
+  /** The side effect saving has, long and short. Defaults to the rescore every profile page has. */
+  note?: { long: string; short: string } | null;
+  saveLabel?: { idle: string; pending: string };
 }) {
   if (!visible) return null;
 
@@ -46,22 +51,20 @@ export function SaveBar({
       >
         <p className="m-0 min-w-0 flex-1 text-[12.5px] leading-[1.4]">
           <span className="font-semibold">Unsaved changes</span>
-          <span className="text-muted">
-            {' '}
-            <span className="hidden sm:inline">
-              · saving rescores every match, your feed order will change
+          {note ? (
+            <span className="text-muted">
+              {' '}
+              <span className="hidden sm:inline">· {note.long}</span>
+              <span className="sm:hidden">· {note.short}</span>
             </span>
-            <span className="sm:hidden">· rescores every match</span>
-          </span>
+          ) : null}
         </p>
         <div className="flex shrink-0 gap-2">
           <Button variant="secondary" size="sm" onClick={onDiscard} disabled={pending}>
             Discard
           </Button>
           <Button size="sm" onClick={onSave} disabled={pending}>
-            <span className="hidden sm:inline">
-              {pending ? 'Saving and rescoring…' : 'Save and rescore'}
-            </span>
+            <span className="hidden sm:inline">{pending ? saveLabel.pending : saveLabel.idle}</span>
             <span className="sm:hidden">{pending ? 'Saving…' : 'Save'}</span>
           </Button>
         </div>
