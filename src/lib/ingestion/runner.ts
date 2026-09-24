@@ -1,6 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/lib/db';
-import { FetchError, isJobSourceType, type IngestedJob, type JobSourceType } from '@/lib/types';
+import {
+  FetchError,
+  isJobSourceType,
+  UnreadableBoardError,
+  type IngestedJob,
+  type JobSourceAdapter,
+  type JobSourceType,
+} from '@/lib/types';
 import { dealbreakerFlags } from '@/lib/matching/features';
 import { extractJobFacts } from './job-facts';
 import { fingerprint } from './normalize';
@@ -41,7 +48,63 @@ export interface IngestSourceResult {
   /** HTTP status of a failed board fetch, when the board answered. */
   status?: number;
   close?: BoardClose;
+  /** The board no longer exists; `close` reports its jobs closing. */
+  gone?: boolean;
 }
+
+// ---------------------------------------------------------------- failures
+
+/**
+ * What a failed fetch says about the board. `not_found` (404, 410) and
+ * `refused` (403, or a response that isn't a board) are definite answers;
+ * everything else (timeouts, 5xx, 429, our own database errors) is
+ * `transient` and never counts toward a board being gone. All three ATSes
+ * answer a clean 404 for a board that doesn't exist (checked 2026-09-24).
+ */
+export type FailureKind = 'not_found' | 'refused' | 'transient';
+
+export function classifyFailure(err: unknown): FailureKind {
+  if (err instanceof FetchError) {
+    if (err.status === 404 || err.status === 410) return 'not_found';
+    if (err.status === 403) return 'refused';
+    return 'transient';
+  }
+  if (err instanceof UnreadableBoardError) return 'refused';
+  return 'transient';
+}
+
+/** A board is gone after this many 404 runs in a row... */
+export const GONE_NOT_FOUND_RUNS = 3;
+/** ...spanning at least this many days. */
+export const GONE_NOT_FOUND_DAYS = 5;
+/** Or after this many days of 403s or unreadable responses. */
+export const GONE_REFUSED_DAYS = 14;
+
+/**
+ * Whether this failure confirms the board is gone. The streak counts every
+ * failure since the last success; the current one has to be definite, and the
+ * streak has to have lasted long enough that a board having a bad week isn't
+ * mistaken for a dead one.
+ */
+export function isGone(kind: FailureKind, streak: number, firstErrorAt: string, now: number): boolean {
+  const days = (now - Date.parse(firstErrorAt)) / 86_400_000;
+  if (kind === 'not_found') return streak >= GONE_NOT_FOUND_RUNS && days >= GONE_NOT_FOUND_DAYS;
+  if (kind === 'refused') return days >= GONE_REFUSED_DAYS;
+  return false;
+}
+
+/** Days a board waits after a failure, by streak: retried next run, then 2, 4, 7. */
+export function backoffDays(streak: number): number {
+  if (streak <= 1) return 0;
+  if (streak === 2) return 2;
+  if (streak === 3) return 4;
+  return 7;
+}
+
+/** How long a gone board waits before it's checked again. */
+export const GONE_RECHECK_DAYS = 7;
+
+const daysLater = (from: number, days: number) => new Date(from + days * 86_400_000).toISOString();
 
 /** Source types whose jobs close by board (their adapters return whole boards). */
 export function wholeBoardTypes(): JobSourceType[] {
@@ -112,6 +175,8 @@ export interface GlobalIngestRun {
   results: IngestSourceResult[];
   /** Boards left for the next run because the time budget ran out. */
   notReached: number;
+  /** Boards skipped because they're backing off after failures (next_due_at). */
+  deferred: number;
 }
 
 /**
@@ -156,12 +221,16 @@ export async function runIngestionForGlobalSources(
     from += POSTGREST_PAGE_SIZE;
   }
 
+  // Failing boards back off (next_due_at); everything else is due.
+  const startedAt = now();
+  const due = sources.filter((s) => !s.next_due_at || Date.parse(s.next_due_at) <= startedAt);
+
   const results: IngestSourceResult[] = [];
-  for (const source of sources) {
+  for (const source of due) {
     if (opts?.deadline !== undefined && now() >= opts.deadline) break;
     results.push(await runOneSource(supabase, source, limitPerSource, { closeMode: opts?.closeMode ?? 'off' }));
   }
-  return { results, notReached: sources.length - results.length };
+  return { results, notReached: due.length - results.length, deferred: sources.length - due.length };
 }
 
 // PostgREST caps a response at 1000 rows regardless of table size — an
@@ -265,6 +334,7 @@ export async function runOneSource(
 ): Promise<IngestSourceResult> {
   const runAt = new Date().toISOString();
   const closeMode = opts?.closeMode ?? 'off';
+  let adapter: JobSourceAdapter | null = null;
 
   try {
     // The enum also carries job origins that aren't feeds ('extension'); a
@@ -273,7 +343,7 @@ export async function runOneSource(
     if (!isJobSourceType(source.type)) {
       throw new Error(`"${source.type}" is a job origin, not a runnable source type`);
     }
-    const adapter = getAdapter(source.type);
+    adapter = getAdapter(source.type);
     const config = toConfigRecord(source.config);
 
     const ingested = await adapter.fetchJobs(config, {
@@ -308,20 +378,39 @@ export async function runOneSource(
       last_listed_count: fetched,
       fail_streak: 0,
       first_error_at: null,
+      next_due_at: null,
     });
 
     return { sourceId: source.id, name: source.name, fetched, inserted, ...(close ? { close } : {}) };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     const status = err instanceof FetchError ? err.status : undefined;
+    const streak = (source.fail_streak ?? 0) + 1;
+    const firstErrorAt = source.first_error_at ?? runAt;
+    const runMs = Date.parse(runAt);
+    const gone = isGone(classifyFailure(err), streak, firstErrorAt, runMs);
+
+    // A board confirmed gone has its jobs closed (reported only, in shadow).
+    const close =
+      gone && closeMode !== 'off' && source.user_id === null && adapter?.listsWholeBoard
+        ? await closeGone(supabase, source.id, closeMode)
+        : undefined;
 
     await recordRun(supabase, source.id, {
       last_run_at: runAt,
       last_run_status: 'error',
-      last_run_message: message,
+      last_run_message: gone
+        ? `${message} Board gone: failing since ${firstErrorAt.slice(0, 10)} (${streak} runs).` +
+          (close ? ` ${goneSummary(close)}` : '')
+        : message,
       last_run_job_count: 0,
-      fail_streak: (source.fail_streak ?? 0) + 1,
-      first_error_at: source.first_error_at ?? runAt,
+      fail_streak: streak,
+      first_error_at: firstErrorAt,
+      next_due_at: gone
+        ? daysLater(runMs, GONE_RECHECK_DAYS)
+        : backoffDays(streak) > 0
+          ? daysLater(runMs, backoffDays(streak))
+          : null,
     });
 
     return {
@@ -331,8 +420,78 @@ export async function runOneSource(
       inserted: 0,
       error: message,
       ...(status !== undefined ? { status } : {}),
+      ...(gone ? { gone: true } : {}),
+      ...(close ? { close } : {}),
     };
   }
+}
+
+/** Closes (or, in shadow mode, counts) every open job of a board that's gone. */
+async function closeGone(
+  supabase: SupabaseClient<Database>,
+  sourceId: string,
+  mode: 'shadow' | 'on',
+): Promise<BoardClose> {
+  const result: BoardClose = { mode, openOwned: 0, wouldClose: 0, closed: 0, held: false };
+  for (let call = 0; call < MAX_CLOSE_CALLS; call++) {
+    const { data, error } = await supabase.rpc('close_board_gone', {
+      p_source_id: sourceId,
+      p_dry_run: mode === 'shadow',
+    });
+    const row = data?.[0];
+    if (error || !row) {
+      const message = error?.message ?? 'no result';
+      console.error(`[ingest] closing a gone board's jobs (source ${sourceId}) failed: ${message}`);
+      return { ...result, error: message };
+    }
+    if (call === 0) {
+      result.openOwned = row.open_owned;
+      result.wouldClose = row.open_owned;
+    }
+    result.closed += row.closed;
+    if (mode === 'shadow' || row.remaining <= 0 || row.closed === 0) break;
+  }
+  return result;
+}
+
+function goneSummary(close: BoardClose): string {
+  if (close.error) return `Closing its jobs failed: ${close.error}`;
+  if (close.mode === 'shadow') return `Would close its ${close.wouldClose} open jobs (shadow).`;
+  return `Closed its ${close.closed} open jobs.`;
+}
+
+// ---------------------------------------------------------------- health
+
+export interface CoverageHealth {
+  /** Active global boards. */
+  active: number;
+  /** Healthy boards (not failing) with no successful fetch in the window: the run isn't reaching them. */
+  unverified: number;
+  /** Boards whose last fetch failed. */
+  failing: number;
+}
+
+/** Hours without a successful fetch before a healthy board counts as unverified. */
+export const UNVERIFIED_HOURS = 72;
+
+/**
+ * How well the ingest is keeping up, for the red-run alarm: a board the run
+ * keeps missing is the failure that let the old 5-day rule close live jobs.
+ * Failing boards are counted apart; they have their own backoff.
+ */
+export async function coverageHealth(supabase: SupabaseClient<Database>, now: number = Date.now()): Promise<CoverageHealth> {
+  const cutoff = new Date(now - UNVERIFIED_HOURS * 3_600_000).toISOString();
+  const count = async (label: string, build: (q: ReturnType<typeof base>) => ReturnType<typeof base>) => {
+    const { count: n, error } = await build(base());
+    if (error) throw new Error(`coverage check (${label}) failed: ${error.message}`);
+    return n ?? 0;
+  };
+  const base = () => supabase.from('job_sources').select('id', { count: 'exact', head: true }).is('user_id', null).eq('active', true);
+  return {
+    active: await count('active', (q) => q),
+    unverified: await count('unverified', (q) => q.eq('fail_streak', 0).or(`last_success_at.is.null,last_success_at.lt.${cutoff}`)),
+    failing: await count('failing', (q) => q.gt('fail_streak', 0)),
+  };
 }
 
 /** Writes a board's run record; a failure is logged, never thrown. */

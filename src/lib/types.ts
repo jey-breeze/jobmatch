@@ -390,6 +390,18 @@ export class FetchError extends Error {
   }
 }
 
+/**
+ * The board answered, but not with a board (a malformed body where the listing
+ * should be). Like a 403 it's a definite answer, not a bad moment: 14 days of
+ * it in a row mean the board is gone (docs/INGEST-PLAN.md).
+ */
+export class UnreadableBoardError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'UnreadableBoardError';
+  }
+}
+
 export interface AdapterContext {
   /**
    * How many postings the runner will insert from this source. An adapter that

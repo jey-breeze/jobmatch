@@ -27,7 +27,16 @@ vi.mock('../registry', () => {
   return { getAdapter: () => adapter, ADAPTERS: { greenhouse: adapter } };
 });
 
-const { listedFingerprints, parseCloseMode, runOneSource, wholeBoardTypes } = await import('../runner');
+const {
+  backoffDays,
+  classifyFailure,
+  isGone,
+  listedFingerprints,
+  parseCloseMode,
+  runOneSource,
+  wholeBoardTypes,
+} = await import('../runner');
+const { UnreadableBoardError } = await import('@/lib/types');
 
 type Source = Database['public']['Tables']['job_sources']['Row'];
 type CloseRow = { open_owned: number; would_close: number; closed: number; held: boolean; remaining: number };
@@ -75,8 +84,17 @@ function job(i: number): IngestedJob {
 }
 
 /** A database fake: the RPCs a board run makes, and the job_sources update it records. */
-function fakeDb(opts: { closeReplies?: CloseRow[]; ingestError?: string; closeError?: string } = {}) {
+function fakeDb(
+  opts: {
+    closeReplies?: CloseRow[];
+    ingestError?: string;
+    closeError?: string;
+    goneReplies?: Array<{ open_owned: number; closed: number; remaining: number }>;
+  } = {},
+) {
   const closeCalls: Array<{ p_fingerprints: string[]; p_dry_run: boolean }> = [];
+  const goneCalls: Array<{ p_dry_run: boolean }> = [];
+  const goneReplies = [...(opts.goneReplies ?? [])];
   const updates: Array<Record<string, unknown>> = [];
   const replies = [...(opts.closeReplies ?? [])];
   const client = {
@@ -104,10 +122,14 @@ function fakeDb(opts: { closeReplies?: CloseRow[]; ingestError?: string; closeEr
         const reply = replies.shift() ?? { open_owned: 0, would_close: 0, closed: 0, held: false, remaining: 0 };
         return { data: [reply], error: null };
       }
+      if (name === 'close_board_gone') {
+        goneCalls.push(args as { p_dry_run: boolean });
+        return { data: [goneReplies.shift() ?? { open_owned: 0, closed: 0, remaining: 0 }], error: null };
+      }
       throw new Error(`unexpected rpc ${name}`);
     }),
   };
-  return { client: client as unknown as SupabaseClient<Database>, closeCalls, updates };
+  return { client: client as unknown as SupabaseClient<Database>, closeCalls, goneCalls, updates };
 }
 
 beforeEach(() => {
@@ -249,5 +271,98 @@ describe('close mode and whole-board types', () => {
 
   it('lists the source types whose adapters return whole boards', () => {
     expect(wholeBoardTypes()).toEqual(['greenhouse']);
+  });
+});
+
+const DAY = 86_400_000;
+const daysAgo = (n: number) => new Date(Date.now() - n * DAY).toISOString();
+
+describe('failures: definite or transient', () => {
+  it('treats 404 and 410 as not found, 403 and unreadable boards as refused, the rest as transient', () => {
+    expect(classifyFailure(new FetchError('x', 404))).toBe('not_found');
+    expect(classifyFailure(new FetchError('x', 410))).toBe('not_found');
+    expect(classifyFailure(new FetchError('x', 403))).toBe('refused');
+    expect(classifyFailure(new UnreadableBoardError('x'))).toBe('refused');
+    expect(classifyFailure(new FetchError('x', 500))).toBe('transient');
+    expect(classifyFailure(new FetchError('x', 429))).toBe('transient');
+    expect(classifyFailure(new Error('ingest_jobs failed: canceling statement due to statement timeout'))).toBe('transient');
+  });
+
+  it('calls a board gone after three 404 runs spanning five days, or fourteen days of refusals', () => {
+    const now = Date.parse('2026-09-25T12:00:00Z');
+    const before = (days: number) => new Date(now - days * DAY).toISOString();
+    expect(isGone('not_found', 3, before(5), now)).toBe(true);
+    expect(isGone('not_found', 2, before(9), now)).toBe(false);
+    expect(isGone('not_found', 5, before(4), now)).toBe(false);
+    expect(isGone('refused', 2, before(14), now)).toBe(true);
+    expect(isGone('refused', 9, before(13), now)).toBe(false);
+    expect(isGone('transient', 50, before(60), now)).toBe(false);
+  });
+
+  it('backs off a failing board: next run, then 2, 4 and 7 days', () => {
+    expect([1, 2, 3, 4, 9].map(backoffDays)).toEqual([0, 2, 4, 7, 7]);
+  });
+});
+
+describe('a board that is gone', () => {
+  const failingSource = source({ fail_streak: 2, first_error_at: daysAgo(6) });
+
+  it('switched on, closes all its open jobs past the mass-close hold, and rechecks in a week', async () => {
+    adapterState.throws = new FetchError('Greenhouse: request failed with status 404 for board "acme"', 404);
+    const db = fakeDb({ goneReplies: [{ open_owned: 620, closed: 500, remaining: 120 }, { open_owned: 120, closed: 120, remaining: 0 }] });
+
+    const result = await runOneSource(db.client, failingSource, 500, { closeMode: 'on' });
+
+    expect(result.gone).toBe(true);
+    expect(db.goneCalls.map((c) => c.p_dry_run)).toEqual([false, false]);
+    expect(result.close).toMatchObject({ mode: 'on', openOwned: 620, closed: 620 });
+    expect(String(db.updates[0].last_run_message)).toContain('Board gone');
+    expect(String(db.updates[0].last_run_message)).toContain('Closed its 620 open jobs.');
+    const due = Date.parse(String(db.updates[0].next_due_at));
+    expect(Math.round((due - Date.now()) / DAY)).toBe(7);
+  });
+
+  it('in shadow mode only counts its jobs', async () => {
+    adapterState.throws = new FetchError('404', 404);
+    const db = fakeDb({ goneReplies: [{ open_owned: 12, closed: 0, remaining: 12 }] });
+
+    const result = await runOneSource(db.client, failingSource, 500, { closeMode: 'shadow' });
+
+    expect(db.goneCalls.map((c) => c.p_dry_run)).toEqual([true]);
+    expect(result.close).toMatchObject({ mode: 'shadow', wouldClose: 12, closed: 0 });
+  });
+
+  it('with closing off, closes nothing but still waits a week before rechecking', async () => {
+    adapterState.throws = new FetchError('404', 404);
+    const db = fakeDb();
+
+    const result = await runOneSource(db.client, failingSource, 500);
+
+    expect(result.gone).toBe(true);
+    expect(db.goneCalls).toHaveLength(0);
+    expect(Math.round((Date.parse(String(db.updates[0].next_due_at)) - Date.now()) / DAY)).toBe(7);
+  });
+
+  it('is not declared on transient failures, however long the streak; those only back off', async () => {
+    adapterState.throws = new FetchError('Greenhouse: request failed with status 503', 503);
+    const db = fakeDb();
+
+    const result = await runOneSource(db.client, source({ fail_streak: 9, first_error_at: daysAgo(30) }), 500, { closeMode: 'on' });
+
+    expect(result.gone).toBeUndefined();
+    expect(db.goneCalls).toHaveLength(0);
+    expect(Math.round((Date.parse(String(db.updates[0].next_due_at)) - Date.now()) / DAY)).toBe(7);
+  });
+
+  it('a first failure is retried on the next run, and a success clears the backoff', async () => {
+    adapterState.throws = new FetchError('503', 503);
+    const failed = fakeDb();
+    await runOneSource(failed.client, source(), 500, { closeMode: 'on' });
+    expect(failed.updates[0].next_due_at).toBeNull();
+
+    adapterState.throws = null;
+    const ok = fakeDb();
+    await runOneSource(ok.client, source({ fail_streak: 3, next_due_at: daysAgo(1) }), 500, { closeMode: 'on' });
+    expect(ok.updates[0]).toMatchObject({ next_due_at: null, fail_streak: 0 });
   });
 });

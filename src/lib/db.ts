@@ -778,6 +778,10 @@ export type Database = {
         Args: { p_source_id: string; p_fingerprints: string[]; p_dry_run?: boolean; p_max_close?: number };
         Returns: { open_owned: number; would_close: number; closed: number; held: boolean; remaining: number }[];
       };
+      close_board_gone: {
+        Args: { p_source_id: string; p_dry_run?: boolean; p_max_close?: number };
+        Returns: { open_owned: number; closed: number; remaining: number }[];
+      };
       reconcile_unowned_jobs_batch: {
         Args: {
           p_stale_days: number;

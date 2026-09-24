@@ -1,5 +1,5 @@
 import type { IngestedJob, JobSourceAdapter, RemoteMode, SourceConfigField } from '@/lib/types';
-import { FetchError } from '@/lib/types';
+import { FetchError, UnreadableBoardError } from '@/lib/types';
 import {
   extractSalaryFromDescription,
   inferRemoteModeFrom,
@@ -141,7 +141,7 @@ export const ashbyAdapter: JobSourceAdapter = {
 
     const data = (await res.json()) as AshbyResponse;
     if (!Array.isArray(data.jobs)) {
-      throw new Error('Ashby: malformed response, expected .jobs[]');
+      throw new UnreadableBoardError('Ashby: malformed response, expected .jobs[]');
     }
 
     // The whole board arrives in one response, so every posting it lists is

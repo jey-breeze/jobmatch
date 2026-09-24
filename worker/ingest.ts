@@ -16,10 +16,12 @@
  */
 
 import {
+  coverageHealth,
   parseCloseMode,
   reconcileOpenJobs,
   reconcileUnownedJobs,
   runIngestionForGlobalSources,
+  UNVERIFIED_HOURS,
 } from '@/lib/ingestion/runner';
 import { getWorkerClient } from './env';
 import { PoliteFetcher } from './fetch';
@@ -47,6 +49,13 @@ const RECONCILE_GRACE_MIN = 1.5;
  * repository variable in GitHub.
  */
 const CLOSE_MODE = parseCloseMode(process.env.INGEST_CLOSE_MODE);
+
+/**
+ * The run goes red (exit 1) when more than this share of healthy boards had
+ * no successful fetch in UNVERIFIED_HOURS: the ingest is falling behind, so
+ * GitHub's failure email means something (docs/INGEST-PLAN.md, PR 3).
+ */
+const ALARM_PCT = Number(process.env.INGEST_ALARM_PCT ?? 5);
 
 /**
  * Boards captured with the extension. Non-fatal like reconcile: a failure here
@@ -85,7 +94,10 @@ async function main(): Promise<void> {
   console.log(
     `[ingest] fetching global sources, oldest first, until ${new Date(deadline).toISOString()}; closing: ${CLOSE_MODE}…`,
   );
-  const { results, notReached } = await runIngestionForGlobalSources(supabase, { deadline, closeMode: CLOSE_MODE });
+  const { results, notReached, deferred } = await runIngestionForGlobalSources(supabase, {
+    deadline,
+    closeMode: CLOSE_MODE,
+  });
 
   const fetched = results.reduce((n, r) => n + r.fetched, 0);
   const inserted = results.reduce((n, r) => n + r.inserted, 0);
@@ -93,7 +105,15 @@ async function main(): Promise<void> {
 
   for (const r of errored) console.error(`[ingest] ${r.name}: ${r.error}`);
 
-  const closes = results.flatMap((r) => (r.close ? [{ name: r.name, ...r.close }] : []));
+  const gone = results.filter((r) => r.gone);
+  for (const r of gone) {
+    console.log(
+      `[ingest] board gone: ${r.name}` +
+        (r.close ? ` (${r.close.mode === 'on' ? `closed ${r.close.closed}` : `would close ${r.close.wouldClose}`} open jobs)` : ''),
+    );
+  }
+
+  const closes = results.flatMap((r) => (r.close && !r.gone ? [{ name: r.name, ...r.close }] : []));
   const byBoard = {
     boards: closes.length,
     wouldClose: closes.reduce((n, c) => n + c.wouldClose, 0),
@@ -125,7 +145,8 @@ async function main(): Promise<void> {
 
   console.log(
     `[ingest] done in ${((Date.now() - started) / 60_000).toFixed(1)} min: ${results.length} sources, ` +
-      `${notReached} left for the next run, fetched ${fetched}, inserted ${inserted} new, ` +
+      `${notReached} left for the next run, ${deferred} backing off, ${gone.length} gone, ` +
+      `fetched ${fetched}, inserted ${inserted} new, ` +
       `${errored.length} errored; ` +
       (CLOSE_MODE === 'shadow'
         ? `by board (shadow) would close ${byBoard.wouldClose} across ${byBoard.boards} boards, `
@@ -138,6 +159,24 @@ async function main(): Promise<void> {
         ? 'reconcile skipped this run'
         : `closed ${closed} stale ${CLOSE_MODE === 'on' ? 'unowned ' : ''}jobs`),
   );
+
+  // Coverage: are we reaching every healthy board? A check that fails is
+  // reported, not fatal; the next run checks again.
+  try {
+    const health = await coverageHealth(supabase);
+    const pct = health.active ? (health.unverified / health.active) * 100 : 0;
+    const line =
+      `[ingest] coverage: ${health.unverified} of ${health.active} healthy boards (${pct.toFixed(1)}%) had no ` +
+      `successful fetch in ${UNVERIFIED_HOURS} h; ${health.failing} failing`;
+    if (pct > ALARM_PCT) {
+      console.error(`${line}. Over ${ALARM_PCT}%: the ingest is falling behind.`);
+      process.exitCode = 1;
+    } else {
+      console.log(line);
+    }
+  } catch (err) {
+    console.error(`[ingest] coverage check failed (non-fatal): ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 main().catch((err) => {

@@ -21,7 +21,13 @@ vi.mock('../registry', () => {
   return { getAdapter: () => fakeAdapter };
 });
 
-import { DEFAULT_LIMIT_PER_SOURCE, runIngestionForGlobalSources, splitForCap, upsertJobs } from '../runner';
+import {
+  coverageHealth,
+  DEFAULT_LIMIT_PER_SOURCE,
+  runIngestionForGlobalSources,
+  splitForCap,
+  upsertJobs,
+} from '../runner';
 
 type JobSourceRow = Database['public']['Tables']['job_sources']['Row'];
 
@@ -49,8 +55,11 @@ function fakeSourceRow(id: string): JobSourceRow {
  *   companies   — `.select().eq().maybeSingle()` to resolve the employer a
  *                 source belongs to, once per source
  */
-function mockSupabase(totalSources: number) {
-  const allSources = Array.from({ length: totalSources }, (_, i) => fakeSourceRow(`s${i}`));
+function mockSupabase(totalSources: number, nextDue: Record<number, string> = {}) {
+  const allSources = Array.from({ length: totalSources }, (_, i) => ({
+    ...fakeSourceRow(`s${i}`),
+    next_due_at: nextDue[i] ?? null,
+  }));
   const rangeCalls: Array<[number, number]> = [];
   const orderCalls: Array<[string, unknown]> = [];
   let companyLookups = 0;
@@ -146,14 +155,28 @@ describe('runIngestionForGlobalSources', () => {
 
   it('starts no board once the deadline has passed, and reports how many were left', async () => {
     const { client } = mockSupabase(5);
-    // Each clock read moves a minute on; the deadline allows the first two boards.
+    // Each clock read moves a minute on. The first read (minute 0) picks the
+    // boards that are due; then minutes 1 and 2 start two boards, and minute 3
+    // is past the deadline.
     let minute = 0;
     const now = () => (minute++) * 60_000;
 
-    const { results, notReached } = await runIngestionForGlobalSources(client, { deadline: 2 * 60_000, now });
+    const { results, notReached } = await runIngestionForGlobalSources(client, { deadline: 3 * 60_000, now });
 
     expect(results.map((r) => r.sourceId)).toEqual(['s0', 's1']);
     expect(notReached).toBe(3);
+  });
+
+  it('skips boards backing off until they are due, and counts them', async () => {
+    const future = '2999-01-01T00:00:00Z';
+    const past = '2000-01-01T00:00:00Z';
+    const { client } = mockSupabase(4, { 1: future, 2: past });
+
+    const { results, deferred, notReached } = await runIngestionForGlobalSources(client);
+
+    expect(results.map((r) => r.sourceId)).toEqual(['s0', 's2', 's3']);
+    expect(deferred).toBe(1);
+    expect(notReached).toBe(0);
   });
 
   it('runs every board when no deadline is given', async () => {
@@ -224,5 +247,33 @@ describe('upsertJobs', () => {
       'ingest_jobs failed: timeout',
     );
     expect(n).toBe(2);
+  });
+});
+
+describe('coverageHealth', () => {
+  it('counts active boards, healthy boards with no success in 72 hours, and failing ones', async () => {
+    const queries: string[][] = [];
+    const counts = [8575, 1111, 137];
+    const builder = () => {
+      const filters: string[] = [];
+      queries.push(filters);
+      const chain = {
+        select: () => chain,
+        is: (c: string, v: unknown) => (filters.push(`${c} is ${String(v)}`), chain),
+        eq: (c: string, v: unknown) => (filters.push(`${c} = ${String(v)}`), chain),
+        gt: (c: string, v: unknown) => (filters.push(`${c} > ${String(v)}`), chain),
+        or: (f: string) => (filters.push(`or ${f}`), chain),
+        then: (resolve: (r: { count: number; error: null }) => unknown) =>
+          resolve({ count: counts[queries.indexOf(filters)], error: null }),
+      };
+      return chain;
+    };
+    const client = { from: () => builder() } as unknown as SupabaseClient<Database>;
+    const now = Date.parse('2026-09-25T12:00:00Z');
+
+    expect(await coverageHealth(client, now)).toEqual({ active: 8575, unverified: 1111, failing: 137 });
+    expect(queries[1]).toContain('fail_streak = 0');
+    expect(queries[1]).toContain('or last_success_at.is.null,last_success_at.lt.2026-09-22T12:00:00.000Z');
+    expect(queries[2]).toContain('fail_streak > 0');
   });
 });

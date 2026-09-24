@@ -1,5 +1,5 @@
 import type { IngestedJob, JobSourceAdapter, SourceConfigField } from '@/lib/types';
-import { FetchError } from '@/lib/types';
+import { FetchError, UnreadableBoardError } from '@/lib/types';
 import {
   extractSalaryFromDescription,
   inferRemoteModeFrom,
@@ -65,7 +65,7 @@ export const greenhouseAdapter: JobSourceAdapter = {
 
     const data = (await res.json()) as GreenhouseResponse;
     if (!Array.isArray(data.jobs)) {
-      throw new Error('Greenhouse: malformed response, expected .jobs[]');
+      throw new UnreadableBoardError('Greenhouse: malformed response, expected .jobs[]');
     }
 
     // The whole board arrives in one response, so every posting it lists is
