@@ -42,8 +42,10 @@ export async function POST(request: NextRequest) {
     const failedSources = result.sources.filter((s) => s.error).length;
     const line =
       `[cron] user ${userId}: ${result.sources.length} own sources, fetched ${fetched}, ` +
-      `${failedSources} failed; scored ${result.scored}`;
+      `${failedSources} failed; scored ${result.scored}` +
+      (result.reads ? `; read ${result.reads.read} postings, rescored ${result.reads.rescored}` : '');
     if (result.error) console.error(`${line}; failed: ${result.error}`);
+    else if (result.reads?.error) console.error(`${line}; reading failed: ${result.reads.error}`);
     else console.log(line);
   });
 

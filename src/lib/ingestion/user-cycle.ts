@@ -2,23 +2,35 @@ import { timingSafeEqual } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
 import { scoreNewJobsForUser } from '@/lib/matching/score';
+import { readTopUnreadForUser, type NightlyReadResult } from '@/lib/jobs/read-for-user';
 import { runPool } from './pool';
 import { runIngestionForUser } from './runner';
 
 /**
- * One user's daily cycle: fetch the sources they added themselves, then score
- * new jobs for them. The Vercel cron gives each user their own function for
- * this (`/api/cron/ingest/user`), so one slow user can't eat the others' time.
+ * One user's daily cycle: fetch the sources they added themselves, score new
+ * jobs for them, then read the requirements of their top unread jobs and
+ * rescore those. The Vercel cron gives each user their own function for this
+ * (`/api/cron/ingest/user`), so one slow user can't eat the others' time.
  */
+
+/**
+ * No new posting read starts after this long into the cycle. The route's
+ * maxDuration is 60 s; this leaves room for the reads in flight and the
+ * rescore that follows them.
+ */
+const READ_DEADLINE_MS = 42_000;
 
 export interface UserRunResult {
   userId: string;
   sources: Awaited<ReturnType<typeof runIngestionForUser>>;
   scored: number;
+  /** The nightly requirements read. Absent when the cycle failed before it. */
+  reads?: NightlyReadResult;
   error?: string;
 }
 
 export async function runUserCycle(supabase: SupabaseClient<Database>, userId: string): Promise<UserRunResult> {
+  const started = Date.now();
   try {
     const sources = await runIngestionForUser(supabase, userId);
     // Scoring stays on the deterministic heuristic + learned model, matching
@@ -32,7 +44,17 @@ export async function runUserCycle(supabase: SupabaseClient<Database>, userId: s
       useLlm: false,
       limit: 100,
     });
-    return { userId, sources, scored };
+
+    // New jobs were just scored without their requirements, and the best of
+    // them sit at the top of the feed looking stronger than they are. Read
+    // those postings now and rescore, so the ceiling applies before the user
+    // opens the feed rather than while they are looking at it. Its own
+    // failures are reported in `reads.error`, never thrown: scoring already
+    // succeeded and must still count.
+    const reads = await readTopUnreadForUser(supabase, userId, {
+      deadline: started + READ_DEADLINE_MS,
+    });
+    return { userId, sources, scored, reads };
   } catch (error) {
     return {
       userId,
