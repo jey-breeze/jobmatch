@@ -3,6 +3,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
 import { buildResumeDocx, DOCX_MIME } from '@/lib/documents/docx';
+import { tailoredResumeFilename } from '@/lib/documents/filename';
 import { buildResumePdf, PDF_MIME } from '@/lib/documents/pdf';
 import { claimEntitlement } from '@/lib/entitlements/claim';
 import { allows } from '@/lib/entitlements/limits';
@@ -32,6 +33,8 @@ export interface TailorRequest {
   jobId: string;
   mode: TailorMode;
   format: ResumeFormat;
+  /** The browser's IANA time zone, so the file's month is the user's month. */
+  timeZone?: string;
 }
 
 export type TailoredFile =
@@ -52,23 +55,10 @@ const fail = (status: number, error: TailorFailureCode, message: string): Tailor
   message,
 });
 
-/** `Jordan_Alvarez_Resume_Acme.pdf`: ASCII letters, digits and underscores only. */
-export function resumeFilename(name: string | null | undefined, company: string | null | undefined, format: ResumeFormat) {
-  const part = (s: string | null | undefined) =>
-    (s ?? '')
-      .normalize('NFKD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^A-Za-z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '')
-      .slice(0, 40);
-  const pieces = [part(name), 'Resume', part(company)].filter(Boolean);
-  return `${pieces.join('_')}.${format}`;
-}
-
 export async function tailorForExtension(
   supabase: ServiceClient,
   userId: string,
-  { jobId, mode, format }: TailorRequest,
+  { jobId, mode, format, timeZone }: TailorRequest,
 ): Promise<TailoredFile> {
   // 1. Plan. Beta has the Studio's tailor; the extension's is Pro / lifetime.
   const plan = await planForUser(supabase, userId);
@@ -117,7 +107,13 @@ export async function tailorForExtension(
     ok: true,
     bytes,
     mime: format === 'pdf' ? PDF_MIME : DOCX_MIME,
-    filename: resumeFilename(content.header?.name, job.data?.company, format),
+    filename: tailoredResumeFilename({
+      name: content.header?.name,
+      company: job.data?.company,
+      format,
+      date: new Date(),
+      timeZone,
+    }),
     atsScore: content.ats_score,
     documentId,
   };

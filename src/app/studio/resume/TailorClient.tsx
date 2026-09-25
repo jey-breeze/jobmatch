@@ -3,6 +3,7 @@
 import { useTransition, useState } from 'react';
 import Link from 'next/link';
 import { cx } from '@/components/ui';
+import { tailoredResumeFilename } from '@/lib/documents/filename';
 import { tailorResume, generateCoverLetters, refineBullets } from './actions';
 import type {
   TailorMode,
@@ -742,8 +743,12 @@ function ResumeTailor({ job }: { job: JobSummary }) {
 
   function handleDownload() {
     if (!content?.raw) return;
-    const slug     = `${job.company.replace(/\s+/g, '_')}_${job.title.replace(/\s+/g, '_')}`;
-    void downloadDocx(content, `${slug}_Resume.docx`);
+    // Same name the extension gives it (JesseBriggsNSept26.docx), in this
+    // browser's own month.
+    void downloadDocx(
+      content,
+      tailoredResumeFilename({ name: content.header?.name, company: job.company, format: 'docx', date: new Date() }),
+    );
   }
 
   return (

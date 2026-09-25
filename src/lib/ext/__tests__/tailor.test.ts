@@ -14,7 +14,7 @@ vi.mock('@/lib/matching/llmBudget', () => ({ claimLlmCalls: (...a: unknown[]) =>
 vi.mock('@/lib/resume/tailor', () => ({ tailorResumeForUser: (...a: unknown[]) => tailorResumeForUser(...a) }));
 vi.mock('@/lib/llm', () => ({ isLlmEnabled: () => isLlmEnabled() }));
 
-const { resumeFilename, tailorForExtension } = await import('../tailor');
+const { tailorForExtension } = await import('../tailor');
 
 const USER = 'user-1';
 const JOB = '11111111-1111-4111-8111-111111111111';
@@ -62,11 +62,21 @@ beforeEach(() => {
 });
 
 describe('tailorForExtension', () => {
-  it('returns a PDF, named for the candidate and employer', async () => {
-    const file = await tailorForExtension(client(), USER, { jobId: JOB, mode: 'polish', format: 'pdf' });
+  it('returns a PDF, named for the candidate, employer and month in their time zone', async () => {
+    // 03:00 UTC on Oct 1 is still the evening of Sep 30 in California.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-01T03:00:00Z'));
+    const file = await tailorForExtension(client(), USER, {
+      jobId: JOB,
+      mode: 'polish',
+      format: 'pdf',
+      timeZone: 'America/Los_Angeles',
+    });
+    vi.useRealTimers();
     if (!file.ok) throw new Error(file.message);
     expect(file.mime).toBe('application/pdf');
-    expect(file.filename).toBe('Jordan_Alvarez_Resume_Acme_Corp.pdf');
+    // Acme Corp -> A: the legal ending isn't part of the initials.
+    expect(file.filename).toBe('JordanAlvarezASept26.pdf');
     expect(new TextDecoder().decode(file.bytes.slice(0, 5))).toBe('%PDF-');
     expect(file).toMatchObject({ atsScore: 81, documentId: 'doc-1' });
     expect(tailorResumeForUser).toHaveBeenCalledWith(expect.anything(), USER, JOB, 'polish');
@@ -130,13 +140,5 @@ describe('tailorForExtension', () => {
       status: 502,
       error: 'tailor_failed',
     });
-  });
-});
-
-describe('resumeFilename', () => {
-  it('keeps names ASCII and short', () => {
-    expect(resumeFilename('Jordan Álvarez', 'Acme, Inc.', 'pdf')).toBe('Jordan_Alvarez_Resume_Acme_Inc.pdf');
-    expect(resumeFilename(null, null, 'docx')).toBe('Resume.docx');
-    expect(resumeFilename('Zoë "Z" O’Neil', 'NVIDIA', 'pdf')).toBe('Zoe_Z_O_Neil_Resume_NVIDIA.pdf');
   });
 });

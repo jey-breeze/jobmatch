@@ -3,11 +3,12 @@ import { z } from 'zod';
 import { extError, extRoute } from '@/lib/ext/route';
 import { RESUME_FORMATS, TAILOR_HEADERS, TAILOR_MODES } from '@/lib/ext/protocol';
 import { tailorForExtension } from '@/lib/ext/tailor';
+import { isValidTimeZone } from '@/lib/timezone';
 
 /**
  * POST /api/ext/tailor: a résumé tailored to a saved job, as a file.
  *
- * Body: `{ jobId, mode: 'polish' | 'rewrite', format: 'pdf' | 'docx' }`, where
+ * Body: `{ jobId, mode: 'polish' | 'rewrite', format: 'pdf' | 'docx', timeZone? }`, where
  * jobId came back from /api/ext/capture.
  *
  * 200  the PDF or DOCX bytes; Content-Disposition names the file, and the
@@ -30,6 +31,9 @@ const bodySchema = z.object({
   jobId: z.string().uuid(),
   mode: z.enum(TAILOR_MODES),
   format: z.enum(RESUME_FORMATS),
+  // Names the file's month in the user's zone. Optional; anything the
+  // runtime doesn't recognise is dropped rather than refused.
+  timeZone: z.string().max(64).optional(),
 });
 
 export const POST = extRoute('tailor', 'tailor', async (request, { userId, supabase, log }) => {
@@ -45,7 +49,11 @@ export const POST = extRoute('tailor', 'tailor', async (request, { userId, supab
   }
 
   try {
-    const file = await tailorForExtension(supabase, userId, parsed.data);
+    const { timeZone, ...rest } = parsed.data;
+    const file = await tailorForExtension(supabase, userId, {
+      ...rest,
+      ...(timeZone && isValidTimeZone(timeZone) ? { timeZone } : {}),
+    });
     if (!file.ok) {
       if (file.status >= 500) log(`tailor ended in ${file.error}: ${file.message}`);
       return extError(file.status, file.error, file.message);
