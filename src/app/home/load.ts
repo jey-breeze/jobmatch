@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getLocalToday, getUserTimeZone, localDate } from '@/lib/timezone';
 import { daysBetweenDates } from '@/lib/dates';
 import { QUEUE_SIZE, PREVIEW_ROWS, lifecycleFor, sortNeedsYou, type Lifecycle, type NeedsYouItem } from './home-data';
+import { selectAll } from '@/lib/supabase/pages';
 
 /**
  * Everything home renders, in one server-side load.
@@ -62,12 +63,26 @@ export async function loadHome(): Promise<HomeData | null> {
     { data: contacts },
   ] = await Promise.all([
     supabase.from('profiles').select('full_name, email').eq('id', user.id).maybeSingle(),
-    supabase
-      .from('job_feed')
-      .select('job_id, title, company, score, status')
-      .eq('user_id', user.id)
-      .order('score', { ascending: false }),
-    supabase.from('decisions').select('created_at').eq('user_id', user.id),
+    // Every page of both: PostgREST stops at 1,000 rows without saying so,
+    // which cut the lowest-scoring roles out of the counts and title lookups,
+    // and days out of the streak.
+    selectAll((from, to) =>
+      supabase
+        .from('job_feed')
+        .select('job_id, title, company, score, status')
+        .eq('user_id', user.id)
+        .order('score', { ascending: false })
+        .order('job_id', { ascending: true })
+        .range(from, to),
+    ),
+    selectAll((from, to) =>
+      supabase
+        .from('decisions')
+        .select('id, created_at')
+        .eq('user_id', user.id)
+        .order('id', { ascending: true })
+        .range(from, to),
+    ),
     supabase
       .from('applications')
       .select('id, job_id, stage, next_action_date, next_action_note')

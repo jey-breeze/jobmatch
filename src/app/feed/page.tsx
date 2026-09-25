@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Alert, cx, scoreBand } from '@/components/ui';
 import { createClient } from '@/lib/supabase/server';
+import { selectAll } from '@/lib/supabase/pages';
 import { mergeSignal, readOverrides } from '@/lib/resume/signal-merge';
 import type { FeedItem, ResumeSignal } from '@/lib/types';
 import { parseCountry } from './country';
@@ -93,17 +94,26 @@ export default async function FeedPage({
   // grouping never use them; only the one open job's detail pane does, and it
   // fetches them lazily on select (getJobDetail). Selecting `*` here shipped
   // ~8.6 MB per navigation and made every tab/filter change take seconds.
-  const { data: feedRows, error: feedError } = await supabase
-    .from('job_feed')
-    .select(
-      'job_id, title, company, location, remote_mode, salary_min, salary_max, salary_currency, salary_period, url, source_type, source_name, posted_at, first_seen_at, score, reasoning, scored_by, scored_at, status',
-    )
-    .eq('user_id', user.id)
-    // Best match first; among similar scores, the fresher listing wins. Age is
-    // shown on each card but never overrides score — a strong old-but-still-open
-    // match should still outrank a weak fresh one.
-    .order('score', { ascending: false })
-    .order('posted_at', { ascending: false, nullsFirst: false });
+  //
+  // Every page of it: PostgREST stops at 1,000 rows without saying so, and the
+  // rows past that are the lowest scores, so a feed of 1,041 quietly lost its
+  // last 41, and a link to one of them (the extension's Open in Weave) opened
+  // nothing. job_id ends the order so rows can't shift between pages.
+  const { data: feedRows, error: feedError } = await selectAll((from, to) =>
+    supabase
+      .from('job_feed')
+      .select(
+        'job_id, title, company, location, remote_mode, salary_min, salary_max, salary_currency, salary_period, url, source_type, source_name, posted_at, first_seen_at, score, reasoning, scored_by, scored_at, status',
+      )
+      .eq('user_id', user.id)
+      // Best match first; among similar scores, the fresher listing wins. Age is
+      // shown on each card but never overrides score — a strong old-but-still-open
+      // match should still outrank a weak fresh one.
+      .order('score', { ascending: false })
+      .order('posted_at', { ascending: false, nullsFirst: false })
+      .order('job_id', { ascending: true })
+      .range(from, to),
+  );
 
   if (feedError) {
     return (
@@ -155,9 +165,6 @@ export default async function FeedPage({
 
   const today = await getLocalToday();
   const newToday = allItems.filter((i) => isNewToday(i.first_seen_at, today)).length;
-  const scores = statusItems.map((i) => i.score);
-  const scoreLo = scores.length ? Math.min(...scores) : 0;
-  const scoreHi = scores.length ? Math.max(...scores) : 0;
   const filtersActive = activeFilterNames(query).length > 0;
 
   // Paginate the grouped cards. Clamp the requested page so a stale/too-high
@@ -191,8 +198,6 @@ export default async function FeedPage({
           shown={filteredItems.length}
           filtersActive={filtersActive}
           sort={query.sort}
-          scoreLo={scoreLo}
-          scoreHi={scoreHi}
         />
       ) : null}
 

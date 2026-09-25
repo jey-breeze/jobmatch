@@ -394,7 +394,7 @@ function saveControls(page: PageRead, save: SaveState): HTMLElement | null {
     notice(save.notice),
     h(
       'div',
-      { class: 'row' },
+      { class: 'row row-fill' },
       button('Open in Weave', () => openWeave(feedPath(saved.jobId, saved.status)), 'secondary'),
       stage ? button('View tracker', () => openWeave('/tracker'), 'link') : null,
     ),

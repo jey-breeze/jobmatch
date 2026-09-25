@@ -7,28 +7,20 @@ const SORT_LABEL: Record<FeedSort, string> = {
 };
 
 /**
- * One sentence of orientation under the toolbar.
- *
- * At rest it names the total and the real score range, and defends that range
- * in plain language — most scores are modest, and that is the honest shape of
- * the feed, not a bug. When a filter is active it switches to "N of M match
- * your filters" so the narrowing is legible. Never inflates: the range is the
- * measured min/max of the current tab.
+ * One line of orientation under the toolbar: how many roles and how they're
+ * sorted. When a filter is active it switches to "N of M match your filters"
+ * so the narrowing is legible.
  */
 export function FeedCountLine({
   total,
   shown,
   filtersActive,
   sort,
-  scoreLo,
-  scoreHi,
 }: {
   total: number;
   shown: number;
   filtersActive: boolean;
   sort: FeedSort;
-  scoreLo: number;
-  scoreHi: number;
 }) {
   return (
     <p className="m-0 mb-2 mt-1 text-[12.5px] leading-[1.5] text-muted">
@@ -45,13 +37,6 @@ export function FeedCountLine({
             {total.toLocaleString()} {total === 1 ? 'role' : 'roles'}
           </span>{' '}
           · {SORT_LABEL[sort]}
-          {scoreHi > 0 ? (
-            <>
-              {' '}
-              · scores here run {scoreLo}–{scoreHi}, and only the top handful are strong fits —
-              that&rsquo;s honest, not broken.
-            </>
-          ) : null}
         </>
       )}
     </p>

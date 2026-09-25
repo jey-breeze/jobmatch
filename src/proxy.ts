@@ -55,9 +55,13 @@ export async function proxy(request: NextRequest) {
     PUBLIC_EXACT.has(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
 
   if (!user && !isPublic) {
+    // `next` keeps the query string, so a link to one role (`/feed?job=…`)
+    // opens that role after signing in instead of the plain feed; the login
+    // URL itself carries only `next`.
     const url = request.nextUrl.clone();
     url.pathname = '/login';
-    url.searchParams.set('next', pathname);
+    url.search = '';
+    url.searchParams.set('next', pathname + request.nextUrl.search);
     return NextResponse.redirect(url);
   }
 
