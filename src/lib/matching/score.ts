@@ -21,7 +21,8 @@ import {
   type ScoringState,
   type TokenAffinities,
 } from '@/lib/types';
-import { detectDealbreakers, extractFeatures, learningTokens } from './features';
+import { detectDealbreakers, extractFeatures, jobQualificationRows, learningTokens } from './features';
+import { requirementsCeiling } from './requirements';
 import {
   DEFAULT_WEIGHTS,
   normalizeWeights,
@@ -74,9 +75,14 @@ export function computeMatch(
 
   const blend = learnedBlend(state.decision_count);
   const baseScore = coldStart?.score ?? heuristic.score;
+
+  // The requirements ceiling applies last, to the blended score, so neither
+  // the learned model nor an LLM cold-start score can lift a job the candidate
+  // mostly does not qualify for back above it.
+  const ceiling = requirementsCeiling(jobQualificationRows(job, matchProfile));
   const score = Math.max(
     0,
-    Math.min(100, Math.round(baseScore * (1 - blend) + learned.score * blend)),
+    Math.min(ceiling, Math.round(baseScore * (1 - blend) + learned.score * blend)),
   );
 
   let scored_by: ScoreSource;
@@ -98,6 +104,7 @@ export function computeMatch(
       learned_blend: Number(blend.toFixed(3)),
       heuristic_score: heuristic.score,
       ...(coldStart ? { llm_score: coldStart.score } : {}),
+      ...(ceiling < 100 ? { requirements_ceiling: ceiling } : {}),
     },
   };
 }
@@ -426,4 +433,64 @@ export async function rescoreExistingMatches(
   // out the same. Returning the written count would make a no-op edit report
   // "rescored 0 matches", which reads as a failure.
   return examined;
+}
+
+/**
+ * Rescore just these jobs for one user.
+ *
+ * Called right after a posting's requirements are read. Until then the job
+ * was scored with no checklist to weigh — requirements_match sat at neutral
+ * and no ceiling applied — so its score overstated fit. Rescoring the handful
+ * on screen is cheap; a full rescoreExistingMatches would reread every match
+ * the user has.
+ *
+ * Returns how many rows changed.
+ */
+export async function rescoreMatchesForJobs(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  jobIds: string[],
+): Promise<number> {
+  if (jobIds.length === 0) return 0;
+
+  const matchProfile = await loadMatchProfile(supabase, userId);
+  if (!matchProfile) return 0;
+  const state = await loadScoringState(supabase, userId);
+
+  const { data: matches, error: readError } = await supabase
+    .from('job_matches')
+    .select('job_id, score, signals, jobs(*)')
+    .eq('user_id', userId)
+    .in('job_id', jobIds);
+  if (readError) throw new Error(`Failed to read matches for rescore: ${readError.message}`);
+
+  const rows = [];
+  for (const m of matches ?? []) {
+    const job = m.jobs as unknown as Job | null;
+    if (!job) continue;
+
+    const prior = m.signals as { llm_score?: number } | null;
+    const coldStart =
+      typeof prior?.llm_score === 'number' ? { score: prior.llm_score, reasoning: '' } : null;
+
+    const result = computeMatch(job, matchProfile, state, coldStart);
+    if (m.score === result.score && sameSignals(m.signals, result.signals)) continue;
+
+    rows.push({
+      user_id: userId,
+      job_id: job.id,
+      score: result.score,
+      reasoning: result.reasoning,
+      signals: result.signals as unknown as Database['public']['Tables']['job_matches']['Insert']['signals'],
+      scored_by: result.scored_by,
+    });
+  }
+
+  if (rows.length > 0) {
+    const { error } = await supabase
+      .from('job_matches')
+      .upsert(rows, { onConflict: 'user_id,job_id' });
+    if (error) throw new Error(`Failed to rescore matches: ${error.message}`);
+  }
+  return rows.length;
 }

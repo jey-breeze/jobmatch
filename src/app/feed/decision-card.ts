@@ -9,10 +9,7 @@
 
 import type { FeatureName, FeatureVector, SeniorityLevel } from '@/lib/types';
 import { DEFAULT_WEIGHTS } from '@/lib/matching/heuristic';
-import { AREA_LABELS, yearsToward } from '@/lib/experience-areas';
-import type { PostingRequirement } from '@/lib/jobs/read-posting';
 import { formatAge } from './format';
-import type { StatedFacts } from './actions';
 
 /** Hours per year the annualization assumes: 40/week, 52 weeks. */
 const HOURS_PER_YEAR = 2080;
@@ -148,229 +145,17 @@ export function postedTile(postedAt: string | null): FactTile {
 
 // ------------------------------------------------------------- requirements
 
-export type RequirementStatus = 'met' | 'unmet' | 'unknown';
-
-export interface RequirementRow {
-  label: string;
-  status: RequirementStatus;
-  /** Why we said that, in the user's terms. Omitted when it adds nothing. */
-  reason?: string;
-}
-
-/** What the résumé brings, for comparison. Only the fields requirements read. */
-export interface CandidateProfile {
-  yearsExperience: number | null;
-  educationLevel: string | null;
-  /** Years split by kind of work — see ResumeSignal.experience_areas. */
-  experienceAreas?: { area: string; years: number }[];
-  /**
-   * The résumé's full text, lowercased.
-   *
-   * Searched rather than the parsed `skills` array, which caps at 15 entries.
-   * A posting asking for NetSuite should find it in the third bullet of a role
-   * from 2019 even though it never made the top-15 list.
-   */
-  resumeText?: string | null;
-}
-
-/**
- * Years the résumé shows in a particular area, or null when it cannot say.
- *
- * Null is a real answer and matters: it means "we cannot tell whether your
- * years are the right years", which is the state that used to be reported as
- * "met, your résumé shows 6" against a posting wanting six years of finance
- * from someone with three.
- */
-export function yearsInArea(
-  candidate: CandidateProfile,
-  area: string | null,
-): { years: number; exact: boolean } | null {
-  // Shared with the scorer (scopedExperienceFit) so the card and the score
-  // cannot disagree about how many years count toward an ask.
-  return yearsToward(candidate.experienceAreas, candidate.yearsExperience, area);
-}
-
-const EDUCATION_RANK: Record<string, number> = {
-  highschool: 1,
-  associates: 2,
-  bachelors: 3,
-  masters: 4,
-  phd: 5,
-};
-
-const EDUCATION_LABEL: Record<string, string> = {
-  highschool: 'High school',
-  associates: "Associate's",
-  bachelors: "Bachelor's",
-  masters: "Master's",
-  phd: 'PhD',
-};
-
-const EMPLOYMENT_LABEL: Record<string, string> = {
-  full_time: 'Full-time role',
-  contract: 'Contract role',
-  internship: 'Internship',
-  part_time: 'Part-time role',
-};
-
-/**
- * The posting's stated asks, checked against the résumé.
- *
- * Source order is preserved and unmet rows are never regrouped to the top —
- * the handoff locks that, and the reasoning holds: the list reads as the
- * posting's own sequence, not as a scorecard sorted to flatter or alarm.
- *
- * Only rows with a real basis appear. A posting silent on education produces
- * no education row, because "no degree required" and "did not say" are
- * different claims and only one of them is true. `unknown` is reserved for
- * asks the posting DID state that the résumé cannot answer.
- *
- * Rows extracted from the description by `readPosting` are appended after the
- * deterministic ones, so the facts we are certain of lead.
- */
-export function requirementRows(
-  facts: StatedFacts | null,
-  candidate: CandidateProfile,
-  extracted: PostingRequirement[] = [],
-): RequirementRow[] {
-  if (!facts) return [];
-  const rows: RequirementRow[] = [];
-
-  // A years bar the description scoped to an area supersedes the bare number
-  // the deterministic extractor pulled out, because it can be checked properly.
-  const scopedYears = extracted.find((r) => r.kind === 'credential' && r.years !== null && r.area);
-
-  if (!scopedYears && facts.yearsExperienceMin !== null && facts.yearsExperienceMin > 0) {
-    const asked = facts.yearsExperienceMin;
-    const has = candidate.yearsExperience;
-    rows.push({
-      label: `${asked}+ years experience`,
-      status: has === null ? 'unknown' : has >= asked ? 'met' : 'unmet',
-      reason:
-        has === null
-          ? 'we could not read years of experience from your résumé'
-          : `your résumé shows ${has}`,
-    });
-  }
-
-  if (facts.educationLevel) {
-    const asked = EDUCATION_RANK[facts.educationLevel] ?? 0;
-    const has = candidate.educationLevel ? (EDUCATION_RANK[candidate.educationLevel] ?? 0) : 0;
-    const label = EDUCATION_LABEL[facts.educationLevel] ?? facts.educationLevel;
-    // "or equivalent experience" means the degree is stated but not a gate, so
-    // falling short of it is not a miss.
-    const met = has >= asked || facts.educationEquivalentOk;
-    rows.push({
-      label: facts.educationEquivalentOk ? `${label} or equivalent` : label,
-      status: has === 0 ? 'unknown' : met ? 'met' : 'unmet',
-      reason:
-        has === 0
-          ? 'no degree found on your résumé'
-          : facts.educationEquivalentOk && has < asked
-            ? 'the posting accepts equivalent experience'
-            : `your résumé shows ${EDUCATION_LABEL[candidate.educationLevel ?? ''] ?? 'a degree'}`,
-    });
-  }
-
-  if (facts.employmentType && facts.employmentType !== 'unstated') {
-    rows.push({
-      label: EMPLOYMENT_LABEL[facts.employmentType] ?? facts.employmentType,
-      status: 'met',
-    });
-  }
-
-  if (facts.sponsorship === 'none') {
-    rows.push({
-      label: 'Must already be authorised to work here',
-      status: 'unknown',
-      reason: 'the posting does not sponsor visas',
-    });
-  }
-
-  return [...rows, ...extractedRows(extracted, candidate)];
-}
-
-/**
- * Rows from what the description asked for.
- *
- * The kind decides how a miss reads, and that distinction is the whole point:
- *
- *   credential — countable, so it is met or it is not.
- *   domain     — someone who had it would show it through their employers or
- *                titles, so absence is a genuine miss.
- *   tool       — people know tools they never list, so absence is unknown and
- *                the row invites them to add it rather than ruling them out.
- */
-function extractedRows(
-  extracted: PostingRequirement[],
-  candidate: CandidateProfile,
-): RequirementRow[] {
-  const text = candidate.resumeText?.toLowerCase() ?? '';
-  const mentions = (label: string): boolean => {
-    if (!text) return false;
-    // Every significant word must appear. Requiring all of them keeps "vendor
-    // management" from matching a résumé that only says "management".
-    const words = label
-      .toLowerCase()
-      .split(/[^a-z0-9+#.]+/)
-      .filter((w) => w.length > 2 && !STOP.has(w));
-    return words.length > 0 && words.every((w) => text.includes(w));
-  };
-
-  return extracted.map((req) => {
-    if (req.kind === 'credential' && req.years !== null) {
-      const found = yearsInArea(candidate, req.area);
-      const areaName = req.area ? AREA_LABELS[req.area] : null;
-      const label = areaName
-        ? `${req.years}+ years in ${areaName}`
-        : `${req.years}+ years experience`;
-
-      if (found === null) {
-        return {
-          label,
-          status: 'unknown' as const,
-          reason: areaName
-            ? `we cannot tell how much of your experience is ${areaName}`
-            : 'we could not read years of experience from your résumé',
-        };
-      }
-      return {
-        label,
-        status: found.years >= req.years ? ('met' as const) : ('unmet' as const),
-        reason: found.exact
-          ? `your résumé shows ${found.years}`
-          : `your résumé shows ${found.years} in related work`,
-      };
-    }
-
-    const found = mentions(req.label);
-    if (found) return { label: req.label, status: 'met' as const };
-
-    return req.kind === 'domain'
-      ? {
-          label: req.label,
-          status: 'unmet' as const,
-          reason: 'nothing on your résumé mentions it',
-        }
-      : {
-          label: req.label,
-          status: 'unknown' as const,
-          reason: 'not on your résumé — add it if you have it',
-        };
-  });
-}
-
-/** Words too common to carry meaning when matching a requirement to a résumé. */
-const STOP = new Set([
-  'and', 'the', 'for', 'with', 'you', 'your', 'our', 'are', 'has', 'have',
-  'from', 'that', 'this', 'about', 'into', 'over', 'across', 'using', 'use',
-  'experience', 'years', 'strong', 'plus', 'etc',
-]);
-
-/** Met count for the section aside. Derived, never stored. */
-export function metCount(rows: RequirementRow[]): { met: number; total: number } {
-  return { met: rows.filter((r) => r.status === 'met').length, total: rows.length };
-}
+// The requirement checklist moved to src/lib/matching/requirements.ts so the
+// scorer reads exactly the same rows the card shows. Re-exported here so the
+// card and its tests keep importing from one place.
+export {
+  metCount,
+  requirementRows,
+  yearsInArea,
+  type CandidateProfile,
+  type RequirementRow,
+  type RequirementStatus,
+} from '@/lib/matching/requirements';
 
 // --------------------------------------------------------------- dimensions
 

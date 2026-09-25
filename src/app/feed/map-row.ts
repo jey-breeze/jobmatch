@@ -23,6 +23,7 @@ const EMPTY_SIGNALS: MatchResult['signals'] = {
     salary_match: 0,
     company_size_match: 0,
     skills_match: 0,
+    requirements_match: 0,
     recency: 0,
   },
   explanations: [],

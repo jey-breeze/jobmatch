@@ -442,6 +442,10 @@ export const FEATURE_NAMES = [
   'salary_match',
   'company_size_match',
   'skills_match',
+  // Share of the posting's stated qualifications the résumé covers — the same
+  // rows the decision card's checklist shows (src/lib/matching/requirements.ts).
+  // Neutral 0.5 when the posting has not been read or states none.
+  'requirements_match',
   'recency',
 ] as const;
 export type FeatureName = (typeof FEATURE_NAMES)[number];
@@ -486,6 +490,11 @@ export interface MatchResult {
     learned_blend: number;
     heuristic_score: number;
     llm_score?: number;
+    /**
+     * Highest score the requirements checklist allows (100 = no cap). Present
+     * once the posting has been read; see requirementsCeiling.
+     */
+    requirements_ceiling?: number;
   };
 }
 

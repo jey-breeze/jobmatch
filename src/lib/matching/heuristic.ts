@@ -31,6 +31,10 @@ export const DEFAULT_WEIGHTS: FeatureWeights = {
   salary_match: 1.3,
   company_size_match: 0.5,
   skills_match: 2.0,
+  // The heaviest factor: whether the candidate actually has what the posting
+  // asks for. Title and pay say whether they WANT the job; this says whether
+  // they can GET it, and a feed that ignores it ranks long shots as strong.
+  requirements_match: 3.5,
   recency: 0.6,
 };
 
@@ -48,6 +52,7 @@ const FEATURE_LABELS: Record<FeatureName, string> = {
   salary_match: 'Salary',
   company_size_match: 'Company size',
   skills_match: 'Skills',
+  requirements_match: 'Requirements',
   recency: 'Freshness',
 };
 

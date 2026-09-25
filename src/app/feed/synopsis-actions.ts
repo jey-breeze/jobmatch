@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
 import { claimLlmCalls, DESCRIPTION_DAILY_CALL_CAP } from '@/lib/matching/llmBudget';
 import { readPosting, type PostingRequirement } from '@/lib/jobs/read-posting';
+import { rescoreMatchesForJobs } from '@/lib/matching/score';
 
 /**
  * Why a warm-up produced nothing. Reported rather than inferred: a page with
@@ -39,6 +40,28 @@ export interface WarmResult {
  * Whether they meet the requirements is decided per user, in code, at render.
  */
 export async function warmPostings(jobIds: string[]): Promise<WarmResult> {
+  const result = await readUnreadPostings(jobIds);
+
+  // Rescore what is on screen against the requirements now on file. Runs even
+  // when this call read nothing: another user's page view may have read these
+  // postings, and this user's scores were computed before that.
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (user && jobIds.length > 0) {
+    try {
+      await rescoreMatchesForJobs(supabase, user.id, jobIds.slice(0, 24));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`[synopsis] rescore after read failed: ${message}`);
+      return { ...result, error: result.error ?? message };
+    }
+  }
+  return result;
+}
+
+async function readUnreadPostings(jobIds: string[]): Promise<WarmResult> {
   if (jobIds.length === 0) return { read: 0, skipped: 'nothing-to-read', error: null };
 
   const supabase = await createClient();

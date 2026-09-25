@@ -7,8 +7,10 @@
  */
 
 import { EDUCATION_RANK, type EducationLevel } from '@/lib/education';
-import { areaFromTitle, yearsToward } from '@/lib/experience-areas';
+import { areaFromTitle, EXPERIENCE_AREAS, yearsToward, type ExperienceArea } from '@/lib/experience-areas';
+import type { PostingRequirement } from '@/lib/jobs/read-posting';
 import { namedSkills, skillsCoverageScore } from './skills';
+import { qualificationRows, requirementsFit, type RequirementRow } from './requirements';
 import {
   DEALBREAKERS,
   SENIORITY_RANK,
@@ -337,6 +339,63 @@ export function dealbreakerFlags(
   return hits;
 }
 
+// ---------------------------------------------------------------- requirements
+
+const REQUIREMENT_KIND_SET = new Set(['credential', 'domain', 'tool']);
+const AREA_SET = new Set<string>(EXPERIENCE_AREAS);
+
+/**
+ * The posting's extracted requirements, narrowed from jsonb.
+ *
+ * The column is written by `readPosting` and its shape is trusted there, but
+ * here it arrives as `unknown`, so each entry is checked rather than cast. An
+ * entry that does not fit is dropped rather than failing the whole job.
+ */
+export function postingRequirementsFrom(requirements: unknown): PostingRequirement[] {
+  if (!Array.isArray(requirements)) return [];
+  const out: PostingRequirement[] = [];
+  for (const entry of requirements) {
+    if (!entry || typeof entry !== 'object') continue;
+    const { label, kind, area, years } = entry as Record<string, unknown>;
+    if (typeof label !== 'string' || typeof kind !== 'string' || !REQUIREMENT_KIND_SET.has(kind)) {
+      continue;
+    }
+    out.push({
+      label,
+      kind: kind as PostingRequirement['kind'],
+      area: typeof area === 'string' && AREA_SET.has(area) ? (area as ExperienceArea) : null,
+      years: typeof years === 'number' && Number.isFinite(years) ? years : null,
+    });
+  }
+  return out;
+}
+
+/**
+ * The qualification rows this job's checklist shows for this candidate.
+ *
+ * The same rows the decision card renders, built from the same shared module,
+ * so the score can never again say "strong" beside "4 of 10 met".
+ */
+export function jobQualificationRows(
+  job: Pick<ScorableJob, 'years_experience_min' | 'education_level' | 'education_equivalent_ok' | 'requirements'>,
+  { resume, resumeText }: Pick<MatchProfile, 'resume' | 'resumeText'>,
+): RequirementRow[] {
+  return qualificationRows(
+    {
+      yearsExperienceMin: job.years_experience_min ?? null,
+      educationLevel: job.education_level ?? null,
+      educationEquivalentOk: job.education_equivalent_ok ?? false,
+    },
+    {
+      yearsExperience: resume?.years_experience ?? null,
+      educationLevel: resume?.education_level ?? null,
+      experienceAreas: resume?.experience_areas,
+      resumeText,
+    },
+    postingRequirementsFrom(job.requirements),
+  );
+}
+
 // ---------------------------------------------------------------- features
 
 /** Tool/domain requirement labels from a read posting, for skill matching. */
@@ -471,6 +530,12 @@ export function extractFeatures(
     resume?.education_level,
   );
 
+  // --- requirements_match: share of the posting's qualifications covered.
+  // Neutral when there is nothing to check (posting not read yet, or it
+  // states no qualifications) — an unread posting must not look like a miss.
+  const requirements_match =
+    requirementsFit(jobQualificationRows(job, { resume, resumeText })) ?? 0.5;
+
   return {
     title_match,
     seniority_match,
@@ -482,6 +547,7 @@ export function extractFeatures(
     salary_match,
     company_size_match,
     skills_match,
+    requirements_match,
     recency,
   };
 }
