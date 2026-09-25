@@ -5,9 +5,9 @@ import { createClient } from '@/lib/supabase/server';
 import type { PostingRequirement } from '@/lib/jobs/read-posting';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
 import { applyDecisionLearning } from '@/lib/matching/learning';
-import { scoreNewJobsForUser } from '@/lib/matching/score';
+import { loadVerdicts, scoreNewJobsForUser } from '@/lib/matching/score';
 import { seedTrackerForDecision } from '@/lib/tracker/seed';
-import type { DecisionAction, MatchResult } from '@/lib/types';
+import type { DecisionAction, MatchResult, RequirementVerdict } from '@/lib/types';
 
 export interface RecordDecisionResult {
   error: string | null;
@@ -157,6 +157,12 @@ export interface JobDetail {
   requirements: PostingRequirement[];
   /** This user's match signals — the "why this matched" bars, chips, deal-breakers. */
   signals: MatchResult['signals'] | null;
+  /**
+   * This user's AI verdicts on the requirements, against their active résumé.
+   * Empty until the nightly cycle has judged this job; the checklist then
+   * falls back to word matching, exactly as the score does.
+   */
+  verdicts: RequirementVerdict[];
   /** What the posting states about itself. */
   facts: StatedFacts | null;
 }
@@ -165,6 +171,7 @@ const EMPTY_DETAIL: JobDetail = {
   synopsis: null,
   requirements: [],
   signals: null,
+  verdicts: [],
   facts: null,
 };
 
@@ -199,6 +206,18 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
     .maybeSingle();
   const signals = (match?.signals as unknown as MatchResult['signals']) ?? null;
 
+  // The same verdicts the score was computed with, so the checklist and the
+  // number can't disagree. Only those judged against the active résumé count.
+  const { data: activeResume } = await supabase
+    .from('resumes')
+    .select('id')
+    .eq('user_id', user.id)
+    .eq('is_active', true)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const verdicts = (await loadVerdicts(supabase, user.id, activeResume?.id, [jobId])).get(jobId) ?? [];
+
   // The stated facts and the description come from the same row, so they're
   // read together — the facts are cheap columns, not another round trip.
   const { data: job } = await supabase
@@ -226,6 +245,7 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
     synopsis: job?.synopsis ?? null,
     requirements: (job?.requirements as unknown as PostingRequirement[]) ?? [],
     signals,
+    verdicts,
     facts,
   };
 }

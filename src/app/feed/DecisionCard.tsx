@@ -128,7 +128,7 @@ export function DecisionCardView({
   onDecide: (action: DecisionAction, next: FeedStatus) => void;
 }) {
   const facts = detail?.facts ?? null;
-  const rows = requirementRows(facts, candidate, detail?.requirements ?? []);
+  const rows = requirementRows(facts, candidate, detail?.requirements ?? [], detail?.verdicts ?? []);
   const { met, total } = metCount(rows);
   const dims = pickDimensions(detail?.signals?.features ?? null);
   const flags = facts?.dealbreakerFlags ?? [];

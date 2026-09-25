@@ -19,6 +19,7 @@ import {
   type IngestedJob,
   type Job,
   type MatchProfile,
+  type RequirementVerdict,
   type SeniorityLevel,
 } from '@/lib/types';
 
@@ -42,6 +43,12 @@ type ScorableJob = Pick<
   dealbreaker_flags?: readonly Dealbreaker[];
   /** jsonb from `readPosting`, when the job has been read. Narrowed here. */
   requirements?: unknown;
+  /**
+   * THIS user's AI verdicts on the posting's requirements, attached by the
+   * scoring loaders (score.ts) — per user, never stored on the shared job.
+   * Absent means word matching decides every requirement.
+   */
+  user_verdicts?: readonly RequirementVerdict[];
 };
 
 const STOPWORDS = new Set([
@@ -377,7 +384,10 @@ export function postingRequirementsFrom(requirements: unknown): PostingRequireme
  * so the score can never again say "strong" beside "4 of 10 met".
  */
 export function jobQualificationRows(
-  job: Pick<ScorableJob, 'years_experience_min' | 'education_level' | 'education_equivalent_ok' | 'requirements'>,
+  job: Pick<
+    ScorableJob,
+    'years_experience_min' | 'education_level' | 'education_equivalent_ok' | 'requirements' | 'user_verdicts'
+  >,
   { resume, resumeText }: Pick<MatchProfile, 'resume' | 'resumeText'>,
 ): RequirementRow[] {
   return qualificationRows(
@@ -393,6 +403,7 @@ export function jobQualificationRows(
       resumeText,
     },
     postingRequirementsFrom(job.requirements),
+    job.user_verdicts ?? [],
   );
 }
 

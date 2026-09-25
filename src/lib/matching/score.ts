@@ -17,6 +17,7 @@ import {
   type MatchResult,
   type Profile,
   type ResumeSignal,
+  type RequirementVerdict,
   type ScoreSource,
   type ScoringState,
   type TokenAffinities,
@@ -141,7 +142,7 @@ export async function loadMatchProfile(
     supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
     supabase
       .from('resumes')
-      .select('parsed, parse_status, raw_text')
+      .select('id, parsed, parse_status, raw_text')
       .eq('user_id', userId)
       .eq('is_active', true)
       .order('created_at', { ascending: false })
@@ -170,7 +171,7 @@ export async function loadMatchProfile(
   const resumeText =
     typeof resume?.raw_text === 'string' ? resume.raw_text.toLowerCase() : null;
 
-  return { profile: profile as Profile, resume: signal, resumeText };
+  return { profile: profile as Profile, resume: signal, resumeText, resumeId: resume?.id ?? null };
 }
 
 export async function loadScoringState(
@@ -188,6 +189,55 @@ export async function loadScoringState(
     token_affinities: (data?.token_affinities as TokenAffinities | null) ?? {},
     decision_count: data?.decision_count ?? 0,
   };
+}
+
+/** Ids per `.in()` filter, so a page of uuids stays well inside URL limits. */
+const VERDICT_CHUNK = 100;
+
+/**
+ * This user's AI requirement verdicts for these jobs, by job id — only those
+ * made against the résumé that is active now.
+ *
+ * Never throws. Verdicts refine a score; they are not needed to produce one,
+ * so a failed read (including the table not existing yet, between a deploy
+ * and its migration) logs and falls back to word matching.
+ */
+export async function loadVerdicts(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  resumeId: string | null | undefined,
+  jobIds: readonly string[],
+): Promise<Map<string, RequirementVerdict[]>> {
+  const out = new Map<string, RequirementVerdict[]>();
+  if (!resumeId || jobIds.length === 0) return out;
+
+  for (let i = 0; i < jobIds.length; i += VERDICT_CHUNK) {
+    const { data, error } = await supabase
+      .from('requirement_verdicts')
+      .select('job_id, verdicts')
+      .eq('user_id', userId)
+      .eq('resume_id', resumeId)
+      .in('job_id', jobIds.slice(i, i + VERDICT_CHUNK));
+    if (error) {
+      console.error(`[score] requirement verdicts unavailable for ${userId}: ${error.message}`);
+      return out;
+    }
+    for (const row of data ?? []) {
+      if (Array.isArray(row.verdicts)) {
+        out.set(row.job_id, row.verdicts as unknown as RequirementVerdict[]);
+      }
+    }
+  }
+  return out;
+}
+
+/** The job with this user's verdicts attached, for extractFeatures. */
+function withVerdicts<T extends object>(
+  job: T & { id: string },
+  verdicts: Map<string, RequirementVerdict[]>,
+): T & { id: string; user_verdicts?: RequirementVerdict[] } {
+  const own = verdicts.get(job.id);
+  return own ? { ...job, user_verdicts: own } : job;
 }
 
 // ---------------------------------------------------------------- scoring runs
@@ -251,6 +301,13 @@ export async function scoreNewJobsForUser(
   if (pickError) throw new Error(`Failed to pick jobs to score: ${pickError.message}`);
   if (!pending || pending.length === 0) return 0;
 
+  const verdicts = await loadVerdicts(
+    supabase,
+    userId,
+    matchProfile.resumeId,
+    pending.map((j) => j.id),
+  );
+
   // Heuristic-score everything first — cheap, deterministic, no I/O — then gate
   // the expensive LLM refinement to the most promising candidates, and only as
   // many as today's per-user budget grants. Without this, one account can spend
@@ -277,7 +334,12 @@ export async function scoreNewJobsForUser(
     const coldStart = llmEligible.has(job.id)
       ? await scoreJobWithLlm(job as unknown as Job, matchProfile)
       : null;
-    const result = computeMatch(job as unknown as Job, matchProfile, state, coldStart);
+    const result = computeMatch(
+      withVerdicts(job as unknown as Job, verdicts),
+      matchProfile,
+      state,
+      coldStart,
+    );
     rows.push({
       user_id: userId,
       job_id: job.id,
@@ -380,6 +442,12 @@ export async function rescoreExistingMatches(
     if (!matches || matches.length === 0) break;
 
     const lastId = matches[matches.length - 1].job_id;
+    const verdicts = await loadVerdicts(
+      supabase,
+      userId,
+      matchProfile.resumeId,
+      matches.map((m) => m.job_id),
+    );
 
     const rows = [];
     for (const m of matches) {
@@ -392,7 +460,7 @@ export async function rescoreExistingMatches(
           ? { score: prior.llm_score, reasoning: '' }
           : null;
 
-      const result = computeMatch(job, matchProfile, state, coldStart);
+      const result = computeMatch(withVerdicts(job, verdicts), matchProfile, state, coldStart);
 
       // Writing back a row that did not change is most of the cost of a
       // rescore: measured at 400 matches, reads took ~2s and writing the
@@ -464,6 +532,8 @@ export async function rescoreMatchesForJobs(
     .in('job_id', jobIds);
   if (readError) throw new Error(`Failed to read matches for rescore: ${readError.message}`);
 
+  const verdicts = await loadVerdicts(supabase, userId, matchProfile.resumeId, jobIds);
+
   const rows = [];
   for (const m of matches ?? []) {
     const job = m.jobs as unknown as Job | null;
@@ -473,7 +543,7 @@ export async function rescoreMatchesForJobs(
     const coldStart =
       typeof prior?.llm_score === 'number' ? { score: prior.llm_score, reasoning: '' } : null;
 
-    const result = computeMatch(job, matchProfile, state, coldStart);
+    const result = computeMatch(withVerdicts(job, verdicts), matchProfile, state, coldStart);
     if (m.score === result.score && sameSignals(m.signals, result.signals)) continue;
 
     rows.push({
