@@ -454,10 +454,12 @@ function startTailor(jobId: string) {
 let placeNotice: Notice | null = null;
 
 /**
- * Put the tailored résumé on the job site's own page (dropchip.ts), where it
- * can be attached to the application's résumé field or dragged onto an upload
- * box. activeTab covers the tab the icon was clicked on. The popup then closes
- * so the page is in reach.
+ * Attach the tailored résumé to the application on the job site's own page
+ * (dropchip.ts): one click puts it in the résumé field, and a card on the
+ * page confirms where it went. Where there's no clear résumé field yet, the
+ * card stays so it can be attached from the form or dragged onto an upload
+ * box. activeTab covers the tab the icon was clicked on. The popup then
+ * closes so the page is in reach.
  */
 async function placeOnPage(job: Extract<TailorJob, { status: 'done' }>) {
   try {
@@ -466,7 +468,7 @@ async function placeOnPage(job: Extract<TailorJob, { status: 'done' }>) {
     await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       func: showDropChip,
-      args: [{ data: job.data, filename: job.filename, mime: job.mime }],
+      args: [{ data: job.data, filename: job.filename, mime: job.mime, attachNow: true }],
     });
     window.close();
   } catch (error) {
@@ -540,10 +542,10 @@ function tailorSection(saved: CaptureSaved): HTMLElement {
           h(
             'div',
             { class: 'row' },
-            button('Use it on this page', () => void placeOnPage(done)),
+            button('Attach to this application', () => void placeOnPage(done)),
             button('Download', () => download(done), 'secondary'),
           ),
-          h('p', { class: 'muted small' }, 'Puts it on the job site, ready to attach to the application.'),
+          h('p', { class: 'muted small' }, 'Puts it straight into the application’s résumé field on this page.'),
         )
       : null,
     done && placeNotice ? notice(placeNotice) : null,

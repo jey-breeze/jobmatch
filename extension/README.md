@@ -85,10 +85,12 @@ Once a job is saved, **Tailored résumé** offers PDF or Word and a light
 polish or full rewrite (both remembered). **Tailor my résumé** takes about a
 minute. The background worker runs it (`src/tailor-jobs.ts`), not the popup,
 so closing the popup doesn't cancel it; the finished file waits in session
-storage. **Use it on this page** puts a card on the job site: **Attach to
-this application** drops the file into the form's résumé field (tested on
-Greenhouse, Lever and Ashby), or drag the card onto an upload box, or
-**Download** it. Nothing is ever submitted for you. The popup also recognises a
+storage. **Attach to this application** drops the file straight into the
+form's résumé field (tested on Greenhouse, Lever and Ashby), in one click, and
+a card on the page says which field it went into. Where the page has no clear
+résumé field yet (the posting rather than its form), the card stays instead:
+attach from it once the form is open, drag it onto an upload box, or
+**Download** the file. Nothing is ever submitted for you. The popup also recognises a
 posting's application page (`/apply`, `/application`) as the same job. Accounts on the beta plan are told it's part
 of Pro; someone with no résumé on file gets a link to upload one. To try it on
 your own account: `npm run grant-plan -- you@example.com pro` at the repo root.
@@ -159,7 +161,7 @@ With `s=connected`, two more parameters pick the rest of the flow:
 - `tailor=done | upgrade | no_resume | failed`: what a tailor ends in (the
   harness plays the background worker, with a short wait).
 - `form=1`: a mock application with Resume/CV and Cover letter fields, for
-  trying **Use it on this page** and **Attach**, plus contact, location,
+  trying **Attach to this application**, plus contact, location,
   eligibility, self-identification, company, password and free-text fields
   for **Fill in my details** (the last three must stay empty, and so must the
   email that's already typed in).

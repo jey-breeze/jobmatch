@@ -3,8 +3,13 @@
  *
  * Injected on click (`activeTab` + `scripting`, like collect.ts), so it must be
  * self-contained: no imports, no module scope. It adds a small card in the
- * corner of the page, inside a shadow root so the site's styles can't reach it,
- * with three ways to get the file into the application:
+ * corner of the page, inside a shadow root so the site's styles can't reach it.
+ *
+ * One click: the popup's **Attach to this application** injects this with
+ * `attachNow`, so the file goes straight into the résumé field and the card
+ * only confirms where it went. When the page has no résumé field yet (the
+ * posting rather than its form) or none clearly is one, the card stays with
+ * three ways to get the file in:
  *
  * - **Attach to this application** puts the file into the page's résumé upload
  *   field directly. It picks the field whose label or surroundings say résumé
@@ -27,11 +32,13 @@ export interface DropChipFile {
   data: string;
   filename: string;
   mime: string;
+  /** Attach on arrival, so one click in the popup does it. */
+  attachNow?: boolean;
 }
 
 export type AttachOutcome = { attached: true; field: string } | { attached: false; reason: 'none' | 'unclear' };
 
-export function showDropChip(input: DropChipFile): { ok: true } {
+export function showDropChip(input: DropChipFile): { ok: true; outcome: AttachOutcome | null } {
   const HOST_ID = 'weave-dropchip';
   document.getElementById(HOST_ID)?.remove();
 
@@ -161,12 +168,26 @@ export function showDropChip(input: DropChipFile): { ok: true } {
     if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy';
   });
 
-  root.querySelector('.attach')?.addEventListener('click', () => {
-    const outcome = attach();
-    if (outcome.attached) say(`Attached. Check it shows under “${outcome.field}” before you submit.`, 'ok');
-    else if (outcome.reason === 'none') say('No upload field on this page yet. Open the application form, or drag the card onto it.', 'warn');
-    else say('Couldn’t tell which field is the résumé. Drag the card onto the right upload box.', 'warn');
-  });
+  const hint = root.querySelector('.hint') as HTMLElement;
+  const attachButton = root.querySelector('.attach') as HTMLElement;
+  const title = root.querySelector('.title') as HTMLElement;
+  const report = (outcome: AttachOutcome) => {
+    if (outcome.attached) {
+      // Done: the card becomes a receipt. Download stays as a spare copy.
+      title.textContent = 'Résumé attached';
+      hint.hidden = true;
+      attachButton.remove();
+      say(`Added to “${outcome.field}”. Check it shows there before you submit.`, 'ok');
+    } else if (outcome.reason === 'none') {
+      // The message says what to do; the general hint would repeat it.
+      hint.hidden = true;
+      say('No upload field on this page yet. Open the application form and attach from there, or drag this card onto it.', 'warn');
+    } else {
+      hint.hidden = true;
+      say('Couldn’t tell which field is the résumé. Drag this card onto the right upload box.', 'warn');
+    }
+  };
+  attachButton.addEventListener('click', () => report(attach()));
 
   const url = URL.createObjectURL(file);
   const link = root.querySelector('.download') as HTMLAnchorElement;
@@ -179,5 +200,7 @@ export function showDropChip(input: DropChipFile): { ok: true } {
   });
 
   document.documentElement.append(host);
-  return { ok: true };
+  const outcome = input.attachNow ? attach() : null;
+  if (outcome) report(outcome);
+  return { ok: true, outcome };
 }
