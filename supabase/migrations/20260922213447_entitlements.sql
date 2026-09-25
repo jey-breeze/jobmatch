@@ -71,11 +71,10 @@ begin
 end;
 $$;
 
--- Revoke from public AND anon: Supabase's default privileges grant execute on
--- new functions to anon directly, and revoking from public alone does not
--- remove that. anon must not reach this function, because for an unauthenticated
--- caller auth.uid() is null and the self-claim guard is skipped.
+-- As applied this revoked from public only. Supabase's default privileges
+-- grant execute on new functions to anon directly, so that left anon able to
+-- call it. The anon revoke was run by hand straight after, and
+-- 20260924235222_record_hand_applied_changes restates it.
 revoke all on function public.claim_entitlement(uuid, text, text, integer, integer) from public;
-revoke all on function public.claim_entitlement(uuid, text, text, integer, integer) from anon;
 grant execute on function public.claim_entitlement(uuid, text, text, integer, integer) to authenticated;
 grant execute on function public.claim_entitlement(uuid, text, text, integer, integer) to service_role;

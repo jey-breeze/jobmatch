@@ -13,7 +13,7 @@ import type { Database } from '@/lib/db';
  *    (bucket policy "own resume objects delete").
  * 2. `delete_my_account()`: the jobs only this user captured with the browser
  *    extension, then the auth user, which cascades to every user-owned table.
- *    See migration 20260926000200_delete_my_account.
+ *    See migration 20260924192247_delete_my_account.
  *
  * Files first, so a failure leaves the account intact rather than an account
  * whose files are gone, or files nobody can reach. If step 2 fails after step

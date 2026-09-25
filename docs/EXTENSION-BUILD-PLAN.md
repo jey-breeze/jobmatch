@@ -274,7 +274,7 @@ interpretation, and the server re-runs `interpretPage` — so extraction improve
 deploying Weave, not by shipping an extension update through store review.
 
 ### Step 1.2 — Add an `extension` job source (migration) ✅
-**Built.** Migration `20260924000100_extension_job_source` adds `'extension'` to
+**Built.** Migration `20260924015606_extension_job_source` adds `'extension'` to
 the `job_source_type` enum. That enum is both a job's **origin**
 (`jobs.source_type`) and a runnable feed's **type** (`job_sources.type`), and
 there is no extension feed, so a check constraint (`job_sources_type_is_a_feed`)
@@ -364,7 +364,7 @@ no_company`, 401/400/413/500 otherwise. Differences from the sketch above:
   preview and strong count (`applyPanelFilters`), `getIndexSize`, and the
   `onboarding_counts` RPC. The capturing user's own `job_matches` row is the
   only way a captured job reaches a feed.
-- **Migration `20260924000200_captured_jobs_private`** (applied live):
+- **Migration `20260924023824_captured_jobs_private`** (applied live):
   `ingest_jobs` replaces a capture with the feed's data when a feed later finds
   the same fingerprint (otherwise a private capture would hide a real listing
   from everyone), and a capture landing on a feed's row leaves it untouched (no
@@ -499,7 +499,7 @@ nothing; an agency board stays blocked.
 **Built.** One change from the sketch: a **queue table**, not a pending
 `companies` row. Discovery skips any board that already has a companies row
 (`existingSlugs`), so an unvalidated row would never be checked.
-- **Migration `20260924000300_board_candidates`** (applied live):
+- **Migration `20260924034646_board_candidates`** (applied live):
   `'extension'` in `company_discovery_source`; `board_candidates (ats_platform,
   ats_slug, first_seen_at, captures)`, service-role only, limited to
   greenhouse / lever / ashby and slug-shaped names; `queue_board_candidate`
@@ -545,7 +545,7 @@ employers and `/job/` URLs; a Workday capture on an unknown tenant becomes a
 candidate and, once promoted, a shared source.
 
 **Built.** `src/lib/ingestion/adapters/workday.ts`, source type `workday`
-(migration `20260924000400_workday_source`, applied live).
+(migration `20260924035816_workday_source`, applied live).
 - Config: `site_url` (the careers site, or any posting on it), optional
   `company_name` and `search`. Lists newest first, 20 per request (Workday
   rejects more), up to the runner's per-source limit, then reads each posting
@@ -617,7 +617,7 @@ unchanged** (this module is shared).
 
 **Built.** Two changes from the sketch:
 - **A `user_plans` table, not `profiles.plan`** (migration
-  `20260924000600_user_plans`, applied live). Users update their own
+  `20260924043907_user_plans`, applied live). Users update their own
   `profiles` row from Settings, so a plan column there would have been
   theirs to set. `user_plans (user_id, plan, granted_at, note)`: users can
   read their own row, only the service role writes (verified: a signed-in
@@ -837,7 +837,7 @@ is required, not optional, for autofill to have a reliable source.
 **Acceptance.** The user fills it once; the endpoint can return it (scoped to the
 token's user) for the extension to use.
 
-**Built.** Migration `20260925000100_application_profiles` (applied live):
+**Built.** Migration `20260924073003_application_profiles` (applied live):
 `application_profiles`, one row per user (RLS: own select, insert, update;
 verified a user can't write another's row): first, last and preferred name,
 pronouns, email, phone, city, region, country, postal code, LinkedIn, GitHub,
@@ -935,7 +935,7 @@ a request id, token auth, the rate limit, and a catch-all 500.
   doesn't raise them), per hour: 60 saves, 12 tailors, 120 tracker changes,
   600 reads (`me`, `profile`). Set far above real use, so only a runaway
   script or a leaked token meets them. Counted in Postgres (migration
-  `20260926000100_extension_rate_limits`, applied live): one row per (user,
+  `20260924185616_extension_rate_limits`, applied live): one row per (user,
   bucket), a fixed window opened by the first request, updated atomically by
   `hit_extension_rate_limit` (service role only; RLS on, no policies). Over
   the limit: 429 `rate_limited`, `Retry-After`, and a message saying how long
@@ -999,7 +999,7 @@ says it's being set up. Set it before submitting to any store.
 **Delete account** (the policy's way to delete your data): Settings →
 Account. Type your email to enable the button; Weave removes the résumé files
 from Storage, then `delete_my_account()` (migration
-`20260926000200_delete_my_account`, applied live) deletes the jobs only this
+`20260924192247_delete_my_account`, applied live) deletes the jobs only this
 user captured with the extension and the auth user, which cascades to every
 user-owned table (all 21 checked). Signed out and sent to the login page with
 a confirmation. CLAUDE.md's append-only rule on `decisions` now names this as

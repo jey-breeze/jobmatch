@@ -60,14 +60,10 @@ missed (1,111 boards never fetched, 543 two to seven days behind on
 (PR 0, built), then close a job only when its own board was fetched and no
 longer lists it.
 
-**Migration history gap.** 32 migrations were applied directly through the
-Supabase MCP between 2026-08-19 and 2026-08-25 and are **not** in
-`supabase/migrations/`. The live schema is therefore ahead of the tracked
-migrations for that window. Exporting them (dumping the applied DDL back into
-timestamped files) would let a fresh environment be rebuilt from the repo
-alone; it's on the launch list as a say-go item. The coach's own migrations
-(`20260921000100`–`20260921000400`) are all in the repo; this gap predates the
-coach.
+**Migration history.** Closed on 2026-09-24. `supabase/migrations/` now holds
+exactly what ran on live, named by the versions live recorded, and a rebuild on
+a throwaway branch matched live. Keep it that way with the rules in
+`docs/MIGRATIONS.md`, and rerun its rebuild test now and then.
 
 ---
 

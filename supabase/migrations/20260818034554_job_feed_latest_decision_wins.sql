@@ -12,7 +12,9 @@
 -- existing 'approve' action) -- it does not undo the learning-weight nudge
 -- the original 'applied' decision already applied; only future status.
 
-create or replace view public.job_feed with (security_invoker = on) as
+-- As applied, this dropped security_invoker; the next migration
+-- (restore_job_feed_security_invoker) puts it back.
+create or replace view public.job_feed as
 with latest as (
   select distinct on (d.user_id, d.job_id)
     d.user_id,

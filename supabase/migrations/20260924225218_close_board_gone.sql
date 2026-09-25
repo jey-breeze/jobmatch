@@ -63,3 +63,5 @@ $function$;
 
 revoke all on function public.close_board_gone(uuid, boolean, integer) from public, anon, authenticated;
 grant execute on function public.close_board_gone(uuid, boolean, integer) to service_role;
+
+notify pgrst, 'reload schema';
