@@ -11,6 +11,7 @@ import {
 import { dealbreakerFlags } from '@/lib/matching/features';
 import { extractJobFacts } from './job-facts';
 import { fingerprint, storableText } from './normalize';
+import { gatedFetch, RateGate, realClock, runPool, Semaphore, type Clock } from './pool';
 import { ADAPTERS, getAdapter } from './registry';
 
 /**
@@ -50,6 +51,12 @@ export interface IngestSourceResult {
   close?: BoardClose;
   /** The board no longer exists; `close` reports its jobs closing. */
   gone?: boolean;
+  /** The source's type, which is also its platform pool. */
+  type?: string;
+  /** Time spent fetching the board, including any wait for its rate slot. */
+  fetchMs?: number;
+  /** Time spent writing its postings and run status, including any wait for a write lane. */
+  writeMs?: number;
 }
 
 // ---------------------------------------------------------------- failures
@@ -177,6 +184,73 @@ export interface GlobalIngestRun {
   notReached: number;
   /** Boards skipped because they're backing off after failures (next_due_at). */
   deferred: number;
+  /** Per-platform request counts and rates, when the run used pools. */
+  platforms?: PlatformStats[];
+  /** Average wait for a database write lane, when the run used pools. */
+  avgLaneWaitMs?: number;
+}
+
+/** How fast one platform's boards are fetched, and by how many workers. */
+export interface PlatformRate {
+  /** Requests a second the platform is asked. */
+  perSecond: number;
+  /** Boards in flight at once. Enough to keep the rate busy while boards write. */
+  workers: number;
+}
+
+/**
+ * Starting rates (docs/INGEST-PLAN.md, PR 4, decided 2026-09-25). They rise
+ * toward 4, 3 and 1 a second only after a week with no 429s, through the
+ * INGEST_RATES variable rather than a code change.
+ */
+export const DEFAULT_PLATFORM_RATES: Record<string, PlatformRate> = {
+  greenhouse: { perSecond: 2, workers: 6 },
+  ashby: { perSecond: 1.5, workers: 5 },
+  lever: { perSecond: 0.5, workers: 2 },
+};
+
+/** A global source of any other type is fetched gently. */
+export const FALLBACK_PLATFORM_RATE: PlatformRate = { perSecond: 0.5, workers: 1 };
+
+/** Boards writing to the database at once, across every platform. */
+export const DEFAULT_WRITE_LANES = 3;
+
+export interface PlatformStats {
+  type: string;
+  boards: number;
+  requests: number;
+  throttled: number;
+  /** The rate at the end of the run: halved once per 429. */
+  perSecond: number;
+  /** Stopped early after repeated 429s. */
+  tripped: boolean;
+  /** Average wait for a request slot: time the rate, not the board, cost. */
+  avgSlotWaitMs: number;
+}
+
+/**
+ * Parses INGEST_RATES, e.g. `greenhouse=4,ashby=3,lever=1`, over the defaults.
+ * Workers scale with a raised rate so the pool can keep up. Anything
+ * unreadable is ignored with the reason, so a typo can't stop the ingest.
+ */
+export function parsePlatformRates(
+  value: string | undefined,
+  defaults: Record<string, PlatformRate> = DEFAULT_PLATFORM_RATES,
+): { rates: Record<string, PlatformRate>; ignored: string[] } {
+  const rates: Record<string, PlatformRate> = { ...defaults };
+  const ignored: string[] = [];
+  for (const part of (value ?? '').split(',').map((p) => p.trim()).filter(Boolean)) {
+    const [type, raw] = part.split('=').map((p) => p.trim());
+    const perSecond = Number(raw);
+    if (!type || !isJobSourceType(type) || !(perSecond > 0) || perSecond > 20) {
+      ignored.push(part);
+      continue;
+    }
+    const base = defaults[type] ?? FALLBACK_PLATFORM_RATE;
+    const workers = Math.max(base.workers, Math.ceil((base.workers * perSecond) / base.perSecond));
+    rates[type] = { perSecond, workers };
+  }
+  return { rates, ignored };
 }
 
 /**
@@ -195,7 +269,21 @@ export interface GlobalIngestRun {
  */
 export async function runIngestionForGlobalSources(
   supabase: SupabaseClient<Database>,
-  opts?: { limitPerSource?: number; deadline?: number; now?: () => number; closeMode?: CloseMode },
+  opts?: {
+    limitPerSource?: number;
+    deadline?: number;
+    now?: () => number;
+    closeMode?: CloseMode;
+    /**
+     * Fetch several boards at once, one pool per platform (PR 4). Without it
+     * boards run one at a time, as the Vercel path and older callers expect.
+     */
+    platforms?: Record<string, PlatformRate>;
+    writeLanes?: number;
+    /** Paces the rate gates; tests pass a fake one. */
+    clock?: Clock;
+    fetch?: typeof fetch;
+  },
 ): Promise<GlobalIngestRun> {
   const limitPerSource = opts?.limitPerSource ?? DEFAULT_LIMIT_PER_SOURCE;
   const now = opts?.now ?? Date.now;
@@ -225,12 +313,63 @@ export async function runIngestionForGlobalSources(
   const startedAt = now();
   const due = sources.filter((s) => !s.next_due_at || Date.parse(s.next_due_at) <= startedAt);
 
-  const results: IngestSourceResult[] = [];
-  for (const source of due) {
-    if (opts?.deadline !== undefined && now() >= opts.deadline) break;
-    results.push(await runOneSource(supabase, source, limitPerSource, { closeMode: opts?.closeMode ?? 'off' }));
+  const closeMode = opts?.closeMode ?? 'off';
+  const pastDeadline = () => opts?.deadline !== undefined && now() >= opts.deadline;
+
+  if (!opts?.platforms) {
+    const results: IngestSourceResult[] = [];
+    for (const source of due) {
+      if (pastDeadline()) break;
+      results.push(await runOneSource(supabase, source, limitPerSource, { closeMode }));
+    }
+    return { results, notReached: due.length - results.length, deferred: sources.length - due.length };
   }
-  return { results, notReached: due.length - results.length, deferred: sources.length - due.length };
+
+  // One pool per platform, all at once. Each keeps the oldest-first order
+  // within its platform, is paced by its own rate gate, and stops starting
+  // boards at the deadline or when its gate trips. Writes share a few lanes
+  // across every pool, so the database sees at most that many boards at once.
+  const clock = opts.clock ?? realClock;
+  const lanes = new Semaphore(opts.writeLanes ?? DEFAULT_WRITE_LANES, clock);
+  const writeLane = <T>(fn: () => Promise<T>) => lanes.run(fn);
+  const byType = new Map<string, JobSourceRow[]>();
+  for (const source of due) {
+    const list = byType.get(source.type) ?? [];
+    list.push(source);
+    byType.set(source.type, list);
+  }
+
+  const pools = [...byType].map(async ([type, boards]) => {
+    const rate = opts.platforms?.[type] ?? FALLBACK_PLATFORM_RATE;
+    const gate = new RateGate(rate.perSecond, { clock });
+    const boardFetch = gatedFetch(gate, opts.fetch ?? fetch, { clock });
+    const results = await runPool(
+      boards,
+      rate.workers,
+      (source) => runOneSource(supabase, source, limitPerSource, { closeMode, fetch: boardFetch, writeLane }),
+      () => pastDeadline() || gate.tripped,
+    );
+    const stats: PlatformStats = {
+      type,
+      boards: results.length,
+      requests: gate.requests,
+      throttled: gate.throttled,
+      perSecond: gate.perSecond,
+      tripped: gate.tripped,
+      avgSlotWaitMs: gate.requests ? Math.round(gate.waitedMs / gate.requests) : 0,
+    };
+    return { results, stats };
+  });
+
+  const done = await Promise.all(pools);
+  const results = done.flatMap((d) => d.results);
+  return {
+    results,
+    notReached: due.length - results.length,
+    deferred: sources.length - due.length,
+    platforms: done.map((d) => d.stats),
+    avgLaneWaitMs: results.length ? Math.round(lanes.waitedMs / results.length) : 0,
+  };
 }
 
 // PostgREST caps a response at 1000 rows regardless of table size — an
@@ -330,10 +469,19 @@ export async function runOneSource(
   supabase: SupabaseClient<Database>,
   source: JobSourceRow,
   limitPerSource: number,
-  opts?: { closeMode?: CloseMode },
+  opts?: {
+    closeMode?: CloseMode;
+    /** The fetch the adapter uses; the global pools pass a rate-gated one. */
+    fetch?: typeof fetch;
+    /** Runs the board's database writes; the global pools cap how many at once. */
+    writeLane?: <T>(fn: () => Promise<T>) => Promise<T>;
+  },
 ): Promise<IngestSourceResult> {
   const runAt = new Date().toISOString();
   const closeMode = opts?.closeMode ?? 'off';
+  const writeLane = opts?.writeLane ?? (<T>(fn: () => Promise<T>) => fn());
+  const started = Date.now();
+  let fetchMs: number | undefined;
   let adapter: JobSourceAdapter | null = null;
 
   try {
@@ -349,39 +497,53 @@ export async function runOneSource(
     const ingested = await adapter.fetchJobs(config, {
       limit: limitPerSource,
       since: source.last_run_at ?? undefined,
-      fetch,
+      fetch: opts?.fetch ?? fetch,
     });
+    fetchMs = Date.now() - started;
+    const wholeBoard = adapter.listsWholeBoard;
 
     const fetched = ingested.length;
     const { insert, touch } = splitForCap(ingested, limitPerSource);
-    const companyId = await companyIdForSource(supabase, source.id);
-    const inserted = await upsertJobs(supabase, insert, companyId);
-    const refreshed = await touchJobs(supabase, touch, companyId);
+    const { inserted, close } = await writeLane(async () => {
+      const companyId = await companyIdForSource(supabase, source.id);
+      const inserted = await upsertJobs(supabase, insert, companyId);
+      const refreshed = await touchJobs(supabase, touch, companyId);
 
-    // Every write succeeded, so the listing is trustworthy: close what it no
-    // longer includes. A close failure is reported but doesn't fail the board;
-    // its postings were written, and the next run tries the close again.
-    const close =
-      closeMode !== 'off' && source.user_id === null && adapter.listsWholeBoard
-        ? await closeUnlisted(supabase, source.id, listedFingerprints(ingested), closeMode)
-        : undefined;
+      // Every write succeeded, so the listing is trustworthy: close what it no
+      // longer includes. A close failure is reported but doesn't fail the board;
+      // its postings were written, and the next run tries the close again.
+      const close =
+        closeMode !== 'off' && source.user_id === null && wholeBoard
+          ? await closeUnlisted(supabase, source.id, listedFingerprints(ingested), closeMode)
+          : undefined;
 
-    await recordRun(supabase, source.id, {
-      last_run_at: runAt,
-      last_run_status: 'ok',
-      last_run_message:
-        `Fetched ${fetched}, inserted ${inserted} new.` +
-        (touch.length ? ` ${refreshed} of ${touch.length} past the cap kept open.` : '') +
-        (close ? ` ${closeSummary(close)}` : ''),
-      last_run_job_count: inserted,
-      last_success_at: runAt,
-      last_listed_count: fetched,
-      fail_streak: 0,
-      first_error_at: null,
-      next_due_at: null,
+      await recordRun(supabase, source.id, {
+        last_run_at: runAt,
+        last_run_status: 'ok',
+        last_run_message:
+          `Fetched ${fetched}, inserted ${inserted} new.` +
+          (touch.length ? ` ${refreshed} of ${touch.length} past the cap kept open.` : '') +
+          (close ? ` ${closeSummary(close)}` : ''),
+        last_run_job_count: inserted,
+        last_success_at: runAt,
+        last_listed_count: fetched,
+        fail_streak: 0,
+        first_error_at: null,
+        next_due_at: null,
+      });
+      return { inserted, close };
     });
 
-    return { sourceId: source.id, name: source.name, fetched, inserted, ...(close ? { close } : {}) };
+    return {
+      sourceId: source.id,
+      name: source.name,
+      type: source.type,
+      fetched,
+      inserted,
+      fetchMs,
+      writeMs: Date.now() - started - fetchMs,
+      ...(close ? { close } : {}),
+    };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     const status = err instanceof FetchError ? err.status : undefined;
@@ -391,31 +553,36 @@ export async function runOneSource(
     const gone = isGone(classifyFailure(err), streak, firstErrorAt, runMs);
 
     // A board confirmed gone has its jobs closed (reported only, in shadow).
-    const close =
-      gone && closeMode !== 'off' && source.user_id === null && adapter?.listsWholeBoard
-        ? await closeGone(supabase, source.id, closeMode)
-        : undefined;
+    const close = await writeLane(async () => {
+      const close =
+        gone && closeMode !== 'off' && source.user_id === null && adapter?.listsWholeBoard
+          ? await closeGone(supabase, source.id, closeMode)
+          : undefined;
 
-    await recordRun(supabase, source.id, {
-      last_run_at: runAt,
-      last_run_status: 'error',
-      last_run_message: gone
-        ? `${message} Board gone: failing since ${firstErrorAt.slice(0, 10)} (${streak} runs).` +
-          (close ? ` ${goneSummary(close)}` : '')
-        : message,
-      last_run_job_count: 0,
-      fail_streak: streak,
-      first_error_at: firstErrorAt,
-      next_due_at: gone
-        ? daysLater(runMs, GONE_RECHECK_DAYS)
-        : backoffDays(streak) > 0
-          ? daysLater(runMs, backoffDays(streak))
-          : null,
+      await recordRun(supabase, source.id, {
+        last_run_at: runAt,
+        last_run_status: 'error',
+        last_run_message: gone
+          ? `${message} Board gone: failing since ${firstErrorAt.slice(0, 10)} (${streak} runs).` +
+            (close ? ` ${goneSummary(close)}` : '')
+          : message,
+        last_run_job_count: 0,
+        fail_streak: streak,
+        first_error_at: firstErrorAt,
+        next_due_at: gone
+          ? daysLater(runMs, GONE_RECHECK_DAYS)
+          : backoffDays(streak) > 0
+            ? daysLater(runMs, backoffDays(streak))
+            : null,
+      });
+      return close;
     });
 
     return {
       sourceId: source.id,
       name: source.name,
+      type: source.type,
+      ...(fetchMs !== undefined ? { fetchMs } : {}),
       fetched: 0,
       inserted: 0,
       error: message,
@@ -616,7 +783,7 @@ async function touchJobs(
   jobs: IngestedJob[],
   companyId: string | null,
 ): Promise<number> {
-  const fingerprints = [...new Set(jobs.filter((j) => j.title?.trim() && j.company?.trim()).map(fingerprint))];
+  const fingerprints = [...new Set(jobs.filter((j) => j.title?.trim() && j.company?.trim()).map(fingerprint))].sort();
   let touched = 0;
   for (let i = 0; i < fingerprints.length; i += TOUCH_BATCH) {
     const { data, error } = await supabase.rpc('touch_jobs', {
@@ -664,7 +831,10 @@ export async function upsertJobs(
   // batch, so text is cleaned here, after fingerprinting (a hash, unaffected).
   const text = (v: string | null) => (v === null ? null : storableText(v));
 
-  const rows: IngestJobRow[] = Array.from(byFingerprint.entries()).map(([fp, job]) => ({
+  // Sorted by fingerprint so boards writing at once lock shared rows in the
+  // same order and can't deadlock each other.
+  const entries = [...byFingerprint.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const rows: IngestJobRow[] = entries.map(([fp, job]) => ({
     fingerprint: fp,
     source_type: job.source_type,
     source_name: text(job.source_name),

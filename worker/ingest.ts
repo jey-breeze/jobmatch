@@ -9,15 +9,19 @@
  * deliberately NOT here — new jobs land unscored and the webapp scores them
  * per-user (CLAUDE.md: matching is the webapp's job).
  *
- * Runs in GitHub Actions on a daily cron, inside a time budget: boards go
+ * Runs in GitHub Actions twice a day, inside a time budget: boards go
  * oldest-fetched first and none starts after INGEST_BUDGET_MIN, so the run
  * ends before the workflow's timeout and the next run continues where this one
- * stopped (docs/INGEST-PLAN.md, PR 0).
+ * stopped (docs/INGEST-PLAN.md, PR 0). Each platform's boards are fetched
+ * several at once at a fixed rate, with a few database write lanes shared
+ * between them (PR 4).
  */
 
+import { percentile } from '@/lib/ingestion/pool';
 import {
   coverageHealth,
   parseCloseMode,
+  parsePlatformRates,
   reconcileOpenJobs,
   reconcileUnownedJobs,
   runIngestionForGlobalSources,
@@ -49,6 +53,16 @@ const RECONCILE_GRACE_MIN = 1.5;
  * repository variable in GitHub.
  */
 const CLOSE_MODE = parseCloseMode(process.env.INGEST_CLOSE_MODE);
+
+/**
+ * Requests a second per platform, over DEFAULT_PLATFORM_RATES, e.g.
+ * `greenhouse=4,ashby=3,lever=1`. Set by the INGEST_RATES repository variable,
+ * so the rates rise without a deploy once a week passes with no 429s.
+ */
+const RATES = parsePlatformRates(process.env.INGEST_RATES);
+
+/** Boards writing to the database at once. */
+const WRITE_LANES = Number(process.env.INGEST_WRITE_LANES ?? 3);
 
 /**
  * The run goes red (exit 1) when more than this share of healthy boards had
@@ -91,13 +105,42 @@ async function main(): Promise<void> {
 
   await drainCapturedBoards(supabase);
 
+  for (const part of RATES.ignored) console.error(`[ingest] INGEST_RATES: ignored "${part}"`);
+  const rateList = Object.entries(RATES.rates)
+    .map(([type, r]) => `${type} ${r.perSecond}/s x${r.workers}`)
+    .join(', ');
   console.log(
-    `[ingest] fetching global sources, oldest first, until ${new Date(deadline).toISOString()}; closing: ${CLOSE_MODE}…`,
+    `[ingest] fetching global sources, oldest first, until ${new Date(deadline).toISOString()}; ` +
+      `closing: ${CLOSE_MODE}; rates: ${rateList}; ${WRITE_LANES} write lanes…`,
   );
-  const { results, notReached, deferred } = await runIngestionForGlobalSources(supabase, {
+  const { results, notReached, deferred, platforms, avgLaneWaitMs } = await runIngestionForGlobalSources(supabase, {
     deadline,
     closeMode: CLOSE_MODE,
+    platforms: RATES.rates,
+    writeLanes: WRITE_LANES,
   });
+
+  for (const p of platforms ?? []) {
+    const own = results.filter((r) => r.type === p.type);
+    const ms = (values: Array<number | undefined>, pct: number) => {
+      const v = percentile(values.filter((x): x is number => x !== undefined), pct);
+      return v === null ? '-' : `${(v / 1000).toFixed(2)}s`;
+    };
+    const fetchMs = own.map((r) => r.fetchMs);
+    const writeMs = own.map((r) => r.writeMs);
+    console.log(
+      `[ingest] ${p.type}: ${p.boards} boards, ${p.requests} requests, ${p.throttled} rate-limited (429)` +
+        (p.throttled ? `, ended at ${p.perSecond.toFixed(2)}/s` : '') +
+        (p.tripped ? ', STOPPED after repeated 429s' : '') +
+        `; per board: fetch p50 ${ms(fetchMs, 50)} p90 ${ms(fetchMs, 90)} ` +
+        `(of which ${(p.avgSlotWaitMs / 1000).toFixed(2)}s average waiting for a rate slot), ` +
+        `write p50 ${ms(writeMs, 50)} p90 ${ms(writeMs, 90)}`,
+    );
+  }
+  if (avgLaneWaitMs !== undefined) {
+    // High here, with slot waits low, means the database is the bottleneck.
+    console.log(`[ingest] write lanes: ${WRITE_LANES}, average wait for one ${(avgLaneWaitMs / 1000).toFixed(2)}s`);
+  }
 
   const fetched = results.reduce((n, r) => n + r.fetched, 0);
   const inserted = results.reduce((n, r) => n + r.inserted, 0);

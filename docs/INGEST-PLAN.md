@@ -13,7 +13,7 @@ recommendation. This is that recommendation, kept as the build plan.
 | 2 | Switch the rule on: shadow mode, then for real | Merged; shadow until `INGEST_CLOSE_MODE=on` |
 | 3 | Gone boards, error backoff, a red run when coverage slips | Merged, migration applied |
 | 3b | A second scheduled run a day (17:17 UTC) while PR 4 is built | Built (`ingest-twice-daily`) |
-| 4 | Several boards at once, with per-platform rates | To do |
+| 4 | Several boards at once, with per-platform rates | Built (`ingest-concurrency`) |
 | 5 | Fetch small and empty boards less often (only if PR 4 needs it) | To do |
 | 6 | Remove the old rule after a week of green runs | To do |
 
@@ -235,6 +235,28 @@ red until they're cleared.
   Raised toward 4, 3 and 1 only after a week with no 429s.
 - Unit tests with a fake clock; fetch and database time percentiles logged
   each run.
+
+**As built (2026-09-25).** The scheduler lives in
+`src/lib/ingestion/pool.ts` rather than `worker/fetch.ts`, next to the runner
+that uses it: `RateGate` (one per platform: it reserves slots before waiting,
+halves its rate on a 429 down to an eighth, and trips after 5 in a row, which
+stops that platform's pool for the run), `gatedFetch` (retries a 429 twice
+within a 60-second Retry-After, and sends the ingest's User-Agent),
+`Semaphore` (the 3 write lanes) and `runPool`. `runIngestionForGlobalSources`
+uses them only when given `platforms`; the Vercel path is unchanged. Inserts
+and touches are sorted by fingerprint so lanes writing at once can't deadlock.
+
+- Rates rise through the `INGEST_RATES` repository variable, e.g.
+  `greenhouse=4,ashby=3,lever=1`, with no deploy. Workers scale with the rate.
+- Each run logs, per platform, boards, requests, 429s, and per-board fetch and
+  write times with the average wait for a rate slot, plus the average wait for
+  a write lane. High slot waits mean the rate is the limit (as intended); high
+  lane waits mean the database is.
+- A read-only probe of 60 real boards at the starting rates (no database
+  writes) held each rate with no errors and no 429s.
+- Expected at the starting rates: about 4,600 boards a 21-minute run instead
+  of 2,200 (Lever finishes in about 8 minutes). With two runs a day, every
+  Greenhouse and Ashby board is fetched about daily.
 
 ### PR 5. Fetch by board size (about half a day, only if needed)
 

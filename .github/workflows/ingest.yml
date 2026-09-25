@@ -46,3 +46,7 @@ jobs:
           # variable (Settings > Secrets and variables > Actions > Variables).
           # docs/INGEST-PLAN.md, PR 2.
           INGEST_CLOSE_MODE: ${{ vars.INGEST_CLOSE_MODE || 'shadow' }}
+          # Requests a second per platform over the defaults in runner.ts, e.g.
+          # greenhouse=4,ashby=3,lever=1. Raise only after a week with no 429s
+          # (docs/INGEST-PLAN.md, PR 4). Unset means the defaults.
+          INGEST_RATES: ${{ vars.INGEST_RATES }}
