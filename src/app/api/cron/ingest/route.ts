@@ -1,19 +1,25 @@
-import { timingSafeEqual } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
 import { createClient } from '@/lib/supabase/server';
-import { reconcileUnownedJobs, runIngestionForUser } from '@/lib/ingestion/runner';
+import { reconcileUnownedJobs } from '@/lib/ingestion/runner';
+import {
+  bearerMatches,
+  dispatchUsers,
+  onboardedUserIds,
+  runUserCycle,
+} from '@/lib/ingestion/user-cycle';
 import { EVENT_RETENTION_DAYS } from '@/lib/analytics/events';
-import { scoreNewJobsForUser } from '@/lib/matching/score';
 import { isLlmEnabled } from '@/lib/llm';
 
 /**
  * Ingestion + scoring entrypoint.
  *
- *   GET  — Vercel Cron. Authenticates with `Bearer $CRON_SECRET` and runs for
- *          every user who has finished onboarding.
+ *   GET  — Vercel Cron. Authenticates with `Bearer $CRON_SECRET` and hands
+ *          every user who has finished onboarding to `/api/cron/ingest/user`,
+ *          one function each, then runs the global chores (closing stale jobs
+ *          no board vouches for, analytics retention).
  *   POST — the "Run ingestion now" button in Settings. Authenticates with the
- *          caller's session and runs for that user only.
+ *          caller's session and runs for that user only, inline.
  *
  * Both paths use the service-role client because the global `jobs` table is
  * service-role-write-only; the POST path resolves the user from their session
@@ -23,55 +29,8 @@ import { isLlmEnabled } from '@/lib/llm';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-interface UserRunResult {
-  userId: string;
-  sources: Awaited<ReturnType<typeof runIngestionForUser>>;
-  scored: number;
-  error?: string;
-}
-
-async function runForUser(
-  supabase: ReturnType<typeof createServiceClient>,
-  userId: string,
-): Promise<UserRunResult> {
-  try {
-    const sources = await runIngestionForUser(supabase, userId);
-    // Scoring stays on the deterministic heuristic + learned model, matching
-    // `refreshFeed`. Previously this read `isLlmEnabled()`, so simply adding an
-    // API key silently switched the daily cron — and every "Run ingestion now"
-    // click — onto paid LLM cold-start scoring. The LLM cold-start is a
-    // marginal nudge that fades as the learned model takes over; see
-    // docs/ROADMAP.md. Flip to `isLlmEnabled()` to A/B it — the per-user daily
-    // budget in llmBudget.ts caps the spend either way.
-    const scored = await scoreNewJobsForUser(supabase, userId, {
-      useLlm: false,
-      limit: 100,
-    });
-    return { userId, sources, scored };
-  } catch (error) {
-    return {
-      userId,
-      sources: [],
-      scored: 0,
-      error: error instanceof Error ? error.message : String(error),
-    };
-  }
-}
-
-/**
- * Constant-time bearer-token check. A plain `!==` leaks how many leading bytes
- * matched via timing; negligible over the public internet, but this is the only
- * thing standing between an anonymous caller and a full ingestion run.
- */
-function bearerMatches(header: string | null, secret: string): boolean {
-  if (!header) return false;
-  const expected = Buffer.from(`Bearer ${secret}`);
-  const actual = Buffer.from(header);
-  // timingSafeEqual throws on length mismatch, which is itself an early exit —
-  // compare lengths first so the failure path is uniform.
-  if (expected.length !== actual.length) return false;
-  return timingSafeEqual(expected, actual);
-}
+/** Users handed out at once. Each hand-off only waits for the user to be accepted. */
+const DISPATCH_CONCURRENCY = 10;
 
 function serviceRoleMissing() {
   return NextResponse.json(
@@ -96,19 +55,31 @@ export async function GET(request: NextRequest) {
   if (!hasServiceRole()) return serviceRoleMissing();
 
   const supabase = createServiceClient();
-  const { data: profiles, error } = await supabase
-    .from('profiles')
-    .select('id')
-    .not('onboarding_completed_at', 'is', null);
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  let userIds: string[];
+  try {
+    userIds = await onboardedUserIds(supabase);
+  } catch (err) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });
   }
 
-  const results: UserRunResult[] = [];
-  for (const profile of profiles ?? []) {
-    results.push(await runForUser(supabase, profile.id));
-  }
+  // One function per user, so one slow user can't use up everyone's minute.
+  // The per-user route answers as soon as it has accepted the user; the
+  // origin is this deployment's own public address.
+  const userRoute = new URL('/api/cron/ingest/user', request.nextUrl.origin);
+  const dispatch = await dispatchUsers(
+    userIds,
+    async (userId) => {
+      const res = await fetch(userRoute, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ userId }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (res.status !== 202) throw new Error(`per-user route answered ${res.status}`);
+    },
+    DISPATCH_CONCURRENCY,
+  );
+  for (const f of dispatch.failed) console.error(`[cron] couldn't hand off user ${f.userId}: ${f.error}`);
 
   // Close stale jobs once per cycle, after all fetching. Global, so it runs
   // here (the cron) rather than inside the per-user loop (§2b). Only jobs no
@@ -139,16 +110,23 @@ export async function GET(request: NextRequest) {
     eventsPruned = purged ?? 0;
   }
 
-  return NextResponse.json({
-    ok: true,
-    users: results.length,
-    llm: isLlmEnabled(),
-    closed,
-    eventsPruned,
-    ...(eventsPruneError ? { eventsPruneError } : {}),
-    ...(reconcileError ? { reconcileError } : {}),
-    results,
-  });
+  // Every hand-off failing means no user was scored today: fail the cron so
+  // it shows as an error in Vercel rather than a quiet success.
+  const allFailed = userIds.length > 0 && dispatch.dispatched === 0;
+  return NextResponse.json(
+    {
+      ok: !allFailed,
+      users: userIds.length,
+      dispatched: dispatch.dispatched,
+      ...(dispatch.failed.length ? { failed: dispatch.failed } : {}),
+      llm: isLlmEnabled(),
+      closed,
+      eventsPruned,
+      ...(eventsPruneError ? { eventsPruneError } : {}),
+      ...(reconcileError ? { reconcileError } : {}),
+    },
+    { status: allFailed ? 500 : 200 },
+  );
 }
 
 /** Settings "Run ingestion now" — the signed-in user only. */
@@ -163,7 +141,7 @@ export async function POST() {
   }
   if (!hasServiceRole()) return serviceRoleMissing();
 
-  const result = await runForUser(createServiceClient(), user.id);
+  const result = await runUserCycle(createServiceClient(), user.id);
 
   return NextResponse.json(
     { ok: !result.error, llm: isLlmEnabled(), ...result },
