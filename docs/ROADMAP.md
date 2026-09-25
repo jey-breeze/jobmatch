@@ -48,10 +48,11 @@ longer set (checked 2026-09-24), so Supabase's own full-disk guard is back.
 
 The per-source insert cap went from 50 to 500 postings a run on 2026-09-24
 (`DEFAULT_LIMIT_PER_SOURCE` in `runner.ts`, where the numbers are), expected to
-add roughly 70k rows and 300 MB as boards are next fetched. Deleting old
-postings stays **rejected** on evidence grounds (too few decisions to know what
-age stops mattering, and deletion can't be undone); archiving descriptions to
-Storage remains the non-destructive lever if cost matters.
+add roughly 70k rows and 300 MB as boards are next fetched. Deleting postings
+by *age* is rejected: most old postings are still listed. Deleting *dead*
+listings is wanted once the index grows (see "Delete dead listings" below).
+The old age-based `pruneExpiredJobs` was removed on 2026-09-25; it had never
+succeeded (its request was too long) and would have deleted live listings.
 
 **Ingest coverage.** The daily GitHub ingest couldn't reach every board inside
 its time limit, and the 5-day closing rule closed live jobs on boards it
@@ -189,6 +190,31 @@ free plan's disk ceiling; on Pro it's only a cost lever.
 
 **Revisit when** the database nears the plan's 8 GB and the overage is worth
 engineering away.
+
+### Delete dead listings
+
+The goal is an index of 2 million or more jobs. At about 4.4 KB a row that is
+roughly 9 GB, past the Pro plan's included 8 GB, and every closed posting
+still costs storage while never showing in a feed. So dead listings get
+deleted, under these rules:
+
+- **Closed, not old.** A posting is eligible only once it has been closed for
+  some grace period (30 days is a starting point), so a board that briefly
+  drops a job and relists it doesn't lose history. Wait until closing by board
+  is on (`INGEST_CLOSE_MODE=on`), because the older 5-day rule closed live jobs.
+- **Nothing a person touched.** Keep any posting with a decision (the log is
+  append-only and learning replays it), an application, a coach session or a
+  document. A `job_matches` row alone doesn't protect it: that's a score cache,
+  and it goes with the posting.
+- **Inside the database.** One service-role function that deletes in small
+  batches and reports what's left, looped by the caller, like
+  `close_board_unlisted`. Don't send ids through the API; that's what broke
+  the old prune.
+- **Run from the nightly ingest,** after closing, within its time budget.
+
+**Build it when** closed postings are a real share of the database, or the
+database nears 8 GB. Check with
+`select count(*) filter (where not is_open), count(*) from jobs;`.
 
 ---
 
