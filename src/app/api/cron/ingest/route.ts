@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
 import { createClient } from '@/lib/supabase/server';
-import { pruneExpiredJobs, reconcileUnownedJobs, runIngestionForUser } from '@/lib/ingestion/runner';
+import { reconcileUnownedJobs, runIngestionForUser } from '@/lib/ingestion/runner';
 import { EVENT_RETENTION_DAYS } from '@/lib/analytics/events';
 import { scoreNewJobsForUser } from '@/lib/matching/score';
 import { isLlmEnabled } from '@/lib/llm';
@@ -123,13 +123,6 @@ export async function GET(request: NextRequest) {
     reconcileError = err instanceof Error ? err.message : String(err);
   }
 
-  // Prune after reconciling, so the run ends smaller than it started. Without
-  // this the table only ever grew: reconcile closes a posting but keeps its
-  // row and its ~4.8KB description forever, and the accumulation eventually
-  // pushed the database past its size quota, which put the whole project into
-  // read-only mode and stopped the app writing at all.
-  const pruned = await pruneExpiredJobs(supabase);
-
   // Analytics retention rides the same run. The events table is the other one
   // with no natural ceiling — at ~250 bytes a row and 30-50 events a session,
   // a thousand users is roughly 125MB a month, more headroom than this
@@ -151,7 +144,6 @@ export async function GET(request: NextRequest) {
     users: results.length,
     llm: isLlmEnabled(),
     closed,
-    pruned,
     eventsPruned,
     ...(eventsPruneError ? { eventsPruneError } : {}),
     ...(reconcileError ? { reconcileError } : {}),

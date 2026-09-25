@@ -724,12 +724,6 @@ export async function upsertJobs(
 /** Jobs per `ingest_jobs` call. */
 const INGEST_BATCH = 200;
 
-/** Postings older than this are dropped once nothing references them. */
-export const DEFAULT_RETENTION_DAYS = 90;
-
-/** Rows deleted per pass, to keep any single statement well inside the timeout. */
-const PRUNE_BATCH = 5_000;
-
 // How many stale jobs each reconcile statement closes. Kept low on purpose:
 // jobs carries ~14 indexes, several partial on is_open, so flipping that flag
 // rewrites many index entries per row, and on a bloated cold table a 2000-row
@@ -740,76 +734,4 @@ const RECONCILE_BATCH = 500;
 
 export function staleCutoff(now: Date, days: number = DEFAULT_STALE_DAYS): string {
   return new Date(now.getTime() - days * 86_400_000).toISOString();
-}
-
-export function retentionCutoff(now: Date, days: number = DEFAULT_RETENTION_DAYS): string {
-  const cutoff = new Date(now);
-  cutoff.setUTCDate(cutoff.getUTCDate() - days);
-  return cutoff.toISOString();
-}
-
-/**
- * Drops postings older than the retention window that nothing points at.
- *
- * `jobs` is a cache of public listings, not user data, and it only grows:
- * `reconcileOpenJobs` marks a posting closed but keeps the row and its
- * description. Descriptions are ~4.8KB each, so the table outgrew the
- * database's size quota — which put the whole project into read-only mode and
- * stopped the app writing at all. Ingestion is the thing that grows it, so
- * ingestion is what prunes it.
- *
- * A row is only eligible when no match, application or decision references it.
- * That is both a foreign-key requirement and the right rule: the moment a job
- * enters someone's feed it stops being disposable cache, however old the
- * posting is.
- *
- * Returns the number deleted. Never throws — a failed prune must not fail the
- * ingest run that just succeeded.
- */
-export async function pruneExpiredJobs(
-  supabase: SupabaseClient<Database>,
-  days: number = DEFAULT_RETENTION_DAYS,
-  now: Date = new Date(),
-): Promise<number> {
-  const cutoff = retentionCutoff(now, days);
-
-  const { data: candidates, error: readError } = await supabase
-    .from('jobs')
-    .select('id')
-    .lt('posted_at', cutoff)
-    .limit(PRUNE_BATCH);
-
-  if (readError) {
-    console.error(`[ingest] prune read failed: ${readError.message}`);
-    return 0;
-  }
-  if (!candidates || candidates.length === 0) return 0;
-
-  const ids = candidates.map((c) => c.id);
-
-  // Referenced rows are excluded rather than cascaded. Three cheap lookups
-  // against the candidate slice, not table scans.
-  const referenced = new Set<string>();
-  for (const table of ['job_matches', 'applications', 'decisions'] as const) {
-    const { data: rows, error } = await supabase
-      .from(table)
-      .select('job_id')
-      .in('job_id', ids);
-    if (error) {
-      console.error(`[ingest] prune could not check ${table}: ${error.message}`);
-      return 0; // Better to prune nothing than to delete something in use.
-    }
-    for (const row of rows ?? []) if (row.job_id) referenced.add(row.job_id);
-  }
-
-  const deletable = ids.filter((id) => !referenced.has(id));
-  if (deletable.length === 0) return 0;
-
-  const { error: deleteError } = await supabase.from('jobs').delete().in('id', deletable);
-  if (deleteError) {
-    console.error(`[ingest] prune delete failed: ${deleteError.message}`);
-    return 0;
-  }
-
-  return deletable.length;
 }

@@ -488,8 +488,8 @@ creates the global `job_sources` row.
   `'extension'` candidates through `processCandidates` and promotes them like
   any other. Same rules, same block list; an agency's board is never promoted.
 - Anonymous: the `companies` row records that *a* capture found it, never who.
-**Costs.** A board can add a few hundred rows; the 90-day prune
-(`pruneExpiredJobs`) holds the table's size. The privacy policy (Phase 4) says a
+**Costs.** A board can add a few hundred rows (the table's size is tracked in
+`docs/ROADMAP.md`, "Delete dead listings"). The privacy policy (Phase 4) says a
 capture can add an employer's public board to Weave.
 **Acceptance.** Capturing a job on a Lever board Weave doesn't import creates a
 pending `companies` row; after a discovery run the board is a global source and
