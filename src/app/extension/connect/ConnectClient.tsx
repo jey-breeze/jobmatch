@@ -151,7 +151,8 @@ export function ConnectClient({
           <h1 className="text-lg font-semibold">Extension not found</h1>
           <p className="text-sm text-muted">
             We couldn’t find the Weave extension in this browser. Make sure it’s installed and
-            turned on, then try again. One-click connect works in Chrome, Edge, and Brave.
+            turned on, then try again. One-click connect works in Chrome, Edge, and Brave; in
+            Firefox, paste a token instead.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Button onClick={() => void probe()}>Try again</Button>

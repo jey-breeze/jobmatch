@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { browserLabel, installTarget } from '../browser-label';
+import { browserLabel, installTarget, storeFor } from '../browser-label';
 
 const UA = {
   chromeMac:
@@ -36,9 +36,9 @@ describe('browserLabel', () => {
 });
 
 describe('installTarget', () => {
-  it('sends Chromium browsers to the Chrome Web Store', () => {
+  it('sends Chromium browsers to the Chrome Web Store, and Edge to its own store', () => {
     expect(installTarget(UA.chromeMac)).toBe('chrome-web-store');
-    expect(installTarget(UA.edgeWin)).toBe('chrome-web-store');
+    expect(installTarget(UA.edgeWin)).toBe('edge');
   });
 
   it('knows the browsers the store does not serve', () => {
@@ -47,5 +47,35 @@ describe('installTarget', () => {
     expect(installTarget(UA.chromeAndroid)).toBe('mobile');
     expect(installTarget(UA.safariIphone)).toBe('mobile');
     expect(installTarget('curl/8.0')).toBe('unknown');
+  });
+});
+
+describe('storeFor', () => {
+  const CHROME = 'https://chromewebstore.google.com/detail/weave/abc';
+  const EDGE = 'https://microsoftedge.microsoft.com/addons/detail/weave/xyz';
+  const FIREFOX = 'https://addons.mozilla.org/firefox/addon/weave/';
+  const all = { chrome: CHROME, edge: EDGE, firefox: FIREFOX };
+  const none = { chrome: null, edge: null, firefox: null };
+
+  it('offers each browser its own store', () => {
+    expect(storeFor('chrome-web-store', all)).toEqual({ url: CHROME, label: 'Add to Chrome' });
+    expect(storeFor('edge', all)).toEqual({ url: EDGE, label: 'Add to Edge' });
+    expect(storeFor('firefox', all)).toEqual({ url: FIREFOX, label: 'Add to Firefox' });
+  });
+
+  it('sends Edge to the Chrome Web Store until its own listing exists', () => {
+    expect(storeFor('edge', { ...all, edge: null })).toEqual({ url: CHROME, label: 'Add to Edge' });
+  });
+
+  it('never sends Firefox to a Chromium store', () => {
+    expect(storeFor('firefox', { ...all, firefox: null })).toBeNull();
+  });
+
+  it('offers nothing where no listing fits', () => {
+    expect(storeFor('safari', all)).toBeNull();
+    expect(storeFor('mobile', all)).toBeNull();
+    expect(storeFor('chrome-web-store', none)).toBeNull();
+    expect(storeFor(null, all)).toBeNull();
+    expect(storeFor('unknown', all)).toEqual({ url: CHROME, label: 'Add to Chrome' });
   });
 });

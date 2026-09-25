@@ -1,7 +1,9 @@
-# Chrome Web Store listing
+# Store listings
 
 Everything the Chrome Web Store developer dashboard asks for, ready to paste,
-plus the steps around a submission. The images in this folder are rendered by
+plus the steps around a submission. Microsoft Edge Add-ons and Firefox Add-ons
+reuse the same text, answers and images; what differs for each is at the end
+([Edge](#microsoft-edge-add-ons), [Firefox](#firefox-add-ons)). The images in this folder are rendered by
 `node scripts/screenshots.mjs` (screenshots, promo tile) and
 `node scripts/icons.mjs` (icons); rerun them when the popup changes.
 
@@ -125,3 +127,71 @@ purpose; isn't used to determine creditworthiness or for lending.
 ## Distribution tab
 
 Visibility **Unlisted** for testers, then **Public**. Regions: all.
+
+## Microsoft Edge Add-ons
+
+Edge also installs from the Chrome Web Store, so this listing is optional
+reach: Edge users see it in their own store, and Settings → Extension offers
+**Add to Edge** once it exists.
+
+1. **Account:** register in Partner Center
+   (<https://partner.microsoft.com/dashboard/microsoftedge/public/login?ref=dd>).
+   Free.
+2. **Package:** the same `weave-<version>.zip` from `npm run package`.
+   **Create new extension**, upload it.
+3. **Availability:** Visibility **Hidden** for testers (installable from its
+   link), **Public** later. Markets: all.
+4. **Properties:** Category **Productivity**. Website and support: the Weave
+   domain.
+5. **Privacy:** the single purpose, permission justifications, remote code
+   (**No**) and data usage from [Privacy practices tab](#privacy-practices-tab)
+   above, and the privacy policy URL.
+6. **Store listing (English):** the description from
+   [Store listing tab](#store-listing-tab) (Edge needs at least 250
+   characters), the logo `edge-logo-300.png`, the small promotional tile
+   `promo-tile-440x280.png`, and the three 1280x800 screenshots.
+7. **Notes for certification:** "Weave is a job-search web app; the
+   extension needs a Weave account. Test account: <email / password for a
+   test account>. Connect via the popup's Connect with Weave, open any job
+   posting (for example a boards.greenhouse.io job), and click Save to
+   Weave." Certification can take up to seven business days.
+8. **After approval:** add the Edge item's ID to `WEAVE_EXTENSION_IDS` in
+   Vercel (comma-separated with the Chrome one), so one-click connect accepts
+   the Edge build, and set `EDGE_ADDONS_URL` to the listing URL. Redeploy.
+
+## Firefox Add-ons
+
+Firefox gets its own build (`npm run package:firefox`): a Firefox manifest,
+Firefox's `browser.*` API, and no one-click connect (Firefox doesn't let a web
+page message an extension), so its popup opens on pasting a token, with a
+button to get one from Weave.
+
+1. **Account:** sign in to the Developer Hub
+   (<https://addons.mozilla.org/developers/>) with a Mozilla account. Free.
+2. **Package:** `cd extension && npm run package:firefox` builds
+   `weave-firefox-<version>.zip` and `weave-firefox-<version>-source.zip`
+   (the committed source it's built from). Commit first: the source zip is
+   taken from the last commit.
+3. **Submit a New Add-on:** for testers choose **On your own** (Mozilla
+   signs it and gives you an `.xpi` to share); for everyone, **On this site**.
+   Upload the Firefox zip. Compatibility: **Firefox** only; leave Android
+   unticked (the extension is for desktop).
+4. **Source code:** answer **Yes** (the code is bundled) and upload the
+   source zip. Build notes for the reviewer: "Node 24 and npm. At the
+   repository root: `npm ci`. Then `cd extension && npm ci && npm run
+   build:firefox`. The output in `extension/dist-firefox` matches the
+   submitted package."
+5. **Listing:** name **Weave**; summary (up to 250 characters) from the
+   short description above; the description; category **Search Tools** or
+   **Other**; support email and site; privacy policy URL; the three
+   screenshots.
+6. **Data collection:** the manifest already declares it
+   (`data_collection_permissions`: website content, authentication info,
+   personally identifying info, location), matching the privacy answers
+   above. Firefox shows this at install.
+7. **After approval:** set `FIREFOX_ADDONS_URL` in Vercel to the listing URL,
+   so Settings → Extension shows **Add to Firefox** to Firefox users.
+   Redeploy.
+
+The add-on's id, `weave-extension@jey-breeze` (`GECKO_ID` in `build.mjs`), is
+permanent once it's listed: never change it.

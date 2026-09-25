@@ -248,6 +248,9 @@ export function trimPageText(text: string, title: string | null): string {
 /** A structured description this short is usually a summary, not the posting. */
 const THIN_DESCRIPTION_CHARS = 1_000;
 
+/** Visible text shorter than this says too little to judge structured data by. */
+const MIN_EVIDENCE_CHARS = 200;
+
 /** Lowercase words only, so "Sr. Engineer (Remote)" and "sr engineer remote" compare equal. */
 const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
@@ -261,9 +264,13 @@ const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').tr
 export function onPage(title: string, raw: RawPage): boolean {
   const wanted = words(title);
   if (!wanted) return true;
+  // Only a page that shows something can contradict its structured data. With
+  // no heading and next to no text (the collector couldn't read it, or it
+  // renders elsewhere), there's no evidence, so the structured data stands.
+  const heading = raw.h1 ? words(raw.h1) : '';
+  if (!heading && raw.mainText.trim().length < MIN_EVIDENCE_CHARS) return true;
   if ([raw.h1, raw.docTitle, raw.mainText].some((text) => text !== null && words(text).includes(wanted))) return true;
   // One word ("Careers", the company's name) is too little to vouch for it.
-  const heading = raw.h1 ? words(raw.h1) : '';
   return heading.split(' ').length >= 2 && wanted.includes(heading);
 }
 

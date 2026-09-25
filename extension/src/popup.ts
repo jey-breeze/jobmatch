@@ -12,7 +12,7 @@ import { fetchMe, fetchProfile, saveJob, trackJob, withReference, type ApiError,
 import type { FillReport } from './autofill/fill';
 import { collectPage } from './collect';
 import { showDropChip } from './dropchip';
-import { API_BASE, PRIVACY_URL, SETTINGS_URL, connectUrl } from './config';
+import { API_BASE, ONE_CLICK_CONNECT, PRIVACY_URL, SETTINGS_URL, connectUrl } from './config';
 import { recallSaved, rememberSaved } from './saved';
 import { clearToken, getToken, setToken } from './storage';
 import {
@@ -726,7 +726,8 @@ function body(view: View): HTMLElement {
       );
 
     case 'disconnected':
-      if (!view.paste) {
+      // Firefox has no one-click connect; its popup opens on the paste form.
+      if (!view.paste && ONE_CLICK_CONNECT) {
         return h(
           'section',
           { class: 'body' },
@@ -771,7 +772,9 @@ function body(view: View): HTMLElement {
         h(
           'p',
           { class: 'muted small', id: 'token-help' },
-          'Create one in Weave under Settings → Extension. Each browser gets its own, and you can revoke it any time.',
+          ONE_CLICK_CONNECT
+            ? 'Create one in Weave under Settings → Extension. Each browser gets its own, and you can revoke it any time.'
+            : 'Get a token from Weave (Settings → Extension), then paste it here. Each browser gets its own, and you can revoke it any time.',
         ),
         h('label', { class: 'label', for: 'token' }, 'Extension token'),
         input,
@@ -782,7 +785,7 @@ function body(view: View): HTMLElement {
           button(busy ? 'Connecting…' : 'Connect', () => void connect(input.value), 'primary', busy),
           button('Get a token', openSettings, 'link'),
         ),
-        busy ? null : button('← Back to one-click connect', () => render({ kind: 'disconnected' }), 'link'),
+        busy || !ONE_CLICK_CONNECT ? null : button('← Back to one-click connect', () => render({ kind: 'disconnected' }), 'link'),
       );
     }
   }

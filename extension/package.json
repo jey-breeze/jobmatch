@@ -8,7 +8,9 @@
     "build": "node build.mjs",
     "build:dev": "node build.mjs --dev",
     "typecheck": "tsc --noEmit",
-    "package": "node build.mjs --store"
+    "package": "node build.mjs --store",
+    "build:firefox": "node build.mjs --firefox",
+    "package:firefox": "node build.mjs --firefox --store"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.0",
