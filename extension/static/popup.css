@@ -149,6 +149,12 @@ input:focus {
   margin-top: 4px;
 }
 
+/* A row whose button spans the popup, like the Saved / Applied pair above it;
+   a text link beside it keeps its own width. */
+.row-fill > .btn:not(.btn-link) {
+  flex: 1;
+}
+
 .stack {
   display: flex;
   flex-direction: column;

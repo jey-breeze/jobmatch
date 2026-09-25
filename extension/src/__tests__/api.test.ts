@@ -145,7 +145,13 @@ describe('tailorResume', () => {
       kind: 'ok',
       file: { bytes: new Uint8Array([37, 80, 68, 70]), filename: 'J_Resume_Acme.pdf', mime: 'application/pdf', atsScore: 72 },
     });
-    expect(body).toEqual({ jobId: 'j1', mode: 'polish', format: 'pdf' });
+    // The browser's time zone rides along so the file's month is the user's.
+    expect(body).toEqual({
+      jobId: 'j1',
+      mode: 'polish',
+      format: 'pdf',
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
   });
 
   it("passes Weave's refusal code through", async () => {

@@ -4,6 +4,7 @@ import type { RawPage } from '@/lib/ext/page-job';
 vi.mock('@/lib/llm', () => ({ structured: vi.fn(async () => null) }));
 
 const { resolveKnownAts, RESOLVERS } = await import('../capture-resolvers');
+const { ashbyResolver } = await import('../capture-resolvers/ashby');
 const { greenhouseResolver } = await import('../capture-resolvers/greenhouse');
 const { workdayEmployer, workdayResolver } = await import('../capture-resolvers/workday');
 const { captureJob } = await import('../capture');
@@ -152,9 +153,71 @@ describe('greenhouseResolver', () => {
   });
 });
 
+// Shape recorded from the live API on 2026-09-25, trimmed.
+const ASHBY_BOARD = {
+  apiVersion: '1',
+  jobs: [
+    {
+      id: 'a4819b95-cc2f-42ee-b686-d915ab6e9610',
+      title: 'Customer Success Manager',
+      location: 'Remote',
+      jobUrl: 'https://jobs.ashbyhq.com/roadrunner/a4819b95-cc2f-42ee-b686-d915ab6e9610',
+      publishedAt: '2026-04-01T10:00:00.000+00:00',
+      descriptionPlain: 'Own renewals.',
+    },
+    {
+      id: 'c6deb47b-9074-47e7-855f-8490f48d7f05',
+      title: 'Solutions Architect',
+      location: 'Remote',
+      jobUrl: 'https://jobs.ashbyhq.com/roadrunner/c6deb47b-9074-47e7-855f-8490f48d7f05',
+      publishedAt: '2026-04-13T13:29:06.611+00:00',
+      descriptionPlain: 'Design deployments with customers.',
+      descriptionHtml: '<p>Design deployments with customers.</p>',
+    },
+  ],
+};
+
+describe('ashbyResolver', () => {
+  const SA = 'https://jobs.ashbyhq.com/roadrunner/c6deb47b-9074-47e7-855f-8490f48d7f05';
+
+  it('builds the board API request for a posting and its application page', () => {
+    const board = 'https://api.ashbyhq.com/posting-api/job-board/roadrunner';
+    expect(ashbyResolver.requestFor(new URL(SA))).toBe(board);
+    expect(ashbyResolver.requestFor(new URL(`${SA}/application`))).toBe(board);
+  });
+
+  it('ignores the board page, other hosts, plain http and unsafe segments', () => {
+    expect(ashbyResolver.requestFor(new URL('https://jobs.ashbyhq.com/roadrunner'))).toBeNull();
+    expect(ashbyResolver.requestFor(new URL('https://example.com/roadrunner/c6deb47b-9074-47e7-855f-8490f48d7f05'))).toBeNull();
+    expect(ashbyResolver.requestFor(new URL('http://jobs.ashbyhq.com/roadrunner/c6deb47b-9074-47e7-855f-8490f48d7f05'))).toBeNull();
+    expect(ashbyResolver.requestFor(new URL('https://jobs.ashbyhq.com/road%2Frunner/c6deb47b-9074-47e7-855f-8490f48d7f05'))).toBeNull();
+    expect(ashbyResolver.requestFor(new URL(`${SA}/something/else`))).toBeNull();
+  });
+
+  it('picks the posting the URL names, not another on the board', () => {
+    const page = ashbyResolver.parse(ASHBY_BOARD, new URL(`${SA}/application`));
+    expect(page).toMatchObject({
+      url: SA,
+      title: 'Solutions Architect',
+      company: 'roadrunner',
+      location: 'Remote',
+      description: 'Design deployments with customers.',
+      datePosted: '2026-04-13T13:29:06.611+00:00',
+      source: 'structured',
+      looksLikeJob: true,
+    });
+  });
+
+  it('is null for a posting the board does not list, or a bad body', () => {
+    const unlisted = new URL('https://jobs.ashbyhq.com/roadrunner/00000000-0000-4000-8000-000000000000');
+    expect(ashbyResolver.parse(ASHBY_BOARD, unlisted)).toBeNull();
+    expect(ashbyResolver.parse({ nope: true }, new URL(SA))).toBeNull();
+  });
+});
+
 describe('resolveKnownAts', () => {
   it('has a resolver for each ATS it claims', () => {
-    expect(RESOLVERS.map((r) => r.name)).toEqual(['workday', 'greenhouse']);
+    expect(RESOLVERS.map((r) => r.name)).toEqual(['workday', 'greenhouse', 'ashby']);
   });
 
   it('makes one bounded, no-redirect request and returns the posting', async () => {

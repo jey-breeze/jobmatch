@@ -190,7 +190,8 @@ export async function tailorResume(
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       credentials: 'omit',
-      body: JSON.stringify(request),
+      // The time zone names the file's month in the user's own calendar.
+      body: JSON.stringify({ ...request, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
     });
   } catch {
     return { kind: 'network' };

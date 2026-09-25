@@ -14,6 +14,13 @@
  *      sites). Clean title, employer, location, and description.
  *   2. The page itself: og:title / first <h1> / document title, og:site_name,
  *      and the main text. Less precise; the capture step can refine it.
+ *
+ * Structured data is only trusted while it describes the page on screen. A
+ * board that changes page without reloading (Ashby's) keeps the first
+ * posting's JSON-LD and og:title in the head while showing another posting:
+ * moving from Customer Success Manager to Solutions Architect read as Customer
+ * Success Manager. A posting whose title appears nowhere in the visible page
+ * is taken as left over, and the page is read instead.
  */
 
 /** What the injected collector returns. Everything a string; no parsing. */
@@ -241,7 +248,29 @@ export function trimPageText(text: string, title: string | null): string {
 /** A structured description this short is usually a summary, not the posting. */
 const THIN_DESCRIPTION_CHARS = 1_000;
 
+/** Lowercase words only, so "Sr. Engineer (Remote)" and "sr engineer remote" compare equal. */
+const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/**
+ * Whether a structured title describes the page as it is now: it appears in
+ * the visible text, the first heading or the tab title, or the heading is a
+ * shorter form of it ("Software Engineer II" for "Software Engineer II,
+ * Payments (Remote)"). Every genuine posting shows its own title somewhere; a
+ * leftover from the previous page usually doesn't.
+ */
+export function onPage(title: string, raw: RawPage): boolean {
+  const wanted = words(title);
+  if (!wanted) return true;
+  if ([raw.h1, raw.docTitle, raw.mainText].some((text) => text !== null && words(text).includes(wanted))) return true;
+  // One word ("Careers", the company's name) is too little to vouch for it.
+  const heading = raw.h1 ? words(raw.h1) : '';
+  return heading.split(' ').length >= 2 && wanted.includes(heading);
+}
+
 export function interpretPage(raw: RawPage): PageJob {
+  // A structured title the page doesn't show: the head is left over from the
+  // posting before this one, and its og:title with it.
+  let stale: string | null = null;
   for (const block of raw.jsonLd.slice(0, MAX_JSON_LD_BLOCKS)) {
     if (block.length > MAX_JSON_LD_CHARS) continue;
     let parsed: unknown;
@@ -253,7 +282,13 @@ export function interpretPage(raw: RawPage): PageJob {
     const posting = findJobPosting(parsed);
     if (!posting) continue;
 
-    const title = str(posting.title) ?? str(raw.ogTitle) ?? str(raw.h1);
+    const postingTitle = str(posting.title);
+    if (postingTitle && !onPage(postingTitle, raw)) {
+      stale = postingTitle;
+      continue;
+    }
+
+    const title = postingTitle ?? str(raw.ogTitle) ?? str(raw.h1);
     const structured =
       typeof posting.description === 'string' && posting.description.trim() ? htmlToText(posting.description) : '';
     const pageText = trimPageText(raw.mainText, title);
@@ -279,7 +314,9 @@ export function interpretPage(raw: RawPage): PageJob {
   }
 
   const text = raw.mainText.trim();
-  const title = str(raw.ogTitle) ?? str(raw.h1) ?? str(raw.docTitle);
+  const ogTitle = str(raw.ogTitle);
+  const liveOgTitle = ogTitle && stale && words(ogTitle) === words(stale) ? null : ogTitle;
+  const title = liveOgTitle ?? str(raw.h1) ?? str(raw.docTitle);
   return {
     url: raw.url,
     title,
