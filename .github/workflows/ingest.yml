@@ -50,3 +50,6 @@ jobs:
           # greenhouse=4,ashby=3,lever=1. Raise only after a week with no 429s
           # (docs/INGEST-PLAN.md, PR 4). Unset means the defaults.
           INGEST_RATES: ${{ vars.INGEST_RATES }}
+          # Boards writing to the database at once (default 3). Lower it if the
+          # run's write-lane line shows many database-timeout retries.
+          INGEST_WRITE_LANES: ${{ vars.INGEST_WRITE_LANES }}

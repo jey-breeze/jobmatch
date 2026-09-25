@@ -57,6 +57,8 @@ export interface IngestSourceResult {
   fetchMs?: number;
   /** Time spent writing its postings and run status, including any wait for a write lane. */
   writeMs?: number;
+  /** The writes hit the database's statement timeout once and succeeded on a retry. */
+  writeRetried?: boolean;
 }
 
 // ---------------------------------------------------------------- failures
@@ -504,10 +506,16 @@ export async function runOneSource(
 
     const fetched = ingested.length;
     const { insert, touch } = splitForCap(ingested, limitPerSource);
-    const { inserted, close } = await writeLane(async () => {
+    let writeRetried = false;
+    const markRetried = () => {
+      writeRetried = true;
+    };
+    const writeBoard = async () => {
       const companyId = await companyIdForSource(supabase, source.id);
-      const inserted = await upsertJobs(supabase, insert, companyId);
-      const refreshed = await touchJobs(supabase, touch, companyId);
+      const { inserted, refreshed } = await retryOnTimeout(markRetried, async () => ({
+        inserted: await upsertJobs(supabase, insert, companyId),
+        refreshed: await touchJobs(supabase, touch, companyId),
+      }));
 
       // Every write succeeded, so the listing is trustworthy: close what it no
       // longer includes. A close failure is reported but doesn't fail the board;
@@ -532,7 +540,8 @@ export async function runOneSource(
         next_due_at: null,
       });
       return { inserted, close };
-    });
+    };
+    const { inserted, close } = await writeLane(writeBoard);
 
     return {
       sourceId: source.id,
@@ -542,6 +551,7 @@ export async function runOneSource(
       inserted,
       fetchMs,
       writeMs: Date.now() - started - fetchMs,
+      ...(writeRetried ? { writeRetried } : {}),
       ...(close ? { close } : {}),
     };
   } catch (err) {
@@ -590,6 +600,34 @@ export async function runOneSource(
       ...(gone ? { gone: true } : {}),
       ...(close ? { close } : {}),
     };
+  }
+}
+
+/**
+ * A statement cut off by the database's 8-second limit. Writes on the jobs
+ * table occasionally stall for seconds while Postgres folds pending entries
+ * into the title search index, and with several boards writing at once one of
+ * them can land on the stall (docs/INGEST-PLAN.md, PR 4).
+ */
+export function isStatementTimeout(err: unknown): boolean {
+  return err instanceof Error && /statement timeout/i.test(err.message);
+}
+
+/**
+ * Runs a board's posting writes, and once more if they hit the statement
+ * timeout. Safe to repeat: the timed-out statement rolled back, and upserting
+ * or touching the same postings again ends in the same state (a retry can only
+ * undercount "inserted", since rows from a batch that did commit now exist).
+ * Never wrap the close in this: a second close call in one run would count as
+ * the second fetch that confirms a held mass close.
+ */
+export async function retryOnTimeout<T>(onRetry: () => void, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (!isStatementTimeout(err)) throw err;
+    onRetry();
+    return fn();
   }
 }
 

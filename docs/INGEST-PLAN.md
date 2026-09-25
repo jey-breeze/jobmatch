@@ -258,6 +258,27 @@ and touches are sorted by fingerprint so lanes writing at once can't deadlock.
   of 2,200 (Lever finishes in about 8 minutes). With two runs a day, every
   Greenhouse and Ashby board is fetched about daily.
 
+**First live run (manual, 2026-09-25 00:43 to 01:04 UTC).** 4,214 boards in
+21 minutes (2,243 Greenhouse, 1,741 Ashby, 230 Lever), against about 2,200
+before; every due board was fetched. Rates held at 1.8, 1.4 and 0.5 a second.
+No 429s. 69 errors, almost all boards that answer 404. **8 boards (0.2%) hit
+the database's 8-second statement timeout** while writing, against none in the
+3,783 sequential fetches that evening: even 5-posting boards, on CPU rather
+than waiting on a lock, clustered in time. The likely cause is the title
+trigram index (`jobs_title_trgm_idx`, GIN, 34 MB) folding its pending list
+into the index inside whichever insert fills it; three lanes fill it faster.
+
+- Built (`ingest-write-retry`): a board's posting writes are retried once on a
+  statement timeout. The close is never retried, since a second close call in
+  one run would count as the confirming fetch for a held mass close. Timed-out
+  boards were never lost, only deferred to the next run. The run logs how many
+  boards needed the retry, and `INGEST_WRITE_LANES` can now be set from GitHub.
+- Proposed, not applied (a live database change, needs an OK):
+  `alter index public.jobs_title_trgm_idx set (fastupdate = off);` and the same
+  for `jobs_dealbreaker_flags_idx`. Each insert then updates the index directly,
+  a little slower on average but with no multi-second stalls. Reversible with
+  `fastupdate = on`. Apply before raising the rates.
+
 ### PR 5. Fetch by board size (about half a day, only if needed)
 
 Only if PR 4's logs show daily coverage doesn't fit. Boards with 51+ jobs

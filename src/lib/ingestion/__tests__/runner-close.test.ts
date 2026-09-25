@@ -31,6 +31,7 @@ const {
   backoffDays,
   classifyFailure,
   isGone,
+  isStatementTimeout,
   listedFingerprints,
   parseCloseMode,
   runOneSource,
@@ -88,6 +89,8 @@ function fakeDb(
   opts: {
     closeReplies?: CloseRow[];
     ingestError?: string;
+    /** Errors for successive ingest_jobs calls, one each; then it succeeds. */
+    ingestErrorsOnce?: string[];
     closeError?: string;
     goneReplies?: Array<{ open_owned: number; closed: number; remaining: number }>;
   } = {},
@@ -97,6 +100,8 @@ function fakeDb(
   const goneReplies = [...(opts.goneReplies ?? [])];
   const updates: Array<Record<string, unknown>> = [];
   const replies = [...(opts.closeReplies ?? [])];
+  const ingestErrorsOnce = [...(opts.ingestErrorsOnce ?? [])];
+  const ingestCalls = { count: 0 };
   const client = {
     from: vi.fn((table: string) => {
       if (table === 'companies') {
@@ -113,6 +118,9 @@ function fakeDb(
     }),
     rpc: vi.fn(async (name: string, args: Record<string, unknown>) => {
       if (name === 'ingest_jobs') {
+        ingestCalls.count++;
+        const once = ingestErrorsOnce.shift();
+        if (once) return { data: null, error: { message: once } };
         return opts.ingestError ? { data: null, error: { message: opts.ingestError } } : { data: 0, error: null };
       }
       if (name === 'touch_jobs') return { data: 0, error: null };
@@ -129,7 +137,7 @@ function fakeDb(
       throw new Error(`unexpected rpc ${name}`);
     }),
   };
-  return { client: client as unknown as SupabaseClient<Database>, closeCalls, goneCalls, updates };
+  return { client: client as unknown as SupabaseClient<Database>, closeCalls, goneCalls, updates, ingestCalls };
 }
 
 beforeEach(() => {
@@ -364,5 +372,53 @@ describe('a board that is gone', () => {
     const ok = fakeDb();
     await runOneSource(ok.client, source({ fail_streak: 3, next_due_at: daysAgo(1) }), 500, { closeMode: 'on' });
     expect(ok.updates[0]).toMatchObject({ next_due_at: null, fail_streak: 0 });
+  });
+});
+
+describe('retrying writes after a database timeout', () => {
+  const TIMEOUT = 'canceling statement due to statement timeout';
+
+  it('retries the posting writes once, then closes and records the board as usual', async () => {
+    const db = fakeDb({
+      ingestErrorsOnce: [TIMEOUT],
+      closeReplies: [{ open_owned: 5, would_close: 1, closed: 1, held: false, remaining: 0 }],
+    });
+
+    const result = await runOneSource(db.client, source(), 500, { closeMode: 'on' });
+
+    expect(db.ingestCalls.count).toBe(2);
+    expect(result.error).toBeUndefined();
+    expect(result.writeRetried).toBe(true);
+    // The close runs once, after the writes succeed: a second call in one run
+    // would count as the second fetch confirming a held mass close.
+    expect(db.closeCalls).toHaveLength(1);
+    expect(db.updates.at(-1)).toMatchObject({ last_run_status: 'ok', fail_streak: 0 });
+  });
+
+  it('gives up after the second timeout: the board fails as transient and closes nothing', async () => {
+    const db = fakeDb({ ingestErrorsOnce: [TIMEOUT, TIMEOUT] });
+
+    const result = await runOneSource(db.client, source(), 500, { closeMode: 'on' });
+
+    expect(db.ingestCalls.count).toBe(2);
+    expect(result.error).toContain('statement timeout');
+    expect(db.closeCalls).toHaveLength(0);
+    expect(db.updates.at(-1)).toMatchObject({ last_run_status: 'error', fail_streak: 1, next_due_at: null });
+  });
+
+  it('does not retry other database errors', async () => {
+    const db = fakeDb({ ingestErrorsOnce: ['permission denied for function ingest_jobs'] });
+
+    const result = await runOneSource(db.client, source(), 500, { closeMode: 'on' });
+
+    expect(db.ingestCalls.count).toBe(1);
+    expect(result.error).toContain('permission denied');
+    expect(result.writeRetried).toBeUndefined();
+  });
+
+  it('recognises the timeout by its message', () => {
+    expect(isStatementTimeout(new Error(`ingest_jobs failed: ${TIMEOUT}`))).toBe(true);
+    expect(isStatementTimeout(new Error('ingest_jobs failed: deadlock detected'))).toBe(false);
+    expect(isStatementTimeout('statement timeout')).toBe(false);
   });
 });
