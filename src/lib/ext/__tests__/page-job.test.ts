@@ -204,3 +204,56 @@ describe('htmlToText', () => {
     expect(htmlToText('One<br>Two&nbsp;&#8211;&#x2014; three<script>alert(1)</script>')).toBe('One\nTwo –— three');
   });
 });
+
+describe('structured data left over from the previous posting', () => {
+  // Captured live 2026-09-25 on jobs.ashbyhq.com/roadrunner: opened Customer
+  // Success Manager, went back to the board and opened Solutions Architect
+  // without a reload. The head still held the first posting.
+  const LEFTOVER = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'JobPosting',
+    title: 'Customer Success Manager',
+    hiringOrganization: { '@type': 'Organization', name: 'Roadrunner' },
+    description: '<p>About us At Roadrunner, we’re replacing the broken CPQ software…</p>',
+    identifier: { '@type': 'PropertyValue', value: 'a4819b95-cc2f-42ee-b686-d915ab6e9610' },
+  });
+  const SPA_PAGE = {
+    url: 'https://jobs.ashbyhq.com/roadrunner/c6deb47b-9074-47e7-855f-8490f48d7f05',
+    docTitle: 'Solutions Architect @ Roadrunner',
+    ogTitle: 'Customer Success Manager',
+    ogSiteName: null,
+    h1: 'Solutions Architect',
+    jsonLd: [LEFTOVER],
+    mainText: `Solutions Architect\nLocation Remote\nAbout the role You will design Roadrunner deployments with customers. ${'Requirements and responsibilities. '.repeat(20)}`,
+  };
+
+  it('reads the page on screen, not the posting before it', () => {
+    const job = interpretPage(page(SPA_PAGE));
+    expect(job.source).toBe('page');
+    expect(job.title).toBe('Solutions Architect');
+    expect(job.company).toBe('Roadrunner');
+    expect(job.description).toContain('design Roadrunner deployments');
+    expect(job.description).not.toContain('CPQ');
+  });
+
+  it('still trusts structured data whose title the page shows', () => {
+    const job = interpretPage(
+      page({ ...SPA_PAGE, docTitle: 'Customer Success Manager @ Roadrunner', h1: 'Customer Success Manager', mainText: 'Customer Success Manager\nAbout us…' }),
+    );
+    expect(job.source).toBe('structured');
+    expect(job.title).toBe('Customer Success Manager');
+  });
+
+  it('trusts it when the heading is a shorter form of its title', () => {
+    const posting = JSON.stringify({ '@type': 'JobPosting', title: 'Software Engineer II, Payments (Remote)', description: 'Build payments.' });
+    const job = interpretPage(page({ jsonLd: [posting], h1: 'Software Engineer II', docTitle: 'Careers', mainText: 'Build payments.' }));
+    expect(job.source).toBe('structured');
+    expect(job.title).toBe('Software Engineer II, Payments (Remote)');
+  });
+
+  it('matches regardless of case and punctuation', () => {
+    const posting = JSON.stringify({ '@type': 'JobPosting', title: 'Sr. Engineer - Platform', description: 'Build.' });
+    const job = interpretPage(page({ jsonLd: [posting], h1: null, docTitle: 'Jobs', mainText: 'SR ENGINEER PLATFORM\nBuild.' }));
+    expect(job.source).toBe('structured');
+  });
+});
