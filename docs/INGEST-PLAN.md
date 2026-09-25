@@ -11,7 +11,8 @@ recommendation. This is that recommendation, kept as the build plan.
 | 0 | Oldest boards first, stop cleanly inside a time budget | Merged |
 | 1 | Database groundwork for the new closing rule, not switched on | Merged, migration applied |
 | 2 | Switch the rule on: shadow mode, then for real | Merged; shadow until `INGEST_CLOSE_MODE=on` |
-| 3 | Gone boards, error backoff, a red run when coverage slips | Built (`gone-boards-and-alarm`), migration applied |
+| 3 | Gone boards, error backoff, a red run when coverage slips | Merged, migration applied |
+| 3b | A second scheduled run a day (17:17 UTC) while PR 4 is built | Built (`ingest-twice-daily`) |
 | 4 | Several boards at once, with per-platform rates | To do |
 | 5 | Fetch small and empty boards less often (only if PR 4 needs it) | To do |
 | 6 | Remove the old rule after a week of green runs | To do |
@@ -255,8 +256,10 @@ requests a second.
    (those stop at 30) and ran outside the setting that stops two ingest runs
    overlapping.
 2. **Before PR 3:** should boards confirmed gone be switched off automatically?
-3. **Before PR 4:** are the starting rates (2, 1.5 and 0.5 a second)
-   acceptable, and how far may they rise?
+3. **Decided 2026-09-25:** PR 4 starts at 2, 1.5 and 0.5 requests a second
+   and rises to 4, 3 and 1 after a week with no 429s. The first manual run
+   after PR 3 fetched about 2,200 boards in 21 minutes (a quarter of them),
+   so each board was refreshed only every 4 days or so.
 4. **Only with PR 5:** new postings on small boards could show up 2 to 3 days
    late.
 5. **Optional:** should the feed hide jobs whose board hasn't been confirmed for
