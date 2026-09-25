@@ -61,8 +61,11 @@ const CLOSE_MODE = parseCloseMode(process.env.INGEST_CLOSE_MODE);
  */
 const RATES = parsePlatformRates(process.env.INGEST_RATES);
 
-/** Boards writing to the database at once. */
-const WRITE_LANES = Number(process.env.INGEST_WRITE_LANES ?? 3);
+/**
+ * Boards writing to the database at once. Set by the INGEST_WRITE_LANES
+ * repository variable; lower it if the write-lane line shows timeouts climbing.
+ */
+const WRITE_LANES = Math.max(1, Number(process.env.INGEST_WRITE_LANES || 3) || 3);
 
 /**
  * The run goes red (exit 1) when more than this share of healthy boards had
@@ -139,7 +142,11 @@ async function main(): Promise<void> {
   }
   if (avgLaneWaitMs !== undefined) {
     // High here, with slot waits low, means the database is the bottleneck.
-    console.log(`[ingest] write lanes: ${WRITE_LANES}, average wait for one ${(avgLaneWaitMs / 1000).toFixed(2)}s`);
+    const retried = results.filter((r) => r.writeRetried).length;
+    console.log(
+      `[ingest] write lanes: ${WRITE_LANES}, average wait for one ${(avgLaneWaitMs / 1000).toFixed(2)}s; ` +
+        `${retried} boards' writes retried after a database timeout`,
+    );
   }
 
   const fetched = results.reduce((n, r) => n + r.fetched, 0);
