@@ -28,3 +28,18 @@ export function chromeWebStoreUrl(): string | null {
   const url = process.env.CHROME_WEB_STORE_URL?.trim();
   return url && /^https:\/\/chromewebstore\.google\.com\//.test(url) ? url : null;
 }
+
+/**
+ * The Microsoft Edge Add-ons listing (`EDGE_ADDONS_URL`). Optional: Edge also
+ * installs from the Chrome Web Store, which Settings offers until this is set.
+ */
+export function edgeAddonsUrl(): string | null {
+  const url = process.env.EDGE_ADDONS_URL?.trim();
+  return url && /^https:\/\/microsoftedge\.microsoft\.com\/addons\//.test(url) ? url : null;
+}
+
+/** The Firefox Add-ons listing (`FIREFOX_ADDONS_URL`), set once it exists. */
+export function firefoxAddonsUrl(): string | null {
+  const url = process.env.FIREFOX_ADDONS_URL?.trim();
+  return url && /^https:\/\/addons\.mozilla\.org\//.test(url) ? url : null;
+}

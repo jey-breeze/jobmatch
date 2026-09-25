@@ -25,6 +25,24 @@ preview URL. The build writes a ready-to-load extension to `extension/dist/`.
 After rebuilding, click the reload arrow on the Weave card in
 `chrome://extensions`.
 
+## Load it in Edge or Firefox
+
+**Edge** runs the Chrome build as is: `edge://extensions`, turn on
+**Developer mode**, **Load unpacked**, choose `extension/dist`. It keeps the
+same pinned ID, so one-click connect works.
+
+**Firefox** has its own build:
+
+```bash
+npm run build:firefox   # -> extension/dist-firefox
+```
+
+Open `about:debugging#/runtime/this-firefox`, **Load Temporary Add-on…**, and
+choose `extension/dist-firefox/manifest.json`. It stays until Firefox
+restarts. Firefox doesn't let a web page message an extension, so there's no
+one-click connect: the popup opens on **Paste a token**, with **Get a token**
+opening Settings → Extension in Weave.
+
 ## Connect it to your account
 
 **One click (Chrome, Edge, Brave):** click the Weave toolbar icon, then
@@ -170,9 +188,11 @@ With `s=connected`, two more parameters pick the rest of the flow:
 ## Publishing
 
 `npm run package` builds the Chrome Web Store zip (`weave-<version>.zip`,
-production, without the pinned `key`). The listing text, privacy answers,
-images and the steps before and after a submission are in
-[`store/LISTING.md`](store/LISTING.md). Regenerate the images with
+production, without the pinned `key`), which Microsoft Edge Add-ons takes
+too. `npm run package:firefox` builds the Firefox zip and the source zip
+Firefox Add-ons asks for. The listing text, privacy answers,
+images and the steps before and after a submission, for all three stores,
+are in [`store/LISTING.md`](store/LISTING.md). Regenerate the images with
 `node scripts/icons.mjs` and `node scripts/screenshots.mjs` (macOS, Chrome
 installed).
 

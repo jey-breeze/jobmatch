@@ -1,10 +1,21 @@
-// Builds the loadable extension into extension/dist.
+// Builds the loadable extension into extension/dist (Chrome, Edge, Brave,
+// Arc) or extension/dist-firefox.
 //
 //   npm run build       production: talks to the deployed Weave
 //   npm run build:dev   development: talks to http://localhost:3000
 //   npm run package     production, without the pinned `key` (the Chrome Web
 //                       Store assigns its own ID and refuses a manifest that
-//                       has one), zipped to extension/weave-<version>.zip
+//                       has one), zipped to extension/weave-<version>.zip. The
+//                       same zip goes to Microsoft Edge Add-ons.
+//   --firefox           any of the above for Firefox (npm run build:firefox,
+//                       npm run package:firefox): its own manifest (an event
+//                       page instead of a service worker, a gecko id, the data
+//                       it collects), `browser.*` for `chrome.*`, and no
+//                       one-click connect (Firefox pages can't message an
+//                       extension; the popup leads with pasting a token).
+//                       Packaged as weave-firefox-<version>.zip plus
+//                       weave-firefox-<version>-source.zip, which
+//                       addons.mozilla.org requires for bundled code.
 //
 // WEAVE_API_BASE overrides either (e.g. a Vercel preview URL). The API origin
 // is baked into the bundle and into host_permissions, so each build can reach
@@ -15,6 +26,7 @@ import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 
 const dev = process.argv.includes('--dev');
 const store = process.argv.includes('--store');
+const firefox = process.argv.includes('--firefox');
 if (dev && store) throw new Error('A store package is a production build; drop --dev.');
 const PROD_BASE = 'https://jobmatch-phi-azure.vercel.app';
 const apiBase = (process.env.WEAVE_API_BASE ?? (dev ? 'http://localhost:3000' : PROD_BASE)).replace(/\/+$/, '');
@@ -25,7 +37,13 @@ const pkg = JSON.parse(await readFile(new URL('./package.json', import.meta.url)
 // one-click connect can allowlist them (src/lib/ext/extension-ids.ts).
 const keys = JSON.parse(await readFile(new URL('./keys.json', import.meta.url), 'utf8'));
 const pinned = dev ? keys.dev : keys.prod;
-const out = new URL('./dist/', import.meta.url);
+const out = new URL(firefox ? './dist-firefox/' : './dist/', import.meta.url);
+
+/**
+ * Firefox's id for Weave. Permanent once the add-on is listed: addons.mozilla.org
+ * ties the listing, its users and their updates to it, so never change it.
+ */
+const GECKO_ID = 'weave-extension@jey-breeze';
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
@@ -39,8 +57,14 @@ for (const [entry, source] of Object.entries(entries)) {
     bundle: true,
     outfile: new URL(`./${entry}.js`, out).pathname,
     format: 'iife',
-    target: 'chrome114',
-    define: { __WEAVE_API_BASE__: JSON.stringify(apiBase) },
+    target: firefox ? 'firefox140' : 'chrome114',
+    define: {
+      __WEAVE_API_BASE__: JSON.stringify(apiBase),
+      __WEAVE_BROWSER__: JSON.stringify(firefox ? 'firefox' : 'chrome'),
+      // Firefox's promise-based API under its own name; every call here
+      // awaits, and its `chrome.*` alias is callback-first.
+      ...(firefox ? { chrome: 'browser' } : {}),
+    },
     minify: !dev,
     sourcemap: dev ? 'inline' : false,
     logLevel: 'warning',
@@ -58,8 +82,8 @@ for (const size of ICON_SIZES) {
 }
 const icons = Object.fromEntries(ICON_SIZES.map((size) => [String(size), `icons/icon-${size}.png`]));
 // Dev builds also get the preview harness and the store screenshot stage (see
-// README). Never shipped.
-if (dev) {
+// README). Never shipped. The harness fakes `chrome`, so Chrome builds only.
+if (dev && !firefox) {
   for (const file of ['harness.html', 'screenshot.html']) {
     await copyFile(new URL(`./dev/${file}`, import.meta.url), new URL(file, out));
   }
@@ -72,32 +96,74 @@ if (dev) {
 // externally_connectable lets only that origin's pages message the extension
 // (one-click connect); `key` pins the extension ID for unpacked installs, and
 // `npm run package` leaves it out because the store assigns its own.
-const manifest = {
+const common = {
   manifest_version: 3,
   name: dev ? 'Weave (dev)' : 'Weave',
   version: pkg.version,
   description: pkg.description,
-  // Unpacked builds pin their ID; the store package leaves it to the store.
-  ...(store ? {} : { key: pinned.key }),
-  // chrome.storage.session (the tailored file, saved pages) arrived in 102.
-  minimum_chrome_version: '102',
   homepage_url: origin,
   icons,
   action: { default_popup: 'popup.html', default_title: 'Weave', default_icon: icons },
-  background: { service_worker: 'background.js' },
   permissions: ['storage', 'activeTab', 'scripting'],
   host_permissions: [`${origin}/*`],
-  externally_connectable: { matches: [`${origin}/*`] },
 };
+const manifest = firefox
+  ? {
+      ...common,
+      // Firefox has no extension service workers; an event page does the job.
+      background: { scripts: ['background.js'] },
+      browser_specific_settings: {
+        gecko: {
+          id: GECKO_ID,
+          // 140 is the current ESR and the first to read
+          // data_collection_permissions, which addons.mozilla.org requires.
+          strict_min_version: '140.0',
+          // What the extension handles, matching the Chrome Web Store's
+          // privacy answers (store/LISTING.md): the job page a user saves
+          // (websiteContent), the extension token (authenticationInfo), and
+          // the user's own details it fills into application forms
+          // (personallyIdentifyingInfo, and locationInfo for the address).
+          data_collection_permissions: {
+            required: ['websiteContent', 'authenticationInfo', 'personallyIdentifyingInfo', 'locationInfo'],
+          },
+        },
+      },
+    }
+  : {
+      ...common,
+      // Unpacked builds pin their ID; the store package leaves it to the store.
+      ...(store ? {} : { key: pinned.key }),
+      // chrome.storage.session (the tailored file, saved pages) arrived in 102.
+      minimum_chrome_version: '102',
+      background: { service_worker: 'background.js' },
+      externally_connectable: { matches: [`${origin}/*`] },
+    };
 await writeFile(new URL('manifest.json', out), JSON.stringify(manifest, null, 2) + '\n');
 
 if (store) {
-  // -X leaves out macOS extended attributes; the store wants a plain zip with
+  // -X leaves out macOS extended attributes; the stores want a plain zip with
   // manifest.json at its root.
-  const zip = new URL(`./weave-${pkg.version}.zip`, import.meta.url).pathname;
+  const name = firefox ? `weave-firefox-${pkg.version}` : `weave-${pkg.version}`;
+  const zip = new URL(`./${name}.zip`, import.meta.url).pathname;
   await rm(zip, { force: true });
   execFileSync('zip', ['-r', '-X', '-q', zip, '.'], { cwd: out.pathname });
-  console.log(`Packaged Weave ${pkg.version} for the Chrome Web Store → extension/weave-${pkg.version}.zip, API ${apiBase}`);
+  if (firefox) {
+    // Bundled code needs its source for review: the extension, the shared
+    // src/lib modules it imports, and what builds them, from the committed
+    // tree, so nothing local or secret rides along.
+    const source = new URL(`./${name}-source.zip`, import.meta.url).pathname;
+    await rm(source, { force: true });
+    execFileSync(
+      'git',
+      ['archive', '--format=zip', '-o', source, 'HEAD', '--', 'extension', 'src/lib', 'package.json', 'package-lock.json', 'tsconfig.json'],
+      { cwd: new URL('..', import.meta.url).pathname },
+    );
+    console.log(`Packaged Weave ${pkg.version} for Firefox → extension/${name}.zip (+ ${name}-source.zip), API ${apiBase}`);
+  } else {
+    console.log(`Packaged Weave ${pkg.version} for the Chrome Web Store and Edge Add-ons → extension/${name}.zip, API ${apiBase}`);
+  }
+} else if (firefox) {
+  console.log(`Built Weave extension for Firefox (${dev ? 'dev' : 'prod'}) → extension/dist-firefox, API ${apiBase}, ID ${GECKO_ID}`);
 } else {
   console.log(
     `Built Weave extension (${dev ? 'dev' : 'prod'}) → extension/dist, API ${apiBase}, ID ${pinned.id}`,

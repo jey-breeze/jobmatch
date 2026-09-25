@@ -36,17 +36,46 @@ export function browserLabel(userAgent: string, isBrave = false): string {
 }
 
 /**
- * Where this browser gets the extension from: the Chrome Web Store for
- * Chrome and every browser that installs from it (Edge, Brave, Arc, Opera,
- * Vivaldi), or nowhere yet. Phones and tablets can't run desktop extensions.
+ * Where this browser gets the extension from: Edge Add-ons for Edge, Firefox
+ * Add-ons for Firefox, the Chrome Web Store for Chrome and the other browsers
+ * that install from it (Brave, Arc, Opera, Vivaldi), or nowhere yet (Safari).
+ * Phones and tablets can't run desktop extensions.
  */
-export type InstallTarget = 'chrome-web-store' | 'firefox' | 'safari' | 'mobile' | 'unknown';
+export type InstallTarget = 'chrome-web-store' | 'edge' | 'firefox' | 'safari' | 'mobile' | 'unknown';
 
 export function installTarget(userAgent: string): InstallTarget {
   const ua = userAgent;
   if (/Android|iPhone|iPad|Mobile/.test(ua)) return 'mobile';
   if (/Firefox\//.test(ua)) return 'firefox';
-  if (/Chrome\/|Chromium\/|Edg\//.test(ua)) return 'chrome-web-store';
+  if (/Edg\//.test(ua)) return 'edge';
+  if (/Chrome\/|Chromium\//.test(ua)) return 'chrome-web-store';
   if (/Safari\//.test(ua)) return 'safari';
   return 'unknown';
+}
+
+/** The store listings that exist, from the environment (src/lib/legal.ts). */
+export interface StoreUrls {
+  chrome: string | null;
+  edge: string | null;
+  firefox: string | null;
+}
+
+/**
+ * The button to offer this browser: its own store when that listing exists.
+ * Edge falls back to the Chrome Web Store, which it installs from too; an
+ * unknown desktop browser gets the Chrome Web Store, the widest reach.
+ */
+export function storeFor(target: InstallTarget | null, stores: StoreUrls): { url: string; label: string } | null {
+  switch (target) {
+    case 'firefox':
+      return stores.firefox ? { url: stores.firefox, label: 'Add to Firefox' } : null;
+    case 'edge':
+      if (stores.edge) return { url: stores.edge, label: 'Add to Edge' };
+      return stores.chrome ? { url: stores.chrome, label: 'Add to Edge' } : null;
+    case 'chrome-web-store':
+    case 'unknown':
+      return stores.chrome ? { url: stores.chrome, label: 'Add to Chrome' } : null;
+    default:
+      return null;
+  }
 }

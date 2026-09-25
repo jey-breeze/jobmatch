@@ -256,4 +256,13 @@ describe('structured data left over from the previous posting', () => {
     const job = interpretPage(page({ jsonLd: [posting], h1: null, docTitle: 'Jobs', mainText: 'SR ENGINEER PLATFORM\nBuild.' }));
     expect(job.source).toBe('structured');
   });
+
+  it('trusts structured data when the page shows nothing to compare it with', () => {
+    // No heading and no readable text: nothing contradicts the posting.
+    const job = interpretPage(
+      page({ jsonLd: [LEFTOVER], h1: null, docTitle: 'Job Application for Senior Product Manager at Acme', mainText: '' }),
+    );
+    expect(job.source).toBe('structured');
+    expect(job.title).toBe('Customer Success Manager');
+  });
 });
