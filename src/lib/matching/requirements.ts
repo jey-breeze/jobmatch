@@ -13,6 +13,7 @@
 
 import { AREA_LABELS, yearsToward } from '@/lib/experience-areas';
 import type { PostingRequirement } from '@/lib/jobs/read-posting';
+import type { RequirementVerdict } from '@/lib/types';
 
 export type RequirementStatus = 'met' | 'unmet' | 'unknown';
 
@@ -157,6 +158,7 @@ export function requirementRows(
   facts: RequirementFacts | null,
   candidate: CandidateProfile,
   extracted: PostingRequirement[] = [],
+  verdicts: readonly RequirementVerdict[] = [],
 ): RequirementRow[] {
   if (!facts) return [];
   const rows: RequirementRow[] = [];
@@ -182,7 +184,7 @@ export function requirementRows(
     });
   }
 
-  return [...rows, ...extractedRows(extracted, candidate)];
+  return [...rows, ...extractedRows(extracted, candidate, verdicts)];
 }
 
 /**
@@ -198,6 +200,7 @@ export function qualificationRows(
   facts: RequirementFacts | null,
   candidate: CandidateProfile,
   extracted: PostingRequirement[] = [],
+  verdicts: readonly RequirementVerdict[] = [],
 ): RequirementRow[] {
   if (!facts && extracted.length === 0) return [];
   const rows: RequirementRow[] = [];
@@ -207,7 +210,7 @@ export function qualificationRows(
     const education = educationRow(facts, candidate);
     if (education) rows.push(education);
   }
-  return [...rows, ...extractedRows(extracted, candidate)];
+  return [...rows, ...extractedRows(extracted, candidate, verdicts)];
 }
 
 /**
@@ -220,11 +223,17 @@ export function qualificationRows(
  *                titles, so absence is a genuine miss.
  *   tool       — people know tools they never list, so absence is unknown and
  *                the row invites them to add it rather than ruling them out.
+ *
+ * When an AI verdict exists for a requirement (see judge-requirements.ts), it
+ * decides the row instead of word matching. Years asks are the exception:
+ * they are countable, so the arithmetic below stays the judge.
  */
 function extractedRows(
   extracted: PostingRequirement[],
   candidate: CandidateProfile,
+  verdicts: readonly RequirementVerdict[] = [],
 ): RequirementRow[] {
+  const byLabel = new Map(verdicts.map((v) => [v.label, v]));
   const text = candidate.resumeText?.toLowerCase() ?? '';
   const mentions = (label: string): boolean => {
     if (!text) return false;
@@ -270,6 +279,9 @@ function extractedRows(
       };
     }
 
+    const verdict = byLabel.get(req.label);
+    if (verdict) return verdictRow(req, verdict);
+
     const found = mentions(req.label);
     if (found) return { label: req.label, status: 'met' as const };
 
@@ -285,6 +297,19 @@ function extractedRows(
           reason: 'not on your résumé — add it if you have it',
         };
   });
+}
+
+/** A row decided by an AI verdict, worded the same way the word-match rows are. */
+function verdictRow(req: PostingRequirement, verdict: RequirementVerdict): RequirementRow {
+  if (verdict.status === 'met') {
+    return verdict.evidence
+      ? { label: req.label, status: 'met', reason: `your résumé: "${verdict.evidence}"` }
+      : { label: req.label, status: 'met' };
+  }
+  if (verdict.status === 'unmet') {
+    return { label: req.label, status: 'unmet', reason: 'nothing on your résumé shows it' };
+  }
+  return { label: req.label, status: 'unknown', reason: 'not on your résumé — add it if you have it' };
 }
 
 /** Words too common to carry meaning when matching a requirement to a résumé. */

@@ -28,6 +28,14 @@ export const LLM_DAILY_CALL_CAP = 60;
  */
 export const DESCRIPTION_DAILY_CALL_CAP = 120;
 /**
+ * Per-user, per-day ceiling on the day's LLM calls, below which a requirement
+ * judgment may still claim (see judge-requirements.ts). Same shared counter
+ * as the others: the nightly cycle reads up to 25 postings and then judges up
+ * to 25, so 120 leaves the feed's own on-screen reading room for the rest of
+ * the day.
+ */
+export const REQUIREMENT_JUDGE_DAILY_CALL_CAP = 120;
+/**
  * Per-user, per-day ceiling for résumé OCR. Deliberately small: a person
  * uploads a résumé once, maybe a handful of times while iterating on it, and
  * each call is a multi-page vision read — the most expensive thing the app

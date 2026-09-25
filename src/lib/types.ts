@@ -260,6 +260,32 @@ export interface MatchProfile {
   /** The résumé's full lowercased text, for skill coverage — the parsed
    *  15-skill array is too small to score against. Optional; absent = no text. */
   resumeText?: string | null;
+  /**
+   * Id of the active résumé the text came from. Requirement verdicts are
+   * stored against it, so a new upload makes old verdicts stale rather than
+   * silently judging a résumé the user has since replaced.
+   */
+  resumeId?: string | null;
+}
+
+/**
+ * An AI judgment of whether a résumé meets one of a posting's requirements
+ * (`requirement_verdicts.verdicts`, one per requirement label).
+ *
+ * Replaces word matching for that requirement when present: word matching
+ * can't tell that "Program Manager, 2019-2024" satisfies "program management
+ * experience", and a person reading the résumé can.
+ */
+export interface RequirementVerdict {
+  /** The requirement's label exactly as the posting read produced it. */
+  label: string;
+  status: 'met' | 'unmet' | 'unknown';
+  /**
+   * For `met`: a short quote from the résumé that shows it. Checked against
+   * the résumé text before it is stored — a verdict whose quote isn't there
+   * is downgraded to `unknown`, never trusted.
+   */
+  evidence: string | null;
 }
 
 // ---------------------------------------------------------------- jobs

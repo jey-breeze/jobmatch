@@ -383,6 +383,26 @@ export type Database = {
         Update: Partial<Database['public']['Tables']['scoring_weights']['Insert']>;
         Relationships: [];
       };
+      requirement_verdicts: {
+        Row: {
+          user_id: string;
+          job_id: string;
+          resume_id: string;
+          verdicts: Json;
+          model: string | null;
+          created_at: string;
+        };
+        Insert: {
+          user_id: string;
+          job_id: string;
+          resume_id: string;
+          verdicts?: Json;
+          model?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database['public']['Tables']['requirement_verdicts']['Insert']>;
+        Relationships: [];
+      };
       coach_sessions: {
         Row: {
           id: string;

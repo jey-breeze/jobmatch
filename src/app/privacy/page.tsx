@@ -82,6 +82,10 @@ export default function PrivacyPage() {
             </p>
             <List>
               <li>Your résumé file, its text, and the details Weave reads from it (roles, skills, experience).</li>
+              <li>
+                Weave&rsquo;s check of your résumé against each of your top jobs&rsquo; requirements: met,
+                not met or unclear, with the short line of your résumé it relied on.
+              </li>
               <li>Your job preferences: titles, seniority, locations, remote work, pay, company size, industries and dealbreakers.</li>
               <li>What you do with jobs: save, apply, pass, and the stages on your tracker, with any notes.</li>
               <li>
@@ -189,9 +193,9 @@ export default function PrivacyPage() {
               </li>
               <li>
                 <span className="font-semibold">Anthropic</span> (Claude): reads résumés, scores and
-                summarizes jobs, reads pages you save with the extension, writes tailored résumés and cover
-                letters, and runs interview practice. It receives the text each task needs, such as your
-                résumé and a job description.
+                summarizes jobs, checks your résumé against what a job asks for, reads pages you save with
+                the extension, writes tailored résumés and cover letters, and runs interview practice. It
+                receives the text each task needs, such as your résumé and a job description.
               </li>
               <li>
                 <span className="font-semibold">Groq and Deepgram</span>: for spoken interview practice

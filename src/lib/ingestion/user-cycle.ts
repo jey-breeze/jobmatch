@@ -2,23 +2,47 @@ import { timingSafeEqual } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
 import { scoreNewJobsForUser } from '@/lib/matching/score';
+import { readTopUnreadForUser, type NightlyReadResult } from '@/lib/jobs/read-for-user';
+import { judgeTopForUser, type NightlyJudgeResult } from '@/lib/jobs/judge-requirements';
 import { runPool } from './pool';
 import { runIngestionForUser } from './runner';
 
 /**
- * One user's daily cycle: fetch the sources they added themselves, then score
- * new jobs for them. The Vercel cron gives each user their own function for
- * this (`/api/cron/ingest/user`), so one slow user can't eat the others' time.
+ * One user's daily cycle: fetch the sources they added themselves, score new
+ * jobs for them, then read the requirements of their top unread jobs and
+ * rescore those. The Vercel cron gives each user their own function for this
+ * (`/api/cron/ingest/user`), so one slow user can't eat the others' time.
  */
+
+/**
+ * How the cycle's time is split. Reading postings may start until half of the
+ * budget has gone, judging requirements until four fifths, and the remainder
+ * covers the calls still in flight and the rescores that follow. The budget is
+ * the calling route's maxDuration: 120 s for the nightly per-user route, 60 s
+ * for the "Run ingestion now" button.
+ */
+const READ_SHARE = 0.5;
+const JUDGE_SHARE = 0.8;
+const DEFAULT_BUDGET_MS = 60_000;
 
 export interface UserRunResult {
   userId: string;
   sources: Awaited<ReturnType<typeof runIngestionForUser>>;
   scored: number;
+  /** The nightly requirements read. Absent when the cycle failed before it. */
+  reads?: NightlyReadResult;
+  /** The nightly requirement judgments. Absent when the cycle failed before it. */
+  judgments?: NightlyJudgeResult;
   error?: string;
 }
 
-export async function runUserCycle(supabase: SupabaseClient<Database>, userId: string): Promise<UserRunResult> {
+export async function runUserCycle(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  opts: { budgetMs?: number } = {},
+): Promise<UserRunResult> {
+  const started = Date.now();
+  const budget = opts.budgetMs ?? DEFAULT_BUDGET_MS;
   try {
     const sources = await runIngestionForUser(supabase, userId);
     // Scoring stays on the deterministic heuristic + learned model, matching
@@ -32,7 +56,24 @@ export async function runUserCycle(supabase: SupabaseClient<Database>, userId: s
       useLlm: false,
       limit: 100,
     });
-    return { userId, sources, scored };
+
+    // New jobs were just scored without their requirements, and the best of
+    // them sit at the top of the feed looking stronger than they are. Read
+    // those postings now and rescore, so the ceiling applies before the user
+    // opens the feed rather than while they are looking at it. Its own
+    // failures are reported in `reads.error`, never thrown: scoring already
+    // succeeded and must still count.
+    const reads = await readTopUnreadForUser(supabase, userId, {
+      deadline: started + budget * READ_SHARE,
+    });
+
+    // With the requirements known, check them against the résumé properly —
+    // whether "Program Manager, 2019-2024" meets "program management
+    // experience" is a judgment word matching can't make — and rescore.
+    const judgments = await judgeTopForUser(supabase, userId, {
+      deadline: started + budget * JUDGE_SHARE,
+    });
+    return { userId, sources, scored, reads, judgments };
   } catch (error) {
     return {
       userId,
