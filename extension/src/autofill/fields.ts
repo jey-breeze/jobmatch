@@ -91,6 +91,13 @@ const RULES: [RegExp, FieldKind][] = [
   [/^(full |legal |your )?name\b|full legal name|^name$/i, 'full_name'],
 ];
 
+/**
+ * Part of a phone number rather than the number: Workday's "Phone Extension",
+ * "Phone Device Type" and "Country Phone Code". The whole number typed into an
+ * extension box would be wrong, so these stay for the user.
+ */
+const PHONE_PART = /\b(extension|ext|device|(phone|number) type|type of (phone|number)|(country|dial(l?ing)?|area) (phone )?code)\b/i;
+
 /** Labels naming a thing, not the applicant ("Company name", "Reference's email"). */
 // Whole words: "Preferred first name" must not read as "referr(al)".
 const NOT_ABOUT_YOU = /\b(company|employer|school|university|college|references?|referr(al|er|ed)|recruiter|manager|emergency|hiring|job title|position)\b/i;
@@ -100,6 +107,9 @@ const QUESTIONS = new Set<FieldKind>(['work_authorized', 'needs_sponsorship', 'w
 export function classifyField(field: FieldDescriptor): FieldKind | null {
   const all = [field.label, field.name, field.id, field.placeholder, field.autocomplete].join(' ');
   if (FORBIDDEN.test(all) || FORBIDDEN_AUTOCOMPLETE.test(field.autocomplete)) return null;
+  // Before the type="tel" shortcut: an extension box can be a tel input too.
+  const spaced = all.replace(/[_-]+/g, ' ');
+  if (/phone|mobile|telephone|\bcell\b/i.test(spaced) && PHONE_PART.test(spaced)) return null;
   if (['password', 'hidden', 'file', 'submit', 'button', 'image', 'reset', 'date', 'number', 'range', 'color'].includes(field.type)) {
     return null;
   }
@@ -187,6 +197,11 @@ const norm = (s: string) =>
 
 /** A placeholder option ("Select...", "--") is never an answer. */
 const PLACEHOLDER = /^(select|choose|please select|pick|--|—|-)\b|^$/i;
+
+/** Whether a dropdown's shown text is its placeholder ("Select One"), not a choice. */
+export function isPlaceholder(text: string): boolean {
+  return PLACEHOLDER.test(text.trim());
+}
 
 /**
  * The option that answers yes or no: the one whose text starts with the word
