@@ -3,6 +3,7 @@ import {
   answerFor,
   classifyField,
   declineOption,
+  isPlaceholder,
   placeOption,
   textFor,
   valueOption,
@@ -22,11 +23,14 @@ import {
  * submitted. Filled fields get a soft outline until the user focuses them, so
  * the review is easy.
  *
- * Handles text inputs and textareas, native selects, radio groups, and
+ * Handles text inputs and textareas, native selects, radio groups,
  * react-select style comboboxes (Greenhouse's dropdowns: open the control with
  * a full pointer and mouse click sequence, read the options, click the one that
- * answers; focus alone doesn't open them when the popup has focus). Only the top
- * frame: a form inside another site's iframe is out of reach of activeTab.
+ * answers; focus alone doesn't open them when the popup has focus), and list
+ * buttons (`aria-haspopup="listbox"`, Workday's dropdowns: the button shows
+ * "Select One" until a choice is made, and a click renders the options). Only
+ * the top frame: a form inside another site's iframe is out of reach of
+ * activeTab.
  */
 
 export interface FillReport {
@@ -342,6 +346,44 @@ async function fillPlaceText(input: HTMLInputElement, text: string, pick: Pick):
   return kept;
 }
 
+/**
+ * A list button (`aria-haspopup="listbox"`): Workday's dropdowns, and other
+ * design systems'. Opened with a full click; its options are `role="option"`,
+ * in the listbox it controls or rendered fresh anywhere on the page. A long
+ * list that only renders what's in view may not show the answer, in which case
+ * it's closed and left for the user.
+ */
+async function fillListbox(button: HTMLElement, pick: Pick): Promise<string | null> {
+  const before = renderedNow();
+  chooseOption(button);
+  const optionsNow = (): HTMLElement[] => {
+    const owned = document.getElementById(button.getAttribute('aria-controls') ?? '');
+    const scope = owned ? Array.from(owned.querySelectorAll<HTMLElement>('[role="option"]')) : [];
+    const shown = scope.filter(rendered);
+    return shown.length ? shown : newSuggestions(before, button).filter((el) => el.getAttribute('role') === 'option');
+  };
+
+  let options: HTMLElement[] = [];
+  let index: number | null = null;
+  for (let tries = 0; index === null && tries < 8; tries++) {
+    await wait(200);
+    options = optionsNow();
+    index = pick(options.map((o) => clean(o.innerText)));
+    if (tries >= 3 && options.length === 0) break;
+  }
+  if (index === null) {
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+    return null;
+  }
+  const text = clean(options[index].innerText);
+  chooseOption(options[index]);
+  await wait(200);
+  // Count it only if the button now shows a choice.
+  if (isPlaceholder(clean(button.innerText))) return null;
+  mark(button);
+  return text;
+}
+
 /** A combobox that already shows a choice: react-select's value chip, or text in the box. */
 function comboHasValue(input: HTMLInputElement): boolean {
   const control = input.closest('[class*="control"]');
@@ -393,6 +435,17 @@ export async function fillApplication(profile: ApplicationProfileData): Promise<
         note(el, text);
       }
     }
+  }
+
+  // List-button dropdowns (Workday's): only those still showing their
+  // placeholder, so nothing the user chose is changed.
+  for (const button of Array.from(document.querySelectorAll<HTMLElement>('button[aria-haspopup="listbox"]'))) {
+    if ((button as HTMLButtonElement).disabled || button.closest('[aria-hidden="true"]') || !visible(button)) continue;
+    if (!isPlaceholder(clean(button.innerText))) continue;
+    const kind = classifyField(describe(button, 'listbox'));
+    const how = kind ? pickerFor(kind, profile) : null;
+    const chosen = how ? await fillListbox(button, how.pick) : null;
+    if (chosen) note(button, chosen);
   }
 
   // Radio groups, one question each.

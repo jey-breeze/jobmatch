@@ -129,9 +129,18 @@ green outline until you click into them, and the popup lists what it filled.
 The filler (`src/autofill/`, built to `dist/autofill.js`) is injected only when
 you click, like the page reader. `fields.ts` decides what a field asks and which
 option answers it (unit-tested); `fill.ts` does the page work: text boxes,
-native selects, radio groups, react-select dropdowns (Greenhouse), and place
+native selects, radio groups, react-select dropdowns (Greenhouse), list-button
+dropdowns (`aria-haspopup="listbox"`, Workday's "Select One" buttons), and place
 boxes that search as you type (Lever, Ashby), where it picks the suggestion in
-your region. Tested on Greenhouse, Lever and Ashby. Only the top frame is
+your region. Tested live on Greenhouse, Lever and Ashby; Workday against the
+harness's `?form=workday` mock, built from Workday's own markup conventions.
+
+**Workday** puts its application behind a per-employer sign-in, which the
+extension never does for you. The path: **Apply** → **Autofill with Resume** →
+sign in → **Attach to this application** puts your tailored résumé in Workday's
+upload box, and Workday fills most of the form from it. Then on each step,
+**Fill in my details** fills what's still empty. Opened on the posting itself,
+Attach says this. Only the top frame is
 reachable, so a form embedded from another site needs opening on its own page.
 
 ## Permissions and privacy

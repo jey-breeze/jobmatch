@@ -134,7 +134,7 @@ the same way job sources are:
 | Ashby | ✅ JSON-LD, tested | ✅ Attach, tested (2.6) | ✅ generic, tested (3.2) | Also has an autofill uploader and a cover-letter field; Attach skips both |
 | Greenhouse | ✅ board API (1.3b), tested | ✅ Attach, tested (2.6) | ✅ generic, tested (3.2) | New `job-boards` pages have no JSON-LD; the resolver reads the API instead |
 | USAJOBS | ✅ JSON-LD, tested | n/a | n/a | Applications happen on login.gov-gated USAJOBS; out of scope |
-| Workday | ✅ per-job API (1.3b), tested; imported as a source (1.8) | needs handler | needs handler | Split view fixed by the resolver; apply flow is the hard part |
+| Workday | ✅ per-job API (1.3b), tested; imported as a source (1.8) | ✅ Attach into Autofill with Resume (mock-tested) | ✅ list-button dropdowns (mock-tested) | Behind a per-employer sign-in; needs a live check after signing in |
 | iCIMS, SmartRecruiters, Oracle/Taleo, SuccessFactors | untested | untested | untested | Test before Phase 3 |
 | LinkedIn, Indeed | untested | n/a (Easy Apply) | out of scope v1 | Search pages need the selected job, not the page |
 
@@ -915,9 +915,18 @@ location picked from Lever's own suggestions (its hidden `selectedLocation`
 set), leaving Current company; Ashby (Halter) 8, including "Where are you
 located?", work authorization and gender, leaving SMS consent, age, ethnicity
 and salary. Harness `?form=1` covers the refusals and the popup states.
-**Not covered yet:** Workday (a multi-step wizard with its own widgets; the
-*Autofill with Resume* path in the Workday findings above is the better first
-move), iCIMS and the rest, forms inside another site's iframe (activeTab
+**Workday (2026-09-26):** the application sits behind a per-employer sign-in
+(checked live on NVIDIA: Autofill with Resume goes straight to Sign In), so it
+was built against a harness mock (`?form=workday`) of Workday's conventions
+(`data-automation-id` fields with `<label for>`, list-button dropdowns showing
+"Select One" whose options render elsewhere in the page, the
+`file-upload-input-ref` upload box). Attach puts the résumé into Autofill with
+Resume and names it by its nearest text; on the posting it explains the path.
+Fill gained list-button dropdowns (country, state, the eligibility questions,
+self-identification), leaving the ones the profile doesn't cover (phone device
+type, how you heard, previous worker). Still to confirm on a real signed-in
+application.
+**Not covered yet:** iCIMS and the rest, forms inside another site's iframe (activeTab
 reaches only the top frame), and the real-Chrome run.
 
 ---

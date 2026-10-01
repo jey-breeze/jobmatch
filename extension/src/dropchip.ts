@@ -104,7 +104,13 @@ export function showDropChip(input: DropChipFile): { ok: true; outcome: AttachOu
         .split('\n')
         .map((line) => line.replace(/[✱*]/g, '').trim())
         .find(Boolean) ?? '';
-    const label = (firstLine(labelText) || firstLine(describe(pick).around)).slice(0, 40) || 'the upload field';
+    // No label (Workday's upload box): the nearest text above the field, not
+    // the first line of the whole region, which is often the page's heading.
+    let nearest = '';
+    for (let el = pick.parentElement; el && el !== document.body && !nearest; el = el.parentElement) {
+      nearest = firstLine(el.innerText ?? '');
+    }
+    const label = (firstLine(labelText) || nearest).slice(0, 40) || 'the upload field';
     return { attached: true, field: label };
   }
 
@@ -181,7 +187,12 @@ export function showDropChip(input: DropChipFile): { ok: true; outcome: AttachOu
     } else if (outcome.reason === 'none') {
       // The message says what to do; the general hint would repeat it.
       hint.hidden = true;
-      say('No upload field on this page yet. Open the application form and attach from there, or drag this card onto it.', 'warn');
+      say(
+        /(^|\.)myworkday(jobs|site)\.com$/.test(location.hostname)
+          ? 'On Workday, click Apply, choose Autofill with Resume and sign in, then attach it from here. Workday fills most of the form from it.'
+          : 'No upload field on this page yet. Open the application form and attach from there, or drag this card onto it.',
+        'warn',
+      );
     } else {
       hint.hidden = true;
       say('Couldn’t tell which field is the résumé. Drag this card onto the right upload box.', 'warn');

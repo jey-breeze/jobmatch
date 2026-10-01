@@ -3,6 +3,7 @@ import type { ApplicationProfileData } from '../../../src/lib/ext/protocol';
 import {
   classifyField,
   declineOption,
+  isPlaceholder,
   placeOption,
   textFor,
   valueOption,
@@ -156,5 +157,40 @@ describe('option pickers', () => {
     expect(placeOption(places, 'Austin', null)).toBe(0);
     expect(placeOption(places, 'Dallas', 'TX')).toBeNull();
     expect(placeOption(places, null, 'TX')).toBeNull();
+  });
+});
+
+describe('Workday list buttons', () => {
+  it('reads "Select One" as a placeholder and a choice as a choice', () => {
+    expect(isPlaceholder('Select One')).toBe(true);
+    expect(isPlaceholder('select...')).toBe(true);
+    expect(isPlaceholder('')).toBe(true);
+    expect(isPlaceholder('United States of America')).toBe(false);
+    expect(isPlaceholder('Yes')).toBe(false);
+  });
+
+  it('classifies a list button by its label, like any field', () => {
+    expect(classifyField(field('Country*', { type: 'listbox' }))).toBe('country');
+    expect(classifyField(field('State*', { type: 'listbox' }))).toBe('region');
+    expect(classifyField(field('Are you legally authorized to work in the United States?*', { type: 'listbox' }))).toBe('work_authorized');
+    expect(classifyField(field('Gender', { type: 'listbox' }))).toBe('self_id');
+    // Fields the profile doesn't cover stay for the user.
+    expect(classifyField(field('Phone Device Type*', { type: 'listbox' }))).toBeNull();
+    expect(classifyField(field('How Did You Hear About Us?*', { type: 'listbox' }))).toBeNull();
+    expect(classifyField(field('Country Phone Code*', { type: 'listbox' }))).toBeNull();
+  });
+
+  it('never types the whole number into part of one', () => {
+    expect(classifyField(field('Phone Extension'))).toBeNull();
+    expect(classifyField(field('Extension', { type: 'tel', name: 'phone-extension' }))).toBeNull();
+    expect(classifyField(field('Phone Number*'))).toBe('phone');
+    expect(classifyField(field('Mobile phone'))).toBe('phone');
+  });
+
+  it("matches Workday's option spellings to the profile's", () => {
+    expect(valueOption(['Canada', 'United States of America', 'United Kingdom'], 'United States')).toBe(1);
+    expect(valueOption(['California', 'Oregon', 'Washington'], 'OR')).toBe(1);
+    expect(yesNoOption(['Yes', 'No'], true)).toBe(0);
+    expect(declineOption(['Female', 'Male', 'I do not wish to answer'])).toBe(2);
   });
 });
