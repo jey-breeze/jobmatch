@@ -185,3 +185,13 @@ describe('a strong title match with mostly unmet requirements', () => {
     expect(read.score).toBeGreaterThanOrEqual(80);
   });
 });
+
+describe('one years ask, read two ways', () => {
+  it('shows the read ask instead of repeating the deterministic one', () => {
+    const facts = { yearsExperienceMin: 10, educationLevel: null, educationEquivalentOk: false };
+    const candidate = { yearsExperience: 10, educationLevel: null, resumeText: '' };
+    const extracted = [{ label: '10+ years experience', kind: 'credential' as const, area: null, years: 10 }];
+    const rows = qualificationRows(facts, candidate, extracted);
+    expect(rows.map((r) => r.label)).toEqual(['10+ years experience']);
+  });
+});

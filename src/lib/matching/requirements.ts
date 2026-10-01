@@ -99,10 +99,12 @@ function yearsRow(
   candidate: CandidateProfile,
   extracted: PostingRequirement[],
 ): RequirementRow | null {
-  // A years bar the description scoped to an area supersedes the bare number
-  // the deterministic extractor pulled out, because it can be checked properly.
-  const scopedYears = extracted.find((r) => r.kind === 'credential' && r.years !== null && r.area);
-  if (scopedYears || facts.yearsExperienceMin === null || facts.yearsExperienceMin <= 0) {
+  // Any years ask the description read supersedes the bare number the
+  // deterministic extractor pulled out. A scoped one can be checked properly;
+  // an unscoped one is the same ask, and showing both put "10+ years
+  // experience" on the card twice and counted it twice in the score.
+  const readYears = extracted.find((r) => r.kind === 'credential' && r.years !== null);
+  if (readYears || facts.yearsExperienceMin === null || facts.yearsExperienceMin <= 0) {
     return null;
   }
 

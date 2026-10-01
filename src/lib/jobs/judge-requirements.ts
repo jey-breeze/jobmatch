@@ -89,8 +89,9 @@ const answerSchema = z.object({
         status: z.enum(['met', 'unmet', 'unknown']),
         evidence: z.string().nullable(),
       }),
-    )
-    .max(12),
+    ),
+  // No .max(): the SDK enforces it only after the reply, so an over-long
+  // answer would fail the whole judgment. checkedVerdicts drops extras.
 });
 
 const SYSTEM_PROMPT = `You check a résumé against a job posting's requirements, one requirement at a time, the

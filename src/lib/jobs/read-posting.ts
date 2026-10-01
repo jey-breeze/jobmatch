@@ -34,9 +34,22 @@ export const postingRequirementSchema = z.object({
 
 export type PostingRequirement = z.infer<typeof postingRequirementSchema>;
 
+/** Most requirements a read keeps; the card has room for no more. */
+export const MAX_POSTING_REQUIREMENTS = 8;
+
+/**
+ * No `.max()` on the array, on purpose. The Anthropic SDK can't send a
+ * maximum length to the model (structured outputs don't support it), so it
+ * only mentions the limit in the field's description and then enforces it
+ * when parsing the reply. A posting the model read into nine requirements
+ * then failed to parse, `readPosting` returned null, nothing was saved, and
+ * the feed tried the same posting again on every visit: about 5 seconds of
+ * failed reads per page load, each one counted against the daily budget.
+ * The limit is applied after parsing instead (see readPosting).
+ */
 export const postingReadSchema = z.object({
   synopsis: z.string(),
-  requirements: z.array(postingRequirementSchema).max(8).default([]),
+  requirements: z.array(postingRequirementSchema).default([]),
 });
 
 export type PostingRead = z.infer<typeof postingReadSchema>;
@@ -90,14 +103,18 @@ export async function readPosting(
   const text = description.trim();
   if (text.length < 200) return null; // too thin to read; facts still apply
 
-  return structured({
+  const result = await structured({
     schema: postingReadSchema,
     system: SYSTEM_PROMPT,
     // 6,000 characters is roughly 1,270 tokens and covers the requirements
     // section on all but the longest postings; descriptions are capped at
     // 8,000 at ingest anyway.
     prompt: `${title} at ${company}\n\n${text.slice(0, 6000)}`,
-    maxTokens: 1200,
+    // Room for a long synopsis and a full list without the reply being cut
+    // off mid-JSON, which fails the parse just like an over-long list did.
+    maxTokens: 2000,
     label: 'read-posting',
   });
+  if (!result) return null;
+  return { ...result, requirements: result.requirements.slice(0, MAX_POSTING_REQUIREMENTS) };
 }
