@@ -82,7 +82,8 @@ Rejected:
    something.
 7. **Workday keeps the time rule.** It only returns the newest 500 postings,
    so it can't show what disappeared. No Workday global sources exist today,
-   but `worker/registry/promote.ts` can create them.
+   but `worker/registry/promote.ts` can create them. See "Workday discovery"
+   below for how boards get found.
 
 ## Build plan
 
@@ -291,6 +292,104 @@ requests a second.
 - Drop `reconcile_open_jobs_batch`; update `WORKER-SPEC.md`.
 - Optional, measured separately: skip re-stamping `last_seen_at` on rows seen
   in the last 3 days, cutting about 130k index-heavy row rewrites a day.
+
+## Workday discovery (planned 2026-10-01)
+
+### Where it stands
+
+Everything after "we know the board's address" is built: the adapter
+(`adapters/workday.ts`), validation (`worker/registry/resolve.ts`), promotion
+to a global source (`promote.ts`) and the capture queue (`board-queue.ts`).
+What is missing is a supply of addresses. Measured 2026-10-01: 0 Workday
+companies, 0 queued boards, 0 Workday sources, 0 Workday jobs, against 226,120
+open jobs from Greenhouse, Ashby and Lever.
+
+A board address is three parts, `tenant`, `wdN` and `site`
+(`nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite`). None can be guessed
+from a company name, which is why name-based seeding skips Workday.
+
+A paid API was considered and dropped (Parse, 1 credit per call, 20 jobs per
+list call). It needs the board address as input, so it solves nothing we lack,
+and it reads the same public pages our adapter reads for free.
+
+### Where to get addresses, cheapest first
+
+Tested live 2026-10-01 unless marked otherwise.
+
+1. **Common Crawl index, free, already wired for Greenhouse and Ashby.**
+   Workday does not block the crawler. A `matchType=domain` query for
+   `myworkdayjobs.com` on `CC-MAIN-2026-39` returns 24 blocks; one block of
+   3,000 URLs held 74 tenants. Rough estimate: 1,500 tenants per crawl, more
+   across older crawls. The work is one `ATS_HOSTS`-style entry that matches by
+   domain instead of by host, and `workdaySiteFromUrl` to read each URL.
+2. **Wayback Machine index, free.** The same kind of query on
+   `web.archive.org/cdx/search/cdx` with `collapse=urlkey`. The first 20,000
+   rows for 2026 held 108 tenants and stopped at the letter D, so the full
+   list is many times that. It also returns `impl-wdN` test sites, which the
+   existing host pattern already rejects.
+3. **`robots.txt` on each tenant, free.** A tenant's `robots.txt` lists a
+   sitemap for every public careers site it has. So a single URL from sources
+   1 or 2, even one that names no site, is enough to find all of that
+   employer's boards. This turns one tenant into several boards (Workday
+   tenants often run separate sites for campus, internal brands or regions).
+4. **Extension captures, free, built.** A Workday posting a user saves queues
+   its board. Slow, but it finds exactly the employers our users care about.
+5. **Careers pages of companies we already know, free.** 4,169 companies are
+   marked `unreachable` because they are not on Greenhouse, Lever or Ashby.
+   Many are on Workday. Fetch each company's careers page and look for a
+   `myworkdayjobs.com` link. Blocked today: none of those rows has a `domain`,
+   so this needs the original list's domains re-imported first.
+6. **Public lists, free.** Open-source job scrapers publish Workday tenant
+   lists on GitHub. Not checked. Quality and licence vary; treat them as
+   candidates to validate, never as facts.
+7. **Search engine API, cheap.** `site:myworkdayjobs.com` plus an industry or
+   city term. A few dollars per thousand queries. Only worth it if 1 to 3 come
+   up short.
+
+Not useful: certificate logs (Workday uses wildcard certificates, so tenants
+don't appear; not checked live), guessing `tenant.wdN` from company names (a
+wrong guess and a right one both answer 406 at the host root, so nothing
+confirms the tenant without the site name).
+
+### What has to change before a bulk import
+
+The adapter is correct but too expensive for hundreds of boards.
+
+- **One request per posting, every run.** A 500-job board costs 525 requests
+  twice a day. At the fallback rate (0.5 a second, one worker) that is 17
+  minutes for a single board, in a run that stops at 25. Fix: ask the database
+  which postings it already has, read the detail page only for new ones, and
+  `touch` the rest from the list. A 500-job board then costs 25 requests.
+- **A rate for Workday.** It falls through to `FALLBACK_PLATFORM_RATE`. Each
+  tenant has its own host name, but tenants share a `wdN` data center, so the
+  gate should be per `wdN`, not one gate for all of Workday. The real limit is
+  unknown and has to be measured.
+- **The 2,000-result ceiling.** Workday's search stops at 2,000 results. The
+  per-site `siteMap.xml` (it answers 200) may list every posting; if so it
+  also lets Workday close by board instead of by time. Check before relying
+  on it.
+- **Agency gate.** Staffing firms use Workday too. Candidates go through
+  `processCandidates` like every other source, so this is already covered.
+
+### Build order
+
+1. **Harvest, write nothing** (half a day). A worker script that pulls sources
+   1 and 2, expands tenants through `robots.txt`, and prints distinct boards.
+   The count decides how much of the rest is worth building.
+2. **Detail only for new postings** (half a day to a day, with tests).
+3. **Workday rate per data center** (a few hours), starting at 0.5 a second
+   per `wdN`.
+4. **Trial: 50 boards** through `board_candidates`, the path captures use.
+   Watch 429s, run time and job counts for two days.
+5. **Open it up** in steps (500, then all), with the weekly `discover` run
+   picking up new tenants.
+6. **Later:** sitemap listing past 2,000, closing by board, source 5.
+
+### Not verified
+
+How Workday rate limits (per tenant, per data center or per IP); how many
+harvested boards are live and hiring; whether the sitemap lists every posting;
+how many Workday postings duplicate jobs we already have from another board.
 
 ## Open decisions for the owners
 
