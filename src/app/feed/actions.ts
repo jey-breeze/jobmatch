@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import type { PostingRequirement } from '@/lib/jobs/read-posting';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
 import { applyDecisionLearning } from '@/lib/matching/learning';
-import { loadVerdicts, scoreNewJobsForUser } from '@/lib/matching/score';
+import { scoreNewJobsForUser } from '@/lib/matching/score';
 import { seedTrackerForDecision } from '@/lib/tracker/seed';
 import type { DecisionAction, MatchResult, RequirementVerdict } from '@/lib/types';
 
@@ -197,36 +197,51 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
   } = await supabase.auth.getUser();
   if (!user) return EMPTY_DETAIL;
 
-  // This user's match signals for the job (scoped by user_id; RLS enforces it).
-  const { data: match } = await supabase
-    .from('job_matches')
-    .select('signals')
-    .eq('user_id', user.id)
-    .eq('job_id', jobId)
-    .maybeSingle();
+  // Everything the card needs, in ONE round of parallel queries. These used to
+  // run one after another (match, résumé, verdicts, job), and each is a trip to
+  // the database, so opening a card waited on four in a row: about 1.6 s.
+  const [{ data: match }, { data: activeResume }, { data: verdictRow }, { data: job }] = await Promise.all([
+    // This user's match signals for the job (scoped by user_id; RLS enforces it).
+    supabase
+      .from('job_matches')
+      .select('signals')
+      .eq('user_id', user.id)
+      .eq('job_id', jobId)
+      .maybeSingle(),
+    supabase
+      .from('resumes')
+      .select('id')
+      .eq('user_id', user.id)
+      .eq('is_active', true)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    // Read without the résumé filter so it can run alongside the résumé
+    // lookup; it is checked against the active résumé below.
+    supabase
+      .from('requirement_verdicts')
+      .select('resume_id, verdicts')
+      .eq('user_id', user.id)
+      .eq('job_id', jobId)
+      .maybeSingle(),
+    // The stated facts and the description come from the same row, so they're
+    // read together — the facts are cheap columns, not another round trip.
+    supabase
+      .from('jobs')
+      .select(
+        'synopsis, requirements, seniority_level, education_level, education_equivalent_ok, years_experience_min, employment_type, sponsorship, travel_required, dealbreaker_flags',
+      )
+      .eq('id', jobId)
+      .maybeSingle(),
+  ]);
   const signals = (match?.signals as unknown as MatchResult['signals']) ?? null;
 
   // The same verdicts the score was computed with, so the checklist and the
   // number can't disagree. Only those judged against the active résumé count.
-  const { data: activeResume } = await supabase
-    .from('resumes')
-    .select('id')
-    .eq('user_id', user.id)
-    .eq('is_active', true)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const verdicts = (await loadVerdicts(supabase, user.id, activeResume?.id, [jobId])).get(jobId) ?? [];
-
-  // The stated facts and the description come from the same row, so they're
-  // read together — the facts are cheap columns, not another round trip.
-  const { data: job } = await supabase
-    .from('jobs')
-    .select(
-      'synopsis, requirements, seniority_level, education_level, education_equivalent_ok, years_experience_min, employment_type, sponsorship, travel_required, dealbreaker_flags',
-    )
-    .eq('id', jobId)
-    .maybeSingle();
+  const verdicts =
+    verdictRow && activeResume && verdictRow.resume_id === activeResume.id && Array.isArray(verdictRow.verdicts)
+      ? (verdictRow.verdicts as unknown as RequirementVerdict[])
+      : [];
 
   const facts: StatedFacts | null = job
     ? {

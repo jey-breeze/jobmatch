@@ -12,10 +12,13 @@ import { locationFromHeader } from './header-location';
  * different signals from the same résumé.
  */
 export const resumeSignalSchema = z.object({
-  skills: z.array(z.string()).max(15).default([]),
+  // Size limits are applied in normalizeSignal, not here: the SDK can't send a
+  // `.max()` to the model, only enforce it on the reply, so a résumé read into
+  // 16 skills used to fail the whole parse and fall back to the heuristic.
+  skills: z.array(z.string()).default([]),
   years_experience: z.number().nullable().default(null),
-  titles: z.array(z.string()).max(8).default([]),
-  industries: z.array(z.string()).max(8).default([]),
+  titles: z.array(z.string()).default([]),
+  industries: z.array(z.string()).default([]),
   seniority: z.enum(SENIORITY_LEVELS).nullable().default(null),
   education_level: z.enum(EDUCATION_LEVELS).nullable().default(null),
   location: z.string().nullable().default(null),
@@ -34,7 +37,6 @@ export const resumeSignalSchema = z.object({
         years: z.number(),
       }),
     )
-    .max(6)
     .default([]),
 });
 
@@ -111,13 +113,13 @@ export async function parseResumeText(
 /** Shared with the OCR path so both produce an identical ResumeSignal shape. */
 export function normalizeSignal(parsed: z.infer<typeof resumeSignalSchema>): ResumeSignal {
   return {
-    skills: parsed.skills,
+    skills: parsed.skills.slice(0, 15),
     years_experience: parsed.years_experience,
-    titles: parsed.titles,
-    industries: parsed.industries,
+    titles: parsed.titles.slice(0, 8),
+    industries: parsed.industries.slice(0, 8),
     seniority: parsed.seniority,
     education_level: parsed.education_level,
     location: parsed.location,
-    experience_areas: parsed.experience_areas,
+    experience_areas: parsed.experience_areas.slice(0, 6),
   };
 }
