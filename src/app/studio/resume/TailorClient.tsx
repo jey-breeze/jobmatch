@@ -295,7 +295,7 @@ function CoverLetterBuilder({ job }: { job: JobSummary }) {
     <div className="space-y-5">
       {/* Generate button panel */}
       <div className="rounded-2xl border border-border bg-surface p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-3">
           <div>
             <p className="text-sm font-semibold text-foreground">Cover Letter Builder</p>
             <p className="text-[12.5px] text-muted">
@@ -306,7 +306,7 @@ function CoverLetterBuilder({ job }: { job: JobSummary }) {
             type="button"
             disabled={isPending}
             onClick={handleGenerate}
-            className="sm:ml-auto flex items-center justify-center gap-2 rounded-xl bg-[linear-gradient(180deg,var(--accent-strong),var(--accent-dark))] px-5 py-2 text-sm font-bold text-accent-fg shadow-sm transition duration-120 hover:brightness-105 active:translate-y-px active:brightness-95 disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[linear-gradient(180deg,var(--accent-strong),var(--accent-dark))] px-5 py-3.5 text-[15px] font-bold text-accent-fg shadow-sm transition duration-120 hover:brightness-105 active:translate-y-px active:brightness-95 disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
           >
             {isPending ? (
               <>
@@ -755,7 +755,7 @@ function ResumeTailor({ job }: { job: JobSummary }) {
     <div className="space-y-5">
       {/* Mode + Tailor button */}
       <div className="rounded-2xl border border-border bg-surface p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-3">
           {/* Mode pills */}
           <div className="flex rounded-lg border border-border bg-background p-0.5 gap-0.5">
             {MODES.map((opt) => (
@@ -776,12 +776,12 @@ function ResumeTailor({ job }: { job: JobSummary }) {
             ))}
           </div>
 
-          {/* Tailor button */}
+          {/* Tailor button: the page's one big action, full width. */}
           <button
             type="button"
             disabled={isPending}
             onClick={handleTailor}
-            className="sm:ml-auto flex items-center justify-center gap-2 rounded-xl bg-[linear-gradient(180deg,var(--accent-strong),var(--accent-dark))] px-5 py-2 text-sm font-bold text-accent-fg shadow-sm transition duration-120 hover:brightness-105 active:translate-y-px active:brightness-95 disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[linear-gradient(180deg,var(--accent-strong),var(--accent-dark))] px-5 py-3.5 text-[15px] font-bold text-accent-fg shadow-sm transition duration-120 hover:brightness-105 active:translate-y-px active:brightness-95 disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
           >
             {isPending ? (
               <>
@@ -792,7 +792,7 @@ function ResumeTailor({ job }: { job: JobSummary }) {
                 Tailoring…
               </>
             ) : (
-              <>✦ Tailor with AI</>
+              <>✦ Tailor my resume for this job</>
             )}
           </button>
         </div>
@@ -886,8 +886,8 @@ function ResumeTailor({ job }: { job: JobSummary }) {
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border py-14 text-center">
           <span className="mb-3 text-3xl" aria-hidden>✦</span>
           <p className="text-sm text-muted max-w-xs">
-            Choose a mode and click <strong className="text-foreground">Tailor with AI</strong> to
-            generate your tailored resume.
+            Choose a mode, then <strong className="text-foreground">Tailor my resume for this job</strong>.
+            Your original resume isn’t changed.
           </p>
           <p className="mt-1 text-[12px] text-muted">Takes about 15 seconds.</p>
         </div>
