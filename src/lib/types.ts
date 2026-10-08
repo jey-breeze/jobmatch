@@ -651,8 +651,9 @@ export interface CoachQuestion {
 export interface CoachPlan {
   questions: CoachQuestion[];
   briefSnapshot: {
-    jobTitle: string;
-    company: string;
+    /** Null for general practice, a session with no job behind it. */
+    jobTitle: string | null;
+    company: string | null;
     gapLabels: string[];
     strengthLabels: string[];
   };

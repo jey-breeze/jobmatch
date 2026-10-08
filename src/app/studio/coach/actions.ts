@@ -18,10 +18,12 @@ import type {
   CoachPlan,
   CoachSessionKind,
   CoachTurn,
+  ResumeSignal,
   SessionFeedback,
 } from '@/lib/types';
-import { loadCoachBrief } from '@/lib/coach/load-brief';
+import { loadCandidate, loadCoachBrief } from '@/lib/coach/load-brief';
 import { buildPlan } from '@/lib/coach/plan';
+import { generalDrillQuestion, generalPlan } from '@/lib/coach/general-plan';
 import { nextTurn } from '@/lib/coach/turn';
 import { interviewerLine, DETERMINISTIC_FOLLOWUP_LINES } from '@/lib/coach/prompts/interviewer';
 import { classifyAnswer } from '@/lib/coach/classify';
@@ -106,8 +108,12 @@ function nextAdvanceLine(plan: CoachPlan, askedQuestionId: string | null): { tex
 
 // ─────────────────────────────────────────────────────────────── start
 
+/**
+ * Start a session. `jobId` null is general practice: questions from the résumé
+ * and the ones most interviews ask, with no job or application behind them.
+ */
 export async function startSession(
-  jobId: string,
+  jobId: string | null,
   applicationId: string | null,
   mode: CoachMode,
   kind: CoachSessionKind,
@@ -121,8 +127,24 @@ export async function startSession(
   } = await supabase.auth.getUser();
   if (!user) return { error: 'You must be signed in to practice.' };
 
-  const loaded = await loadCoachBrief(supabase, user.id, jobId);
-  if ('error' in loaded) return { error: loaded.error };
+  // A job session plans from the job's brief; general practice from the
+  // résumé alone, rotated by how many general sessions came before.
+  let plan: CoachPlan;
+  if (jobId) {
+    const loaded = await loadCoachBrief(supabase, user.id, jobId);
+    if ('error' in loaded) return { error: loaded.error };
+    plan = await buildPlan(loaded.brief, loaded.focus);
+  } else {
+    const loaded = await loadCandidate(supabase, user.id);
+    if ('error' in loaded) return { error: loaded.error };
+    const { count, error: countError } = await supabase
+      .from('coach_sessions')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', user.id)
+      .is('job_id', null);
+    if (countError) return { error: 'Could not start the session. Please try again.' };
+    plan = generalPlan(loaded.signal, count ?? 0);
+  }
 
   const entitlementKey = kind === 'drill' ? 'coach_drill' : 'coach_sessions';
   const claim = await claimEntitlement(supabase, user.id, entitlementKey, 1);
@@ -131,14 +153,15 @@ export async function startSession(
     return { error: 'limit', status: await entitlementStatus(supabase, user.id, entitlementKey) };
   }
 
-  let plan = await buildPlan(loaded.brief, loaded.focus);
   if (kind === 'drill') {
-    const drillQ = plan.questions.find((q) => q.source === 'gap') ?? plan.questions[0];
+    const drillQ = jobId
+      ? (plan.questions.find((q) => q.source === 'gap') ?? plan.questions[0])
+      : generalDrillQuestion(plan);
     if (drillQ) plan = { ...plan, questions: [drillQ] };
   }
 
   const firstQuestion = plan.questions[0];
-  if (!firstQuestion) return { error: 'Could not build a session for this job.' };
+  if (!firstQuestion) return { error: 'Could not build a practice session. Please try again.' };
 
   const { data: session } = await supabase
     .from('coach_sessions')
@@ -562,12 +585,25 @@ export async function endSession(sessionId: string): Promise<{ feedback: Session
   // The scoring pass is one Sonnet call; reserve it against the daily coach
   // cap. When the budget is spent, end the session unscored rather than skip
   // the cap.
+  // A job session is scored against that job's brief; general practice (no
+  // job) against the résumé alone. Scoring only needs the candidate side, and
+  // the plan carries the role it was built for.
   const scoreClaim = await claimLlmCalls(supabase, user.id, 1, COACH_DAILY_CALL_CAP);
-  const briefLoaded =
-    scoreClaim.granted > 0 && session.job_id ? await loadCoachBrief(supabase, user.id, session.job_id) : null;
+  let scoringInput: { candidate: ResumeSignal; resumeText: string } | null = null;
+  if (scoreClaim.granted > 0) {
+    if (session.job_id) {
+      const briefLoaded = await loadCoachBrief(supabase, user.id, session.job_id);
+      if (!('error' in briefLoaded)) {
+        scoringInput = { candidate: briefLoaded.brief.candidate, resumeText: briefLoaded.resumeText };
+      }
+    } else {
+      const loaded = await loadCandidate(supabase, user.id);
+      if (!('error' in loaded)) scoringInput = { candidate: loaded.signal, resumeText: loaded.resumeText ?? '' };
+    }
+  }
   const feedback: SessionFeedback =
-    briefLoaded && !('error' in briefLoaded)
-      ? await scoreSession(briefLoaded.brief, plan, turns, briefLoaded.resumeText, stories)
+    scoringInput
+      ? await scoreSession(scoringInput.candidate, plan, turns, scoringInput.resumeText, stories)
       : {
           answers: [],
           overall: '',

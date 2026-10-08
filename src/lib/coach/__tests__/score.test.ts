@@ -84,7 +84,7 @@ describe('scoreSession with no key', () => {
   };
 
   it('still ends with delivery stats and scoredBy none', async () => {
-    const fb = await scoreSession(brief, plan, [turn({ text: 'one two three' })], '');
+    const fb = await scoreSession(brief.candidate, plan, [turn({ text: 'one two three' })], '');
     expect(fb.scoredBy).toBe('none');
     expect(fb.answers).toEqual([]);
     expect(fb.delivery.totalWords).toBe(3);

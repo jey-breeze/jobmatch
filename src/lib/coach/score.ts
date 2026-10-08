@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import type { AnswerFeedback, CoachPlan, CoachTurn, SessionFeedback } from '@/lib/types';
-import type { DocumentBrief } from '@/lib/documents/brief';
+import type { AnswerFeedback, CoachPlan, CoachTurn, ResumeSignal, SessionFeedback } from '@/lib/types';
 import { structured, isLlmEnabled, SONNET_MODEL } from '@/lib/llm';
 import { SCORE_SYSTEM } from './prompts/score';
 import { deliveryStats } from './delivery';
@@ -75,13 +74,13 @@ export interface StoryForScoring {
 }
 
 function buildScorePrompt(
-  brief: DocumentBrief,
+  candidate: ResumeSignal,
   plan: CoachPlan,
   answers: Map<string, string>,
   resumeText: string,
   stories: StoryForScoring[],
 ): string {
-  const c = brief.candidate;
+  const c = candidate;
   const summary = [
     c.titles.length ? `Recent titles: ${c.titles.slice(0, 3).join(', ')}` : null,
     c.years_experience != null ? `Years of experience: ${c.years_experience}` : null,
@@ -110,7 +109,9 @@ function buildScorePrompt(
     : '(none saved yet)';
 
   return [
-    `ROLE: ${brief.role.title} at ${brief.role.company}`,
+    plan.briefSnapshot.jobTitle
+      ? `ROLE: ${plan.briefSnapshot.jobTitle} at ${plan.briefSnapshot.company ?? 'an unnamed company'}`
+      : 'ROLE: none. This was general interview practice, not for a specific job.',
     `GAPS: ${plan.briefSnapshot.gapLabels.join(', ') || '(none)'}`,
     `STRENGTHS: ${plan.briefSnapshot.strengthLabels.join(', ') || '(none)'}`,
     '',
@@ -140,7 +141,7 @@ function emptyFeedback(delivery: SessionFeedback['delivery']): SessionFeedback {
  * is passed through the fact guard before it is returned.
  */
 export async function scoreSession(
-  brief: DocumentBrief,
+  candidate: ResumeSignal,
   plan: CoachPlan,
   turns: CoachTurn[],
   resumeText: string,
@@ -155,7 +156,7 @@ export async function scoreSession(
   const result = await structured({
     schema: SessionFeedbackSchema,
     system: SCORE_SYSTEM,
-    prompt: buildScorePrompt(brief, plan, answers, resumeText, stories),
+    prompt: buildScorePrompt(candidate, plan, answers, resumeText, stories),
     model: SONNET_MODEL,
     temperature: 0,
     maxTokens: 6000,

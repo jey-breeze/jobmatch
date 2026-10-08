@@ -32,6 +32,7 @@ function scoreBg(score: number) {
   return 'bg-bad-bg border-bad-line';
 }
 
+/** `job` null is general practice: no job, questions from the résumé. */
 export function CoachClient({
   job,
   status,
@@ -39,7 +40,7 @@ export function CoachClient({
   priorSessionCount,
   voiceEnabled,
 }: {
-  job: CoachJob;
+  job: CoachJob | null;
   status: EntitlementStatus;
   drillRemaining: number;
   priorSessionCount: number;
@@ -61,7 +62,7 @@ export function CoachClient({
   function begin(kind: 'session' | 'drill', mode: CoachMode) {
     setError(null);
     startStart(async () => {
-      const res = await startSession(job.jobId, job.applicationId, mode, kind);
+      const res = await startSession(job?.jobId ?? null, job?.applicationId ?? null, mode, kind);
       if ('error' in res) {
         if (res.error === 'limit' && res.status) {
           setLimit(res.status);
@@ -85,22 +86,29 @@ export function CoachClient({
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-bold leading-tight text-foreground">{job.title}</h1>
-          <p className="mt-0.5 text-sm text-muted">
-            {job.company}
-            {job.location ? ` · ${job.location}` : ''}
-          </p>
-          {job.synopsis && <p className="mt-2 text-[13px] leading-[1.55] text-ink-2">{job.synopsis}</p>}
-        </div>
-        {job.score != null && (
-          <div className={cx('shrink-0 rounded-full border px-3 py-1 text-sm font-bold tabular-nums', scoreBg(job.score))}>
-            <span className={scoreClass(job.score)}>{job.score}</span>
-            <span className="font-normal text-muted">/100</span>
+      {job ? (
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl font-bold leading-tight text-foreground">{job.title}</h1>
+            <p className="mt-0.5 text-sm text-muted">
+              {job.company}
+              {job.location ? ` · ${job.location}` : ''}
+            </p>
+            {job.synopsis && <p className="mt-2 text-[13px] leading-[1.55] text-ink-2">{job.synopsis}</p>}
           </div>
-        )}
-      </div>
+          {job.score != null && (
+            <div className={cx('shrink-0 rounded-full border px-3 py-1 text-sm font-bold tabular-nums', scoreBg(job.score))}>
+              <span className={scoreClass(job.score)}>{job.score}</span>
+              <span className="font-normal text-muted">/100</span>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div>
+          <h1 className="text-xl font-bold leading-tight text-foreground">General practice</h1>
+          <p className="mt-0.5 text-sm text-muted">Interview practice without a specific job in mind.</p>
+        </div>
+      )}
 
       {error && <p className="rounded-xl border border-danger/30 bg-bad-bg px-4 py-3 text-sm text-danger">{error}</p>}
 
@@ -111,6 +119,7 @@ export function CoachClient({
           priorSessionCount={priorSessionCount}
           starting={starting}
           voiceEnabled={voiceEnabled}
+          general={job === null}
           onStart={begin}
         />
       )}
