@@ -76,8 +76,13 @@ it matters more than the wording:
     certification, a licence, work authorisation. If you cannot point to a number or a document, it
     is not a credential — "technical program management experience" is a domain, not a credential.
     Set "years" when a number of years is asked for, and "area" when those years must be in a
-    particular kind of work ("6 years in finance" -> years 6, area finance). Leave "area" null when
-    any experience counts.
+    particular kind of work ("6 years in finance" -> years 6, area finance). Set "area" only when the
+    posting names that field outright. A kind of ROLE is not a field: "3+ years in a client-facing
+    technical role in SaaS" is not "software engineering" — leave "area" null and keep the posting's
+    words in the label. Leave "area" null when any experience counts.
+    For a degree, put its subject in the label exactly as asked, keeping "or related field" or "or
+    equivalent experience" when the posting says it: "Bachelor's in Business, Finance, or related".
+    One degree requirement per posting, the most specific one.
 
   "domain" — the kind of business or work the experience must be in: healthcare, B2B SaaS, supply
     chain. Use this only when someone who had it would show it on a résumé through their employers or

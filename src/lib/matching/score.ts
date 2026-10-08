@@ -22,7 +22,7 @@ import {
   type ScoringState,
   type TokenAffinities,
 } from '@/lib/types';
-import { detectDealbreakers, extractFeatures, jobQualificationRows, learningTokens } from './features';
+import { detectDealbreakers, extractFeatures, jobIsAbroad, jobQualificationRows, learningTokens } from './features';
 import { requirementsCeiling } from './requirements';
 import {
   DEFAULT_WEIGHTS,
@@ -36,6 +36,8 @@ import { claimLlmCalls, LLM_SCORE_TOP_N } from './llmBudget';
 import { mergeSignal, readOverrides } from '@/lib/resume/signal-merge';
 
 export const MAX_LEARNED_BLEND = 0.8;
+/** Highest score a job in another country can show: below "Good" (60), so it reads as Low. */
+export const ABROAD_CEILING = 50;
 /** Decisions at which the learned model reaches half its maximum influence. */
 export const BLEND_HALF_LIFE = 6;
 
@@ -81,9 +83,14 @@ export function computeMatch(
   // the learned model nor an LLM cold-start score can lift a job the candidate
   // mostly does not qualify for back above it.
   const ceiling = requirementsCeiling(jobQualificationRows(job, matchProfile));
+  // A job in another country can't be a strong match however well the rest
+  // fits: remote or not, it usually needs the right to work there. Location
+  // is a light factor in the formula, so this is a ceiling rather than a
+  // weight.
+  const locationCeiling = jobIsAbroad(job, matchProfile) ? ABROAD_CEILING : 100;
   const score = Math.max(
     0,
-    Math.min(ceiling, Math.round(baseScore * (1 - blend) + learned.score * blend)),
+    Math.min(ceiling, locationCeiling, Math.round(baseScore * (1 - blend) + learned.score * blend)),
   );
 
   let scored_by: ScoreSource;
@@ -106,6 +113,7 @@ export function computeMatch(
       heuristic_score: heuristic.score,
       ...(coldStart ? { llm_score: coldStart.score } : {}),
       ...(ceiling < 100 ? { requirements_ceiling: ceiling } : {}),
+      ...(locationCeiling < 100 ? { location_ceiling: locationCeiling } : {}),
     },
   };
 }
