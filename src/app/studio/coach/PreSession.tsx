@@ -14,6 +14,7 @@ export function PreSession({
   priorSessionCount,
   starting,
   voiceEnabled,
+  general = false,
   onStart,
 }: {
   status: EntitlementStatus;
@@ -21,6 +22,8 @@ export function PreSession({
   priorSessionCount: number;
   starting: boolean;
   voiceEnabled: boolean;
+  /** General practice: no job, so the copy can't talk about "this role". */
+  general?: boolean;
   onStart: (kind: 'session' | 'drill', mode: CoachMode) => void;
 }) {
   const remaining = status.remaining;
@@ -29,11 +32,21 @@ export function PreSession({
   return (
     <div className="rounded-2xl border border-border bg-surface p-6">
       <h2 className="text-base font-semibold text-foreground">
-        {priorSessionCount > 0 ? 'Practice again for this role' : 'Practice for this interview'}
+        {general
+          ? priorSessionCount > 0
+            ? 'Practice again'
+            : 'Practice for any interview'
+          : priorSessionCount > 0
+            ? 'Practice again for this role'
+            : 'Practice for this interview'}
       </h2>
       <ul className="mt-3 space-y-1.5 text-[13.5px] text-muted">
         <li>About 15 minutes, 8 questions.</li>
-        <li>Half come from where your resume and this role do not yet line up.</li>
+        <li>
+          {general
+            ? 'Some come from your resume; the rest are questions most interviews ask.'
+            : 'Half come from where your resume and this role do not yet line up.'}
+        </li>
         <li>Pause any time, or ask for a moment to think. No clock pressure.</li>
         <li>
           {voiceEnabled

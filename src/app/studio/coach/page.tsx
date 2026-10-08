@@ -18,7 +18,7 @@ import { CoachClient } from './CoachClient';
 export const maxDuration = 60;
 
 interface PageProps {
-  searchParams: Promise<{ job_id?: string; application_id?: string }>;
+  searchParams: Promise<{ job_id?: string; application_id?: string; practice?: string }>;
 }
 
 function EmptyState({
@@ -47,7 +47,11 @@ function EmptyState({
 }
 
 export default async function InterviewCoachPage({ searchParams }: PageProps) {
-  const { job_id: requestedJobId, application_id: requestedApplicationId } = await searchParams;
+  const {
+    job_id: requestedJobId,
+    application_id: requestedApplicationId,
+    practice,
+  } = await searchParams;
 
   const supabase = await createClient();
   const {
@@ -55,12 +59,18 @@ export default async function InterviewCoachPage({ searchParams }: PageProps) {
   } = await supabase.auth.getUser();
   if (!user) redirect('/login');
 
-  // A link names the interview (Home, a tracker card); otherwise the soonest
-  // one is chosen, so the page opens ready to practice.
+  // A link names the interview (Home, a tracker card) or general practice;
+  // otherwise the soonest interview is chosen, and with none in the queue,
+  // general practice, so the page always opens ready to practice.
   const interviews = await interviewJobs(supabase, user.id);
   const first = interviews.jobs[0] ?? null;
-  const jobId = requestedJobId ?? first?.jobId ?? null;
-  const applicationId = requestedJobId ? (requestedApplicationId ?? null) : (first?.applicationId ?? null);
+  const general = practice === 'general' || (!requestedJobId && !first);
+  const jobId = general ? null : (requestedJobId ?? first?.jobId ?? null);
+  const applicationId = general
+    ? null
+    : requestedJobId
+      ? (requestedApplicationId ?? null)
+      : (first?.applicationId ?? null);
 
   const pickerFor = (selected: StudioPickerJob | null) => (
     <JobPicker
@@ -70,6 +80,12 @@ export default async function InterviewCoachPage({ searchParams }: PageProps) {
       selectedApplicationId={applicationId}
       basePath="/studio/coach"
       emptyText="No interviews in your queue yet."
+      leading={{
+        title: 'General practice',
+        subtitle: 'No specific job',
+        href: '/studio/coach?practice=general',
+        selected: general,
+      }}
     />
   );
   const withPicker = (selected: StudioPickerJob | null, body: ReactNode) => (
@@ -80,7 +96,7 @@ export default async function InterviewCoachPage({ searchParams }: PageProps) {
     </div>
   );
 
-  if (!jobId) return withPicker(null, null);
+  if (!jobId) return withPicker(null, await generalPractice(supabase, user.id));
 
   const [jobRow, matchRow, resumeRow, status, drillStatus, priorCount] = await Promise.all([
     supabase.from('jobs').select('title, company, location, synopsis').eq('id', jobId).maybeSingle(),
@@ -167,5 +183,69 @@ export default async function InterviewCoachPage({ searchParams }: PageProps) {
         voiceEnabled={isVoiceEnabled()}
       />
     </>,
+  );
+}
+
+/**
+ * General practice: the coach with no job behind it. Needs only a readable
+ * résumé; the questions come from it and from what most interviews ask.
+ */
+async function generalPractice(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+): Promise<ReactNode> {
+  const [resumeRow, status, drillStatus, priorCount] = await Promise.all([
+    supabase
+      .from('resumes')
+      .select('parse_status')
+      .eq('user_id', userId)
+      .eq('is_active', true)
+      .maybeSingle(),
+    entitlementStatus(supabase, userId, 'coach_sessions'),
+    entitlementStatus(supabase, userId, 'coach_drill'),
+    supabase
+      .from('coach_sessions')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .is('job_id', null),
+  ]);
+
+  if (!resumeRow.data) {
+    return (
+      <EmptyState
+        title="No resume on file"
+        body="Upload a resume in Settings → Resume before practicing."
+        href="/settings/resume"
+        cta="Go to settings"
+      />
+    );
+  }
+  if (resumeRow.data.parse_status !== 'parsed') {
+    return (
+      <EmptyState
+        title={resumeRow.data.parse_status === 'pending' ? 'Reading your resume' : 'Resume not readable'}
+        body={
+          resumeRow.data.parse_status === 'pending'
+            ? 'We are still reading your uploaded resume. Try again in a moment.'
+            : 'We could not read your resume. Re-upload it in Settings → Resume.'
+        }
+        href="/settings/resume"
+        cta="Go to settings"
+      />
+    );
+  }
+
+  return (
+    <>
+      <TrackView event="studio_viewed" props={{ tool: 'interview_coach' }} />
+      <CoachClient
+        key="general"
+        job={null}
+        status={status}
+        drillRemaining={drillStatus.remaining}
+        priorSessionCount={priorCount.count ?? 0}
+        voiceEnabled={isVoiceEnabled()}
+      />
+    </>
   );
 }

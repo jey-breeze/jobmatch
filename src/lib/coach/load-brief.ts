@@ -33,12 +33,57 @@ export interface CoachBriefError {
   error: string;
 }
 
+/**
+ * The candidate side alone: the active parsed résumé with the user's
+ * corrections applied, plus its raw text. A job's brief is built on it, and a
+ * general practice session (no job) uses it on its own.
+ */
+export async function loadCandidate(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+): Promise<{ signal: ResumeSignal; resumeText: string | null } | CoachBriefError> {
+  const [resumeRow, profileRow] = await Promise.all([
+    // The active, parsed résumé — the same one the feed's decision card checks
+    // against, so the coach and the card never disagree about a requirement.
+    supabase
+      .from('resumes')
+      .select('parsed, raw_text, parse_status')
+      .eq('user_id', userId)
+      .eq('is_active', true)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+
+    supabase.from('profiles').select('resume_overrides').eq('id', userId).maybeSingle(),
+  ]);
+
+  const resume = resumeRow.data;
+  if (!resume) {
+    return { error: 'No resume found. Upload one in Settings → Resume before practicing.' };
+  }
+  if (resume.parse_status !== 'parsed' || !resume.parsed || typeof resume.parsed !== 'object') {
+    return {
+      error:
+        resume.parse_status === 'pending'
+          ? 'Your resume is still being read. Try again in a moment.'
+          : 'We could not read your resume. Re-upload it in Settings → Resume.',
+    };
+  }
+
+  // Corrections from Settings win over the parse, exactly as the feed does it.
+  const signal: ResumeSignal = mergeSignal(
+    resume.parsed as Partial<ResumeSignal>,
+    readOverrides(profileRow.data?.resume_overrides),
+  );
+  return { signal, resumeText: resume.raw_text ?? null };
+}
+
 export async function loadCoachBrief(
   supabase: SupabaseClient<Database>,
   userId: string,
   jobId: string,
 ): Promise<CoachBrief | CoachBriefError> {
-  const [jobRow, matchRow, resumeRow, profileRow] = await Promise.all([
+  const [jobRow, matchRow, loaded] = await Promise.all([
     supabase
       .from('jobs')
       .select(
@@ -54,43 +99,15 @@ export async function loadCoachBrief(
       .eq('job_id', jobId)
       .maybeSingle(),
 
-    // The active, parsed résumé — the same one the feed's decision card checks
-    // against, so the coach and the card never disagree about a requirement.
-    supabase
-      .from('resumes')
-      .select('parsed, raw_text, parse_status')
-      .eq('user_id', userId)
-      .eq('is_active', true)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-
-    supabase.from('profiles').select('resume_overrides').eq('id', userId).maybeSingle(),
+    loadCandidate(supabase, userId),
   ]);
 
   if (!jobRow.data) return { error: 'Job not found.' };
-
-  const resume = resumeRow.data;
-  if (!resume) {
-    return { error: 'No resume found. Upload one in Settings → Resume before tailoring.' };
-  }
-  if (resume.parse_status !== 'parsed' || !resume.parsed || typeof resume.parsed !== 'object') {
-    return {
-      error:
-        resume.parse_status === 'pending'
-          ? 'Your resume is still being read. Try again in a moment.'
-          : 'We could not read your resume. Re-upload it in Settings → Resume.',
-    };
-  }
+  if ('error' in loaded) return loaded;
+  const { signal, resumeText } = loaded;
 
   const job = jobRow.data;
   const match = matchRow.data;
-
-  // Corrections from Settings win over the parse, exactly as the feed does it.
-  const signal: ResumeSignal = mergeSignal(
-    resume.parsed as Partial<ResumeSignal>,
-    readOverrides(profileRow.data?.resume_overrides),
-  );
 
   const requirements = (job.requirements as unknown as PostingRequirement[]) ?? [];
 
@@ -100,7 +117,7 @@ export async function loadCoachBrief(
     yearsExperience: signal.years_experience,
     educationLevel: signal.education_level,
     experienceAreas: signal.experience_areas,
-    resumeText: resume.raw_text ?? null,
+    resumeText,
   };
 
   const facts: StatedFacts = {
@@ -145,6 +162,6 @@ export async function loadCoachBrief(
     focus,
     job: { id: jobId, title: job.title, company: job.company },
     score,
-    resumeText: resume.raw_text ?? '',
+    resumeText: resumeText ?? '',
   };
 }
