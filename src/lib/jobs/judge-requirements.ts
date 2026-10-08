@@ -113,6 +113,10 @@ experience. evidence: null.
 "unknown": things people often have without listing: specific tools, software, certifications, or a
 degree field the résumé doesn't state; or when the résumé is genuinely ambiguous. evidence: null.
 
+Degrees: a degree requirement names a level and often a subject. If the résumé shows a degree in a
+DIFFERENT subject than the ones asked for, it is "unmet", unless the posting accepts related fields
+or equivalent experience, in which case "unknown". The right level in the wrong subject is not met.
+
 Answer every requirement once, by its number. When unsure between "met" and "unknown", choose "unknown".`;
 
 /**

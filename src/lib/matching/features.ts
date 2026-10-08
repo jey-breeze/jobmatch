@@ -10,6 +10,7 @@ import { EDUCATION_RANK, type EducationLevel } from '@/lib/education';
 import { areaFromTitle, EXPERIENCE_AREAS, yearsToward, type ExperienceArea } from '@/lib/experience-areas';
 import type { PostingRequirement } from '@/lib/jobs/read-posting';
 import { namedSkills, skillsCoverageScore } from './skills';
+import { parseCountry } from '@/lib/location/country';
 import { qualificationRows, requirementsFit, type RequirementRow } from './requirements';
 import {
   DEALBREAKERS,
@@ -407,6 +408,91 @@ export function jobQualificationRows(
   );
 }
 
+// ---------------------------------------------------------------- title
+
+/**
+ * Words that say what LEVEL a title is, not what the work is. Left out when
+ * measuring how much of a job title the candidate's targets account for, so
+ * "Senior Program Manager" isn't marked down for the word "Senior" (seniority
+ * has its own feature).
+ */
+const TITLE_LEVEL_WORDS = new Set([
+  'senior', 'sr', 'sr.', 'junior', 'jr', 'jr.', 'staff', 'principal', 'lead', 'head',
+  'associate', 'assistant', 'entry', 'level', 'mid', 'ii', 'iii', 'iv', 'i',
+  'remote', 'hybrid', 'contract', 'temporary', 'part', 'time', 'full',
+]);
+
+/**
+ * How well a job title matches what the candidate is looking for, 0-1.
+ *
+ * Two directions, multiplied. RECALL: how much of the best target title
+ * appears in the job title (what this used to be on its own). PRECISION: how
+ * much of the job title's own work words are accounted for by ANY of the
+ * candidate's targets or past titles.
+ *
+ * Recall alone gave "Legal Consultant - Intellectual Property" a perfect 1.0
+ * for someone targeting "Consultant": every word of the target was there, and
+ * the three words saying it's a legal IP role counted for nothing. With
+ * precision, that title is one quarter accounted for and scores 0.62, while
+ * "Program Manager, Energy" for a program manager stays at 0.83.
+ *
+ * Precision only softens: it is weighted at half, so a strong recall is never
+ * pushed below 0.5 by an unfamiliar word or two.
+ */
+export function titleFit(
+  jobTitle: string,
+  targetTitles: readonly string[],
+  resumeTitles: readonly string[],
+): number {
+  const titleTokens = tokenSet(jobTitle);
+  const targetScores = targetTitles.map((t) => coverage(tokenSet(t), titleTokens));
+  const resumeScores = resumeTitles.map((t) => coverage(tokenSet(t), titleTokens) * 0.7);
+  const all = [...targetScores, ...resumeScores];
+  if (all.length === 0) return 0.4;
+  const recall = Math.max(...all);
+
+  const workWords = new Set([...titleTokens].filter((t) => !TITLE_LEVEL_WORDS.has(t) && !/^\d+$/.test(t)));
+  if (workWords.size === 0) return recall;
+  const known = new Set([...targetTitles, ...resumeTitles].flatMap((t) => tokenize(t)));
+  let covered = 0;
+  for (const w of workWords) if (known.has(w)) covered++;
+  const precision = covered / workWords.size;
+
+  return clamp01(recall * (0.5 + 0.5 * precision));
+}
+
+// ---------------------------------------------------------------- location
+
+/**
+ * The country the candidate is searching in: the first of their stated
+ * locations that names one, else the location on their résumé. Null when
+ * neither says, and then no remote job is marked down for its country.
+ */
+export function candidateCountry(
+  locations: readonly string[],
+  resumeLocation: string | null | undefined,
+): string | null {
+  for (const l of locations) {
+    const c = parseCountry(l);
+    if (c) return c;
+  }
+  return parseCountry(resumeLocation ?? null);
+}
+
+/**
+ * Whether the job is in a different country from the one the candidate is
+ * searching in. False whenever either side can't be told, so an unclear
+ * location is never treated as foreign.
+ */
+export function jobIsAbroad(
+  job: Pick<ScorableJob, 'location'>,
+  { profile, resume }: Pick<MatchProfile, 'profile' | 'resume'>,
+): boolean {
+  const userCountry = candidateCountry(profile.locations, resume?.location);
+  const jobCountry = parseCountry(job.location);
+  return userCountry !== null && jobCountry !== null && jobCountry !== userCountry;
+}
+
 // ---------------------------------------------------------------- features
 
 /** Tool/domain requirement labels from a read posting, for skill matching. */
@@ -430,15 +516,9 @@ export function extractFeatures(
   const companyTokens = tokenSet(job.company);
   const locationTokens = tokenSet(job.location);
 
-  // --- title_match: best coverage across stated targets, resume titles as backup
-  const targetScores = profile.target_titles.map((t) =>
-    coverage(tokenSet(t), titleTokens),
-  );
-  const resumeTitleScores = (resume?.titles ?? []).map(
-    (t) => coverage(tokenSet(t), titleTokens) * 0.7,
-  );
-  const allTitleScores = [...targetScores, ...resumeTitleScores];
-  const title_match = allTitleScores.length ? Math.max(...allTitleScores) : 0.4;
+  // --- title_match: how much of the target is in the title, softened by how
+  // much of the title the candidate's targets account for (see titleFit).
+  const title_match = titleFit(job.title, profile.target_titles, resume?.titles ?? []);
 
   // --- seniority_match: rank distance to the nearest desired level
   const jobSeniority = inferJobSeniority(job.title);
@@ -475,9 +555,16 @@ export function extractFeatures(
     remote_match = 0.5;
   }
 
-  // --- location_match (a remote job the user accepts is location-satisfied)
+  // --- location_match (a remote job the user accepts is location-satisfied —
+  // but only in the country they're searching in. "Remote - United Kingdom"
+  // and "APAC - Singapore - Remote" used to score a perfect location match for
+  // someone in San Francisco; remote work across a border usually still needs
+  // the right to work there.)
+  const abroad = jobIsAbroad(job, { profile, resume });
   let location_match = 0.5;
-  if (job.remote_mode === 'remote' && profile.remote_modes.includes('remote')) {
+  if (abroad) {
+    location_match = 0.1;
+  } else if (job.remote_mode === 'remote' && profile.remote_modes.includes('remote')) {
     location_match = 1;
   } else if (profile.locations.length > 0 && locationTokens.size > 0) {
     location_match = clamp01(

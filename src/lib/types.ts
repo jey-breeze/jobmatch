@@ -521,6 +521,8 @@ export interface MatchResult {
      * once the posting has been read; see requirementsCeiling.
      */
     requirements_ceiling?: number;
+    /** Set when the job is in another country from the candidate's. See ABROAD_CEILING. */
+    location_ceiling?: number;
   };
 }
 

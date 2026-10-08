@@ -14,6 +14,7 @@
 import { AREA_LABELS, yearsToward } from '@/lib/experience-areas';
 import type { PostingRequirement } from '@/lib/jobs/read-posting';
 import type { RequirementVerdict } from '@/lib/types';
+import { degreeFieldsFrom, degreeRow, isWorkAuthorization, parseDegreeAsk } from './degrees';
 
 export type RequirementStatus = 'met' | 'unmet' | 'unknown';
 
@@ -38,6 +39,11 @@ export interface CandidateProfile {
    * from 2019 even though it never made the top-15 list.
    */
   resumeText?: string | null;
+  /**
+   * Subjects of the résumé's degrees ("political science"). Read from
+   * `resumeText` when not given, so callers needn't compute it.
+   */
+  degreeFields?: string[];
 }
 
 /**
@@ -168,10 +174,15 @@ export function requirementRows(
   const years = yearsRow(facts, candidate, extracted);
   if (years) rows.push(years);
 
-  const education = educationRow(facts, candidate);
+  // One degree row, not two: when the read found a degree ask, it carries the
+  // level AND the subject, so the bare level row would repeat it.
+  const education = hasDegreeAsk(extracted) ? null : educationRow(facts, candidate);
   if (education) rows.push(education);
 
-  if (facts.employmentType && facts.employmentType !== 'unstated') {
+  const internship = internshipRow(facts, candidate);
+  if (internship) {
+    rows.push(internship);
+  } else if (facts.employmentType && facts.employmentType !== 'unstated') {
     rows.push({
       label: EMPLOYMENT_LABEL[facts.employmentType] ?? facts.employmentType,
       status: 'met',
@@ -186,7 +197,29 @@ export function requirementRows(
     });
   }
 
-  return [...rows, ...extractedRows(extracted, candidate, verdicts)];
+  return [...rows, ...extractedRows(extracted, candidate, verdicts, facts.educationEquivalentOk)];
+}
+
+/** Whether the posting read found a degree requirement. */
+function hasDegreeAsk(extracted: readonly PostingRequirement[]): boolean {
+  return extracted.some((r) => !(r.kind === 'credential' && r.years !== null) && parseDegreeAsk(r.label) !== null);
+}
+
+/**
+ * An internship for someone with years of experience is not a fit, whatever
+ * else matches: it's aimed at students. Only when the posting itself doesn't
+ * ask for experience, because a posting that says "internship" AND "3+ years"
+ * was almost certainly mislabelled from a passing mention.
+ */
+function internshipRow(facts: RequirementFacts, candidate: CandidateProfile): RequirementRow | null {
+  if (facts.employmentType !== 'internship') return null;
+  if (candidate.yearsExperience === null || candidate.yearsExperience < 3) return null;
+  if (facts.yearsExperienceMin !== null && facts.yearsExperienceMin > 1) return null;
+  return {
+    label: 'Internship',
+    status: 'unmet',
+    reason: `aimed at students; your résumé shows ${candidate.yearsExperience} years`,
+  };
 }
 
 /**
@@ -196,7 +229,9 @@ export function requirementRows(
  * Employment type and sponsorship are left out on purpose. "Full-time role" is
  * always shown as met, and counting it would hand every posting a free point;
  * the sponsorship row is a question about the reader's paperwork, not their
- * fit, and is already handled as a deal-breaker.
+ * fit, and is already handled as a deal-breaker. Work-authorization asks the
+ * posting read found are left out for the same reason. The one employment row
+ * that does count is an internship offered to an experienced candidate.
  */
 export function qualificationRows(
   facts: RequirementFacts | null,
@@ -209,10 +244,18 @@ export function qualificationRows(
   if (facts) {
     const years = yearsRow(facts, candidate, extracted);
     if (years) rows.push(years);
-    const education = educationRow(facts, candidate);
+    const education = hasDegreeAsk(extracted) ? null : educationRow(facts, candidate);
     if (education) rows.push(education);
+    const internship = internshipRow(facts, candidate);
+    if (internship) rows.push(internship);
   }
-  return [...rows, ...extractedRows(extracted, candidate, verdicts)];
+  const fromRead = extractedRows(
+    extracted.filter((r) => !isWorkAuthorization(r.label)),
+    candidate,
+    verdicts,
+    facts?.educationEquivalentOk ?? false,
+  );
+  return [...rows, ...fromRead];
 }
 
 /**
@@ -234,8 +277,12 @@ function extractedRows(
   extracted: PostingRequirement[],
   candidate: CandidateProfile,
   verdicts: readonly RequirementVerdict[] = [],
+  equivalentOk = false,
 ): RequirementRow[] {
   const byLabel = new Map(verdicts.map((v) => [v.label, v]));
+  // Read once per call, not per requirement.
+  let fields: string[] | null = candidate.degreeFields ?? null;
+  const degreeFields = (): string[] => (fields ??= degreeFieldsFrom(candidate.resumeText));
   const text = candidate.resumeText?.toLowerCase() ?? '';
   const mentions = (label: string): boolean => {
     if (!text) return false;
@@ -282,6 +329,17 @@ function extractedRows(
     }
 
     const verdict = byLabel.get(req.label);
+
+    // A degree is checked for level AND subject. The subject read from the
+    // résumé decides when there is one; the AI verdict only when there isn't,
+    // since a quoted line can't overrule what the degree is actually in.
+    const ask = parseDegreeAsk(req.label);
+    if (ask) {
+      const have = degreeFields();
+      if (have.length === 0 && verdict) return verdictRow(req, verdict);
+      return degreeRow(req.label, ask, candidate.educationLevel, have, equivalentOk);
+    }
+
     if (verdict) return verdictRow(req, verdict);
 
     const found = mentions(req.label);
