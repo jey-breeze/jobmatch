@@ -1,6 +1,12 @@
+import type { ReactNode } from 'react';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 
+import { Alert } from '@/components/ui';
+import { JobPicker } from '@/components/studio/JobPicker';
+import { interviewJobs } from '@/lib/studio/picker-jobs';
+import { withSelected } from '@/lib/studio/picker-order';
+import type { StudioPickerJob } from '@/lib/types';
 import { createClient } from '@/lib/supabase/server';
 import { entitlementStatus } from '@/lib/entitlements/status';
 import { isVoiceEnabled } from '@/lib/voice';
@@ -41,24 +47,40 @@ function EmptyState({
 }
 
 export default async function InterviewCoachPage({ searchParams }: PageProps) {
-  const { job_id: jobId, application_id: applicationId } = await searchParams;
-
-  if (!jobId) {
-    return (
-      <EmptyState
-        title="No job selected"
-        body="Open a job from your feed and click Practice interview to get started."
-        href="/feed"
-        cta="Go to feed"
-      />
-    );
-  }
+  const { job_id: requestedJobId, application_id: requestedApplicationId } = await searchParams;
 
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect('/login');
+
+  // A link names the interview (Home, a tracker card); otherwise the soonest
+  // one is chosen, so the page opens ready to practice.
+  const interviews = await interviewJobs(supabase, user.id);
+  const first = interviews.jobs[0] ?? null;
+  const jobId = requestedJobId ?? first?.jobId ?? null;
+  const applicationId = requestedJobId ? (requestedApplicationId ?? null) : (first?.applicationId ?? null);
+
+  const pickerFor = (selected: StudioPickerJob | null) => (
+    <JobPicker
+      heading="Pick an interview to practice for"
+      jobs={withSelected(interviews.jobs, selected)}
+      selectedJobId={jobId}
+      selectedApplicationId={applicationId}
+      basePath="/studio/coach"
+      emptyText="No interviews in your queue yet."
+    />
+  );
+  const withPicker = (selected: StudioPickerJob | null, body: ReactNode) => (
+    <div className="space-y-6">
+      {interviews.error ? <Alert tone="error">{interviews.error}</Alert> : null}
+      {pickerFor(selected)}
+      {body}
+    </div>
+  );
+
+  if (!jobId) return withPicker(null, null);
 
   const [jobRow, matchRow, resumeRow, status, drillStatus, priorCount] = await Promise.all([
     supabase.from('jobs').select('title, company, location, synopsis').eq('id', jobId).maybeSingle(),
@@ -84,27 +106,32 @@ export default async function InterviewCoachPage({ searchParams }: PageProps) {
   ]);
 
   if (!jobRow.data) {
-    return (
+    return withPicker(
+      null,
       <EmptyState
         title="Job not found"
-        body="This job may have been removed. Return to the feed to pick another."
+        body="This job may have been removed. Pick another above."
         href="/feed"
         cta="Back to feed"
-      />
+      />,
     );
   }
+  const job = jobRow.data;
+  const selected: StudioPickerJob = { jobId, title: job.title, company: job.company, applicationId };
   if (!resumeRow.data) {
-    return (
+    return withPicker(
+      selected,
       <EmptyState
         title="No resume on file"
         body="Upload a resume in Settings → Resume before practicing."
         href="/settings/resume"
         cta="Go to settings"
-      />
+      />,
     );
   }
   if (resumeRow.data.parse_status !== 'parsed') {
-    return (
+    return withPicker(
+      selected,
       <EmptyState
         title={resumeRow.data.parse_status === 'pending' ? 'Reading your resume' : 'Resume not readable'}
         body={
@@ -114,19 +141,20 @@ export default async function InterviewCoachPage({ searchParams }: PageProps) {
         }
         href="/settings/resume"
         cta="Go to settings"
-      />
+      />,
     );
   }
 
-  const job = jobRow.data;
-
-  return (
+  return withPicker(
+    selected,
     <>
       <TrackView event="studio_viewed" props={{ tool: 'interview_coach' }} />
       <CoachClient
+        // Keyed so picking another interview starts the coach fresh.
+        key={`${jobId}:${applicationId ?? ''}`}
         job={{
           jobId,
-          applicationId: applicationId ?? null,
+          applicationId,
           title: job.title,
           company: job.company,
           location: job.location ?? null,
@@ -138,6 +166,6 @@ export default async function InterviewCoachPage({ searchParams }: PageProps) {
         priorSessionCount={priorCount.count ?? 0}
         voiceEnabled={isVoiceEnabled()}
       />
-    </>
+    </>,
   );
 }

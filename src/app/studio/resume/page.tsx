@@ -1,7 +1,11 @@
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 
+import { Alert } from '@/components/ui';
+import { JobPicker } from '@/components/studio/JobPicker';
 import { createClient } from '@/lib/supabase/server';
+import { savedJobsToTailor } from '@/lib/studio/picker-jobs';
+import { withSelected } from '@/lib/studio/picker-order';
 import { TailorClient } from './TailorClient';
 
 interface PageProps {
@@ -20,7 +24,7 @@ function EmptyState({
   cta: string;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-4 py-24 text-center">
+    <div className="flex flex-col items-center justify-center gap-4 py-16 text-center">
       <p className="text-lg font-semibold text-foreground">{title}</p>
       <p className="max-w-xs text-sm text-muted">{body}</p>
       <Link
@@ -34,21 +38,8 @@ function EmptyState({
 }
 
 export default async function ResumeBuilderPage({ searchParams }: PageProps) {
-  const { job_id: jobId } = await searchParams;
+  const { job_id: requestedJobId } = await searchParams;
 
-  // No job selected — show a prompt to pick one from the feed
-  if (!jobId) {
-    return (
-      <EmptyState
-        title="No job selected"
-        body="Open a job from your feed and click Tailor resume to get started."
-        href="/feed"
-        cta="Go to feed"
-      />
-    );
-  }
-
-  // Auth + data fetch
   const supabase = await createClient();
   const {
     data: { user },
@@ -58,17 +49,9 @@ export default async function ResumeBuilderPage({ searchParams }: PageProps) {
     redirect('/login');
   }
 
-  // Parallel fetch: job details + this user's match score + their active résumé.
-  const [jobRow, matchRow, resumeRow] = await Promise.all([
-    supabase.from('jobs').select('title, company, location, synopsis').eq('id', jobId).maybeSingle(),
-
-    supabase
-      .from('job_matches')
-      .select('score')
-      .eq('user_id', user.id)
-      .eq('job_id', jobId)
-      .maybeSingle(),
-
+  // The picker's jobs and the active résumé, in parallel.
+  const [saved, resumeRow] = await Promise.all([
+    savedJobsToTailor(supabase, user.id),
     // The active résumé, matching how the feed and scorer select it.
     supabase
       .from('resumes')
@@ -78,55 +61,95 @@ export default async function ResumeBuilderPage({ searchParams }: PageProps) {
       .maybeSingle(),
   ]);
 
-  if (!jobRow.data) {
+  // A link names the job (the extension, a bookmark); otherwise the most
+  // recently saved one is chosen, so the page opens ready to tailor.
+  const jobId = requestedJobId ?? saved.jobs[0]?.jobId ?? null;
+
+  const [jobRow, matchRow] = jobId
+    ? await Promise.all([
+        supabase.from('jobs').select('title, company, location, synopsis').eq('id', jobId).maybeSingle(),
+        supabase
+          .from('job_matches')
+          .select('score')
+          .eq('user_id', user.id)
+          .eq('job_id', jobId)
+          .maybeSingle(),
+      ])
+    : [null, null];
+
+  const job = jobRow?.data ?? null;
+  const pickerJobs = withSelected(
+    saved.jobs,
+    jobId && job ? { jobId, title: job.title, company: job.company, applicationId: null } : null,
+  );
+
+  const picker = (
+    <JobPicker
+      heading="Pick a job to tailor for"
+      jobs={pickerJobs}
+      selectedJobId={jobId}
+      basePath="/studio/resume"
+      emptyText="Nothing saved yet."
+    />
+  );
+
+  const body = (() => {
+    if (!jobId) return null;
+    if (!job) {
+      return (
+        <EmptyState
+          title="Job not found"
+          body="This job may have been removed. Pick another above."
+          href="/feed"
+          cta="Back to feed"
+        />
+      );
+    }
+    if (!resumeRow.data) {
+      return (
+        <EmptyState
+          title="No resume on file"
+          body="Upload a resume in Settings → Resume before tailoring."
+          href="/settings/resume"
+          cta="Go to settings"
+        />
+      );
+    }
+    if (resumeRow.data.parse_status !== 'parsed') {
+      return (
+        <EmptyState
+          title={resumeRow.data.parse_status === 'pending' ? 'Reading your resume' : 'Resume not readable'}
+          body={
+            resumeRow.data.parse_status === 'pending'
+              ? 'We are still reading your uploaded resume. Try again in a moment.'
+              : 'We could not read your resume. Re-upload it in Settings → Resume.'
+          }
+          href="/settings/resume"
+          cta="Go to settings"
+        />
+      );
+    }
     return (
-      <EmptyState
-        title="Job not found"
-        body="This job may have been removed. Return to the feed to pick another."
-        href="/feed"
-        cta="Back to feed"
+      <TailorClient
+        // Keyed so picking another job starts the tailor fresh.
+        key={jobId}
+        job={{
+          jobId,
+          title: job.title,
+          company: job.company,
+          location: job.location ?? null,
+          score: matchRow?.data?.score ?? null,
+          synopsis: job.synopsis ?? null,
+        }}
       />
     );
-  }
-
-  if (!resumeRow.data) {
-    return (
-      <EmptyState
-        title="No resume on file"
-        body="Upload a resume in Settings → Resume before tailoring."
-        href="/settings/resume"
-        cta="Go to settings"
-      />
-    );
-  }
-
-  if (resumeRow.data.parse_status !== 'parsed') {
-    return (
-      <EmptyState
-        title={resumeRow.data.parse_status === 'pending' ? 'Reading your resume' : 'Resume not readable'}
-        body={
-          resumeRow.data.parse_status === 'pending'
-            ? 'We are still reading your uploaded resume. Try again in a moment.'
-            : 'We could not read your resume. Re-upload it in Settings → Resume.'
-        }
-        href="/settings/resume"
-        cta="Go to settings"
-      />
-    );
-  }
-
-  const job = jobRow.data;
+  })();
 
   return (
-    <TailorClient
-      job={{
-        jobId,
-        title: job.title,
-        company: job.company,
-        location: job.location ?? null,
-        score: matchRow.data?.score ?? null,
-        synopsis: job.synopsis ?? null,
-      }}
-    />
+    <div className="space-y-6">
+      {saved.error ? <Alert tone="error">{saved.error}</Alert> : null}
+      {picker}
+      {body}
+    </div>
   );
 }

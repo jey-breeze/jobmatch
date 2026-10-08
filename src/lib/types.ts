@@ -153,6 +153,18 @@ export type ScoreSource = 'llm' | 'heuristic' | 'learned';
 export type FeedStatus = 'pending' | 'save' | 'applied' | 'deny';
 
 /**
+ * One job offered in a Studio tool's job picker: a saved job in the résumé
+ * tailor, an application at the interview stage in the coach.
+ */
+export interface StudioPickerJob {
+  jobId: string;
+  title: string;
+  company: string;
+  /** The tracker application, for the coach; null in the résumé tailor. */
+  applicationId: string | null;
+}
+
+/**
  * Application-tracker pipeline stage. Order is meaningful — it mirrors the
  * Postgres enum's declaration order, which the advance-only auto-seed relies on
  * (see docs/STRUCTURE-BUILD-SPEC.md §8).
