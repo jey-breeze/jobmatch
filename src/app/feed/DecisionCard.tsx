@@ -21,6 +21,7 @@ import {
 import { DecisionCardSkeleton } from './DecisionCardSkeleton';
 import { WATCH_OUT_LABEL } from './watch-outs';
 import { useTrack } from '@/lib/analytics/useTrack';
+import { announceApplyOpened, onJobApplied } from '@/lib/apply-check';
 
 /**
  * The job decision card.
@@ -42,8 +43,9 @@ export function DecisionCard({
   job: FeedGroup;
   /** What the résumé brings, for the requirements checklist. */
   candidate: CandidateProfile;
-  /** Fired once a decision is actually written, so the caller can tell a
-   *  considered card from one that was closed in silence. */
+  /** Fired once a decision is written, or the user leaves for the posting to
+   *  apply, so the caller can tell a considered card from one that was closed
+   *  in silence. */
   onDecided?: (action: DecisionAction) => void;
 }) {
   const [detail, setDetail] = useState<JobDetail | null>(null);
@@ -67,6 +69,9 @@ export function DecisionCard({
       alive = false;
     };
   }, [job.job_id]);
+
+  // "Did you apply?" is answered outside this card; show the answer here.
+  useEffect(() => onJobApplied(job.job_id, () => setStatus('applied')), [job.job_id]);
 
   function decide(action: DecisionAction, next: FeedStatus) {
     setError(null);
@@ -97,6 +102,7 @@ export function DecisionCard({
       pending={isPending}
       error={error}
       onDecide={decide}
+      onApply={() => onDecided?.('applied')}
     />
   );
 }
@@ -117,6 +123,7 @@ export function DecisionCardView({
   pending,
   error,
   onDecide,
+  onApply,
 }: {
   job: FeedGroup;
   detail: JobDetail | null;
@@ -125,7 +132,9 @@ export function DecisionCardView({
   pending: boolean;
   error: string | null;
   onDecide: (action: DecisionAction, next: FeedStatus) => void;
+  onApply: () => void;
 }) {
+  const track = useTrack();
   const facts = detail?.facts ?? null;
   const rows = requirementRows(facts, candidate, detail?.requirements ?? [], detail?.verdicts ?? []);
   const { met, total } = metCount(rows);
@@ -277,7 +286,15 @@ export function DecisionCardView({
           href={job.url}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={() => onDecide('applied', 'applied')}
+          onClick={() => {
+            // Nothing is decided yet: whether they applied is theirs to say
+            // when they come back. See lib/apply-check.ts.
+            track('job_url_opened', { job_id: job.job_id, score: job.score ?? 0 });
+            if (status !== 'applied') {
+              announceApplyOpened({ jobId: job.job_id, title: job.title, company: job.company });
+            }
+            onApply();
+          }}
           className="flex min-h-[44px] flex-[1.4] items-center justify-center rounded-xl bg-[linear-gradient(180deg,var(--accent-strong),var(--accent-dark))] px-5 py-[10px] text-[13.5px] font-bold text-accent-fg shadow-[0_1px_2px_rgba(42,35,32,.15)] transition duration-120 hover:brightness-105 active:translate-y-px active:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground md:min-h-0 md:flex-none"
         >
           Apply ↗
@@ -316,8 +333,7 @@ export function DecisionCardView({
  * Reading the posting at the source.
  *
  * Tracked because it is the strongest intent we can see short of applying, and
- * it is the only one that leaves no other trace — the Apply button next to it
- * writes a decision, so that one needs no event of its own.
+ * it leaves no other trace. The Apply button next to it sends the same event.
  */
 function PostingLink({ url, jobId, score }: { url: string; jobId: string; score: number }) {
   const track = useTrack();

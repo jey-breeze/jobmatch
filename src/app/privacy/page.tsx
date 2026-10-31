@@ -117,6 +117,12 @@ export default function PrivacyPage() {
               and to remember your light or dark theme and your time zone. There are no advertising or
               third-party analytics cookies.
             </p>
+            <p>
+              <span className="font-semibold">Jobs you open to apply.</span> When you open a posting to
+              apply, Weave keeps its title and company in your browser for up to 7 days so it can ask
+              whether you applied. That list stays on your device, and answering the question removes
+              the job from it.
+            </p>
           </Section>
 
           <Section id="extension" title="The browser extension">
