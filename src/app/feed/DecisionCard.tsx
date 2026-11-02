@@ -276,9 +276,9 @@ export function DecisionCardView({
 
       {error ? <p className="mt-4 text-[13px] text-danger">{error}</p> : null}
 
-      {/* Mobile: the note leaves the docked row so it stays three buttons wide. */}
+      {/* Mobile: the link leaves the docked row so it stays three buttons wide. */}
       <p className="mt-[18px] text-[12.5px] text-muted md:hidden">
-        <PostingLink url={job.url} jobId={job.job_id} score={job.score ?? 0} /> · ~30s here vs 3–5 min there
+        <PostingLink url={job.url} jobId={job.job_id} score={job.score ?? 0} />
       </p>
 
       <div className="fixed inset-x-0 bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-border bg-surface px-[18px] pb-[calc(10px+env(safe-area-inset-bottom))] pt-[10px] shadow-[0_-6px_20px_-12px_rgba(42,35,32,.3)] md:static md:mt-[22px] md:border-0 md:border-t md:px-0 md:pb-0 md:pt-[18px] md:shadow-none">
@@ -322,7 +322,7 @@ export function DecisionCardView({
           Deny
         </button>
         <span className="ml-auto hidden text-[12px] text-muted md:inline">
-          <PostingLink url={job.url} jobId={job.job_id} score={job.score ?? 0} /> · ~30s here vs 3–5 min there
+          <PostingLink url={job.url} jobId={job.job_id} score={job.score ?? 0} />
         </span>
       </div>
     </article>
