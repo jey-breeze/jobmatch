@@ -153,6 +153,19 @@ export type ScoreSource = 'llm' | 'heuristic' | 'learned';
 export type FeedStatus = 'pending' | 'save' | 'applied' | 'deny';
 
 /**
+ * A posting the user left Weave to apply to and hasn't confirmed yet. Lives in
+ * their browser only (see `lib/apply-check.ts`); nothing is recorded until they
+ * answer "Did you apply?".
+ */
+export interface PendingApply {
+  jobId: string;
+  title: string;
+  company: string;
+  /** Epoch milliseconds when they clicked Apply. */
+  openedAt: number;
+}
+
+/**
  * One job offered in a Studio tool's job picker: a saved job in the résumé
  * tailor, an application at the interview stage in the coach.
  */

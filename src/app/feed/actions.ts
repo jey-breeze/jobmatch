@@ -7,6 +7,7 @@ import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
 import { applyDecisionLearning } from '@/lib/matching/learning';
 import { scoreNewJobsForUser } from '@/lib/matching/score';
 import { seedTrackerForDecision } from '@/lib/tracker/seed';
+import { MAX_PENDING_APPLIES } from '@/lib/apply-check';
 import type { DecisionAction, MatchResult, RequirementVerdict } from '@/lib/types';
 
 export interface RecordDecisionResult {
@@ -64,6 +65,31 @@ export async function recordDecision(
   revalidatePath('/feed');
   revalidatePath('/tracker');
   return { error: null };
+}
+
+/**
+ * Which of these jobs this user has already applied to, so "Did you apply?"
+ * doesn't ask about one marked some other way. Status comes from the job_feed
+ * view. A failed read reports nothing applied: asking again beats not asking.
+ */
+export async function alreadyApplied(jobIds: string[]): Promise<{ applied: string[] }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user || jobIds.length === 0) return { applied: [] };
+
+  const { data, error } = await supabase
+    .from('job_feed')
+    .select('job_id')
+    .eq('user_id', user.id)
+    .eq('status', 'applied')
+    .in('job_id', jobIds.slice(0, MAX_PENDING_APPLIES));
+  if (error) {
+    console.error(`[apply-check] status read failed: ${error.message}`);
+    return { applied: [] };
+  }
+  return { applied: (data ?? []).flatMap((row) => (row.job_id ? [row.job_id] : [])) };
 }
 
 /**

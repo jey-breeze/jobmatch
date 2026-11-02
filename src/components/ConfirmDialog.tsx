@@ -67,7 +67,8 @@ export function ConfirmDialog({
       aria-labelledby={titleId}
       aria-describedby={bodyId}
       className={cx(
-        'w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-border bg-surface p-0 text-foreground',
+        // m-auto centers it: Tailwind's reset removes the browser's own margin.
+        'm-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-border bg-surface p-0 text-foreground',
         'shadow-[0_20px_50px_-20px_rgba(42,35,32,0.45)]',
         'backdrop:bg-foreground/40 backdrop:backdrop-blur-[2px]',
       )}

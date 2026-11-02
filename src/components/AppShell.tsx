@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import type { NavKey } from '@/components/NavBar';
+import { ApplyCheck } from '@/components/ApplyCheck';
 import { Sidebar } from '@/components/Sidebar';
 import { TimeZoneSync } from '@/components/TimeZoneSync';
 import { cx } from '@/components/ui';
@@ -45,6 +46,7 @@ export async function AppShell({
   return (
     <div className="flex min-h-full flex-1 flex-col md:flex-row">
       <TimeZoneSync />
+      <ApplyCheck userId={user.id} />
       <Sidebar
         active={active}
         isAdmin={Boolean(profile.is_admin)}
