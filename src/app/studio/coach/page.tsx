@@ -11,6 +11,7 @@ import { createClient } from '@/lib/supabase/server';
 import { entitlementStatus } from '@/lib/entitlements/status';
 import { isVoiceEnabled } from '@/lib/voice';
 import { TrackView } from '@/lib/analytics/TrackView';
+import { pageTimer } from '@/lib/timing';
 import { CoachClient } from './CoachClient';
 
 // The end-of-session scoring pass runs on Sonnet and can take longer than the
@@ -53,16 +54,19 @@ export default async function InterviewCoachPage({ searchParams }: PageProps) {
     practice,
   } = await searchParams;
 
+  const timer = pageTimer('coach');
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect('/login');
+  timer.step('auth');
 
   // A link names the interview (Home, a tracker card) or general practice;
   // otherwise the soonest interview is chosen, and with none in the queue,
   // general practice, so the page always opens ready to practice.
   const interviews = await interviewJobs(supabase, user.id);
+  timer.step('picker');
   const first = interviews.jobs[0] ?? null;
   const general = practice === 'general' || (!requestedJobId && !first);
   const jobId = general ? null : (requestedJobId ?? first?.jobId ?? null);
@@ -96,7 +100,12 @@ export default async function InterviewCoachPage({ searchParams }: PageProps) {
     </div>
   );
 
-  if (!jobId) return withPicker(null, await generalPractice(supabase, user.id));
+  if (!jobId) {
+    const body = await generalPractice(supabase, user.id);
+    timer.step('general');
+    timer.done({ jobs: interviews.jobs.length });
+    return withPicker(null, body);
+  }
 
   const [jobRow, matchRow, resumeRow, status, drillStatus, priorCount] = await Promise.all([
     supabase.from('jobs').select('title, company, location, synopsis').eq('id', jobId).maybeSingle(),
@@ -120,6 +129,8 @@ export default async function InterviewCoachPage({ searchParams }: PageProps) {
       .eq('user_id', user.id)
       .eq('job_id', jobId),
   ]);
+  timer.step('job');
+  timer.done({ jobs: interviews.jobs.length });
 
   if (!jobRow.data) {
     return withPicker(

@@ -5,6 +5,7 @@ import { getLocalToday, getUserTimeZone, localDate } from '@/lib/timezone';
 import { daysBetweenDates } from '@/lib/dates';
 import { QUEUE_SIZE, PREVIEW_ROWS, lifecycleFor, sortNeedsYou, type Lifecycle, type NeedsYouItem } from './home-data';
 import { selectAll } from '@/lib/supabase/pages';
+import { pageTimer } from '@/lib/timing';
 
 /**
  * Everything home renders, in one server-side load.
@@ -46,11 +47,13 @@ function daysSince(iso: string, today: string): number {
 }
 
 export async function loadHome(): Promise<HomeData | null> {
+  const timer = pageTimer('home');
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return null;
+  timer.step('auth');
 
   const today = await getLocalToday();
   const timeZone = await getUserTimeZone();
@@ -93,6 +96,7 @@ export async function loadHome(): Promise<HomeData | null> {
       .eq('user_id', user.id)
       .not('follow_up_date', 'is', null),
   ]);
+  timer.step('queries');
 
   const rows = feedRows ?? [];
   const pending = rows.filter((r) => r.status === 'pending');
@@ -159,6 +163,7 @@ export async function loadHome(): Promise<HomeData | null> {
         'application_id',
         interviewApps.map((a) => a.id),
       );
+    timer.step('coach');
     const practiced = new Set((coachRows ?? []).flatMap((r) => (r.application_id ? [r.application_id] : [])));
     const jobByJobId = new Map(
       rows.flatMap((r) => (r.job_id ? [[r.job_id, { title: r.title, company: r.company }] as const] : [])),
@@ -207,6 +212,7 @@ export async function loadHome(): Promise<HomeData | null> {
       .select('id, title, company, last_seen_at')
       .in('id', decidedJobIds.flatMap((r) => (r.job_id ? [r.job_id] : [])))
       .eq('is_open', false);
+    timer.step('closed');
     for (const j of closed ?? []) {
       needsYou.push({
         id: `closed-${j.id}`,
@@ -225,6 +231,7 @@ export async function loadHome(): Promise<HomeData | null> {
 
   const reviewedTotal = (decisions ?? []).length;
   const name = profile?.full_name?.trim().split(/\s+/)[0] ?? null;
+  timer.done({ rows: rows.length, decisions: reviewedTotal });
 
   return {
     lifecycle: lifecycleFor(reviewedTotal, applications.length),
