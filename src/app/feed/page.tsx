@@ -20,6 +20,7 @@ import { mapFeedRow, type FeedListRow } from './map-row';
 import { Pagination } from './Pagination';
 import { activeFilterNames, FEED_TABS, feedHref, parseFeedQuery, statusesForTab, type FeedQuery } from './query';
 import { getLocalToday } from '@/lib/timezone';
+import { pageTimer } from '@/lib/timing';
 import { formatAgeShort, formatSalary, isNewToday } from './format';
 import { RefreshFeedButton } from './RefreshFeedButton';
 
@@ -36,6 +37,7 @@ export default async function FeedPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const timer = pageTimer('feed');
   const supabase = await createClient();
   const {
     data: { user },
@@ -47,6 +49,7 @@ export default async function FeedPage({
   if (!user) {
     redirect('/login');
   }
+  timer.step('auth');
 
   const sp = await searchParams;
   const query = parseFeedQuery(sp);
@@ -71,6 +74,7 @@ export default async function FeedPage({
       .maybeSingle(),
     supabase.from('profiles').select('resume_overrides').eq('id', user.id).maybeSingle(),
   ]);
+  timer.step('resume');
 
   // Corrections from Settings win over the parse. Without this the card would
   // keep telling someone a requirement is unmet after they fixed the field
@@ -114,6 +118,7 @@ export default async function FeedPage({
       .order('job_id', { ascending: true })
       .range(from, to),
   );
+  timer.step('roles');
 
   if (feedError) {
     return (
@@ -173,6 +178,8 @@ export default async function FeedPage({
   // A `?job=` link without `?page=` opens on the page holding that role.
   const { page, openId: openGroupId } = linkedPage(groups, openJobId, query.page, sp.page !== undefined, PAGE_SIZE);
   const pageGroups = groups.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  timer.step('build');
+  timer.done({ rows: allItems.length, groups: groups.length });
 
   return (
     <div>

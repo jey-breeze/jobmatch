@@ -8,6 +8,7 @@ import { applyDecisionLearning } from '@/lib/matching/learning';
 import { scoreNewJobsForUser } from '@/lib/matching/score';
 import { seedTrackerForDecision } from '@/lib/tracker/seed';
 import { MAX_PENDING_APPLIES } from '@/lib/apply-check';
+import { pageTimer } from '@/lib/timing';
 import type { DecisionAction, MatchResult, RequirementVerdict } from '@/lib/types';
 
 export interface RecordDecisionResult {
@@ -217,11 +218,13 @@ const EMPTY_DETAIL: JobDetail = {
 export async function getJobDetail(jobId: string): Promise<JobDetail> {
   if (!jobId) return EMPTY_DETAIL;
 
+  const timer = pageTimer('job_detail');
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return EMPTY_DETAIL;
+  timer.step('auth');
 
   // Everything the card needs, in ONE round of parallel queries. These used to
   // run one after another (match, résumé, verdicts, job), and each is a trip to
@@ -260,6 +263,8 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
       .eq('id', jobId)
       .maybeSingle(),
   ]);
+  timer.step('queries');
+  timer.done();
   const signals = (match?.signals as unknown as MatchResult['signals']) ?? null;
 
   // The same verdicts the score was computed with, so the checklist and the

@@ -6,6 +6,7 @@ import { JobPicker } from '@/components/studio/JobPicker';
 import { createClient } from '@/lib/supabase/server';
 import { savedJobsToTailor } from '@/lib/studio/picker-jobs';
 import { withSelected } from '@/lib/studio/picker-order';
+import { pageTimer } from '@/lib/timing';
 import { TailorClient } from './TailorClient';
 
 interface PageProps {
@@ -40,6 +41,7 @@ function EmptyState({
 export default async function ResumeBuilderPage({ searchParams }: PageProps) {
   const { job_id: requestedJobId } = await searchParams;
 
+  const timer = pageTimer('tailor');
   const supabase = await createClient();
   const {
     data: { user },
@@ -48,6 +50,7 @@ export default async function ResumeBuilderPage({ searchParams }: PageProps) {
   if (!user) {
     redirect('/login');
   }
+  timer.step('auth');
 
   // The picker's jobs and the active résumé, in parallel.
   const [saved, resumeRow] = await Promise.all([
@@ -60,6 +63,7 @@ export default async function ResumeBuilderPage({ searchParams }: PageProps) {
       .eq('is_active', true)
       .maybeSingle(),
   ]);
+  timer.step('picker');
 
   // A link names the job (the extension, a bookmark); otherwise the most
   // recently saved one is chosen, so the page opens ready to tailor.
@@ -76,6 +80,8 @@ export default async function ResumeBuilderPage({ searchParams }: PageProps) {
           .maybeSingle(),
       ])
     : [null, null];
+  timer.step('job');
+  timer.done({ jobs: saved.jobs.length });
 
   const job = jobRow?.data ?? null;
   const pickerJobs = withSelected(

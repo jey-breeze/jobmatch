@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import type { Database } from '@/lib/db';
+import { pageTimer } from '@/lib/timing';
 
 /**
  * Next.js 16 renamed Middleware to Proxy. This refreshes the Supabase auth
@@ -21,6 +22,7 @@ const PUBLIC_PREFIXES = ['/login', '/signup', '/reset', '/auth', '/api/cron', '/
 const PUBLIC_EXACT = new Set(['/']);
 
 export async function proxy(request: NextRequest) {
+  const timer = pageTimer('proxy');
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient<Database>(
@@ -51,6 +53,8 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const { pathname } = request.nextUrl;
+  if (!pathname.startsWith('/api')) timer.done({ path: pathname, signed_in: Boolean(user) });
+
   const isPublic =
     PUBLIC_EXACT.has(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
 

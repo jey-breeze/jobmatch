@@ -6,6 +6,7 @@ import { ApplyCheck } from '@/components/ApplyCheck';
 import { Sidebar } from '@/components/Sidebar';
 import { TimeZoneSync } from '@/components/TimeZoneSync';
 import { cx } from '@/components/ui';
+import { pageTimer } from '@/lib/timing';
 
 /**
  * Shared chrome + gate for every signed-in section (feed, settings, and the
@@ -29,19 +30,23 @@ export async function AppShell({
   maxWidth?: string;
   children: ReactNode;
 }) {
+  const timer = pageTimer('shell');
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect('/login');
+  timer.step('auth');
 
   const { data: profile } = await supabase
     .from('profiles')
     .select('onboarding_completed_at, is_admin, full_name')
     .eq('id', user.id)
     .maybeSingle();
+  timer.step('profile');
 
   if (!profile?.onboarding_completed_at) redirect('/onboarding');
+  timer.done({ section: active });
 
   return (
     <div className="flex min-h-full flex-1 flex-col md:flex-row">
