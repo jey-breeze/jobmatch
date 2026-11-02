@@ -542,6 +542,11 @@ export interface MatchResult {
     heuristic_score: number;
     llm_score?: number;
     /**
+     * Fingerprint of the profile and résumé `llm_score` was made from
+     * (coldStartKey). A rescore reuses `llm_score` only while it still matches.
+     */
+    llm_key?: string;
+    /**
      * Highest score the requirements checklist allows (100 = no cap). Present
      * once the posting has been read; see requirementsCeiling.
      */
