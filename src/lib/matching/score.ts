@@ -23,7 +23,7 @@ import {
   type TokenAffinities,
 } from '@/lib/types';
 import { detectDealbreakers, extractFeatures, jobIsAbroad, jobQualificationRows, learningTokens } from './features';
-import { requirementsCeiling } from './requirements';
+import { metCount, MIN_ROWS_FOR_CEILING, requirementsCeiling, type RequirementRow } from './requirements';
 import {
   DEFAULT_WEIGHTS,
   normalizeWeights,
@@ -55,9 +55,88 @@ export function learnedBlend(decisionCount: number): number {
   return (MAX_LEARNED_BLEND * decisionCount) / (decisionCount + BLEND_HALF_LIFE);
 }
 
+/**
+ * Share of the base score the LLM's first impression keeps once the posting's
+ * requirements are known.
+ *
+ * The first impression is written from the description and the profile before
+ * the requirements are read. It used to REPLACE the whole formula, so for the
+ * jobs it scored (the most promising ones) the requirements factor, the
+ * heaviest in the formula, counted for nothing and only the ceiling applied.
+ * Once the checklist exists, the formula is the better grounded of the two, so
+ * the first impression becomes one input rather than the answer. Before that,
+ * it is the best information there is and is used as is.
+ */
+export const COLD_START_WEIGHT_ONCE_READ = 0.35;
+
 export interface ColdStart {
   score: number;
   reasoning: string;
+  /**
+   * coldStartKey() of the profile and résumé the score was made from. A stored
+   * first impression is reused only while this still matches; see
+   * reusableColdStart.
+   */
+  key?: string;
+}
+
+/** FNV-1a, 32 bit, as hex. Short and stable; not for security. */
+function fnv1a(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * A fingerprint of everything the LLM first impression is shown about the
+ * candidate (see describeProfile in llm.ts), plus which résumé it was.
+ *
+ * Rescoring reuses a stored first impression rather than paying for a new
+ * one. Without this check it reused it forever: change your target titles,
+ * salary floor or résumé, and the jobs it had scored kept a number made for
+ * the old you. Keep this in step with describeProfile: a field it shows the
+ * model belongs here too.
+ */
+export function coldStartKey({ profile, resume, resumeId }: MatchProfile): string {
+  return fnv1a(
+    stableStringify({
+      target_titles: profile.target_titles ?? [],
+      seniority: profile.seniority ?? [],
+      industries: profile.industries ?? [],
+      locations: profile.locations ?? [],
+      remote_modes: profile.remote_modes ?? [],
+      min_salary: profile.min_salary ?? null,
+      salary_currency: profile.salary_currency ?? null,
+      company_sizes: profile.company_sizes ?? [],
+      dealbreakers: profile.dealbreakers ?? [],
+      resume_id: resumeId ?? null,
+      resume: resume
+        ? {
+            years_experience: resume.years_experience ?? null,
+            seniority: resume.seniority ?? null,
+            titles: (resume.titles ?? []).slice(0, 8),
+            skills: (resume.skills ?? []).slice(0, 30),
+            industries: resume.industries ?? [],
+          }
+        : null,
+    }),
+  );
+}
+
+/**
+ * The stored first impression, if it was made for the profile scored now.
+ * Rows from before the key existed carry none and are treated as stale: the
+ * formula takes over, which is what a stale first impression should give way
+ * to anyway.
+ */
+export function reusableColdStart(storedSignals: unknown, currentKey: string): ColdStart | null {
+  const prior = storedSignals as { llm_score?: unknown; llm_key?: unknown } | null;
+  if (typeof prior?.llm_score !== 'number') return null;
+  if (prior.llm_key !== currentKey) return null;
+  return { score: prior.llm_score, reasoning: '', key: currentKey };
 }
 
 /** Pure: everything needed to produce a match, with no I/O. */
@@ -77,29 +156,51 @@ export function computeMatch(
   const learned = scoreWithWeights(features, state.weights, dealbreakers, bonus);
 
   const blend = learnedBlend(state.decision_count);
-  const baseScore = coldStart?.score ?? heuristic.score;
+
+  // The same rows the card shows. "Known" uses the ceiling's own bar: one or
+  // two rows from the posting's bare facts (a degree, a years number) are too
+  // thin to stand in for a read posting, so until there are enough to cap a
+  // score, the first impression keeps the say it always had.
+  const rows = jobQualificationRows(job, matchProfile);
+  const requirementsKnown = rows.length >= MIN_ROWS_FOR_CEILING;
+
+  // The LLM first impression is the base score only while the requirements
+  // are unknown; after that it is one input. See COLD_START_WEIGHT_ONCE_READ.
+  const baseScore = !coldStart
+    ? heuristic.score
+    : requirementsKnown
+      ? coldStart.score * COLD_START_WEIGHT_ONCE_READ + heuristic.score * (1 - COLD_START_WEIGHT_ONCE_READ)
+      : coldStart.score;
 
   // The requirements ceiling applies last, to the blended score, so neither
   // the learned model nor an LLM cold-start score can lift a job the candidate
   // mostly does not qualify for back above it.
-  const ceiling = requirementsCeiling(jobQualificationRows(job, matchProfile));
+  const ceiling = requirementsCeiling(rows);
   // A job in another country can't be a strong match however well the rest
   // fits: remote or not, it usually needs the right to work there. Location
   // is a light factor in the formula, so this is a ceiling rather than a
   // weight.
   const locationCeiling = jobIsAbroad(job, matchProfile) ? ABROAD_CEILING : 100;
-  const score = Math.max(
-    0,
-    Math.min(ceiling, locationCeiling, Math.round(baseScore * (1 - blend) + learned.score * blend)),
-  );
+  const uncapped = Math.round(baseScore * (1 - blend) + learned.score * blend);
+  const score = Math.max(0, Math.min(ceiling, locationCeiling, uncapped));
 
   let scored_by: ScoreSource;
   if (blend >= 0.15) scored_by = 'learned';
   else if (coldStart) scored_by = 'llm';
   else scored_by = 'heuristic';
 
-  const reasoning =
-    coldStart?.reasoning?.trim() || summarize(learned.explanations, dealbreakers);
+  const reasoning = explainMatch({
+    rows,
+    requirementsKnown,
+    uncapped,
+    ceiling,
+    locationCeiling,
+    // The first impression's own words, only while it is all we know. It was
+    // written before the requirements were read, so once they are it can
+    // contradict the checklist ("everything lines up" beside "4 of 9 met").
+    firstImpression: requirementsKnown ? null : coldStart?.reasoning?.trim() || null,
+    formulaSummary: summarize(learned.explanations, dealbreakers),
+  });
 
   return {
     score,
@@ -112,10 +213,60 @@ export function computeMatch(
       learned_blend: Number(blend.toFixed(3)),
       heuristic_score: heuristic.score,
       ...(coldStart ? { llm_score: coldStart.score } : {}),
+      ...(coldStart?.key ? { llm_key: coldStart.key } : {}),
       ...(ceiling < 100 ? { requirements_ceiling: ceiling } : {}),
       ...(locationCeiling < 100 ? { location_ceiling: locationCeiling } : {}),
     },
   };
+}
+
+export interface ExplainInput {
+  rows: RequirementRow[];
+  requirementsKnown: boolean;
+  /** The score before either ceiling. */
+  uncapped: number;
+  ceiling: number;
+  locationCeiling: number;
+  /** The LLM first impression's reasoning, or null once it no longer applies. */
+  firstImpression: string | null;
+  /** summarize() of the formula's strong and weak factors. */
+  formulaSummary: string;
+}
+
+/**
+ * Pure: the sentence shown under the score.
+ *
+ * Built from the same rows and ceilings that produced the number, so the text
+ * and the number cannot disagree. It leads with the checklist when there is
+ * one, says so when a ceiling is what set the score, and only then adds the
+ * softer factors.
+ */
+export function explainMatch(input: ExplainInput): string {
+  const { rows, requirementsKnown, uncapped, ceiling, locationCeiling, firstImpression, formulaSummary } = input;
+  const sentences: string[] = [];
+
+  if (requirementsKnown && rows.length > 0) {
+    const { met, total } = metCount(rows);
+    const unclear = rows.filter((r) => r.status === 'unknown').length;
+    sentences.push(
+      unclear > 0
+        ? `You meet ${met} of ${total} listed requirements; ${unclear} ${unclear === 1 ? "isn't" : "aren't"} clear from your résumé.`
+        : `You meet ${met} of ${total} listed requirements.`,
+    );
+  }
+
+  // Which cap actually set the score, if either did. The lower one wins.
+  const cap = Math.min(ceiling, locationCeiling);
+  if (uncapped > cap) {
+    sentences.push(
+      locationCeiling <= ceiling
+        ? `It's in another country, which usually needs the right to work there, so it's capped at ${locationCeiling}.`
+        : `That caps this match at ${ceiling}.`,
+    );
+  }
+
+  sentences.push(firstImpression ?? formulaSummary);
+  return sentences.join(' ');
 }
 
 /**
@@ -337,11 +488,13 @@ export async function scoreNewJobsForUser(
     llmEligible = new Set(candidateIds.slice(0, claim.granted));
   }
 
+  const key = coldStartKey(matchProfile);
   const rows = [];
   for (const job of pending) {
-    const coldStart = llmEligible.has(job.id)
+    const llm = llmEligible.has(job.id)
       ? await scoreJobWithLlm(job as unknown as Job, matchProfile)
       : null;
+    const coldStart: ColdStart | null = llm ? { score: llm.score, reasoning: llm.reasoning, key } : null;
     const result = computeMatch(
       withVerdicts(job as unknown as Job, verdicts),
       matchProfile,
@@ -426,6 +579,7 @@ export async function rescoreExistingMatches(
   if (!matchProfile) return 0;
 
   const state = await loadScoringState(supabase, userId);
+  const key = coldStartKey(matchProfile);
 
   let after: string | null = null;
   // Rows looked at, which is what the caller reports and what `limit` bounds.
@@ -462,11 +616,7 @@ export async function rescoreExistingMatches(
       const job = m.jobs as unknown as Job | null;
       if (!job) continue;
 
-      const prior = m.signals as { llm_score?: number } | null;
-      const coldStart =
-        typeof prior?.llm_score === 'number'
-          ? { score: prior.llm_score, reasoning: '' }
-          : null;
+      const coldStart = reusableColdStart(m.signals, key);
 
       const result = computeMatch(withVerdicts(job, verdicts), matchProfile, state, coldStart);
 
@@ -541,15 +691,14 @@ export async function rescoreMatchesForJobs(
   if (readError) throw new Error(`Failed to read matches for rescore: ${readError.message}`);
 
   const verdicts = await loadVerdicts(supabase, userId, matchProfile.resumeId, jobIds);
+  const key = coldStartKey(matchProfile);
 
   const rows = [];
   for (const m of matches ?? []) {
     const job = m.jobs as unknown as Job | null;
     if (!job) continue;
 
-    const prior = m.signals as { llm_score?: number } | null;
-    const coldStart =
-      typeof prior?.llm_score === 'number' ? { score: prior.llm_score, reasoning: '' } : null;
+    const coldStart = reusableColdStart(m.signals, key);
 
     const result = computeMatch(withVerdicts(job, verdicts), matchProfile, state, coldStart);
     if (m.score === result.score && sameSignals(m.signals, result.signals)) continue;

@@ -29,7 +29,7 @@ import {
   scoreWithWeights,
   tokenBonusFor,
 } from './heuristic';
-import { loadMatchProfile, loadScoringState, rescoreExistingMatches } from './score';
+import { loadMatchProfile, loadScoringState, loadVerdicts, rescoreExistingMatches } from './score';
 
 /** Target score (0-1) each action implies, and how hard it pulls. */
 export const DECISION_SIGNALS: Record<DecisionAction, { target: number; rate: number }> = {
@@ -104,7 +104,18 @@ export async function applyDecisionLearning(
 
   if (!job || !matchProfile) return;
 
-  const features = extractFeatures(job as unknown as Job, matchProfile);
+  // Learn from the job as it was scored. Scoring attaches the user's AI
+  // requirement verdicts before extracting features; without them here, the
+  // requirements feature fell back to word matching, and the model learned
+  // from a number the user never saw. loadVerdicts never throws and returns
+  // nothing when there are none, so this still works with no key.
+  const verdicts = await loadVerdicts(supabase, userId, matchProfile.resumeId, [jobId]);
+  const own = verdicts.get(jobId);
+  const scoredJob: Parameters<typeof extractFeatures>[0] = own
+    ? { ...(job as unknown as Job), user_verdicts: own }
+    : (job as unknown as Job);
+
+  const features = extractFeatures(scoredJob, matchProfile);
   const tokens = learningTokens(job as unknown as Job);
   const next = applyDecision(state, features, tokens, action);
 
