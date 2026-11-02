@@ -70,7 +70,9 @@ export async function tailorForExtension(
   // captured job is private to whoever captured it, so this is the check.
   const [match, resume, job] = await Promise.all([
     supabase.from('job_matches').select('job_id').eq('user_id', userId).eq('job_id', jobId).maybeSingle(),
-    supabase.from('resumes').select('id').eq('user_id', userId).limit(1).maybeSingle(),
+    // Active only, like the tailor itself: an inactive résumé passing this
+    // check would spend the claims below and then fail with "no résumé".
+    supabase.from('resumes').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle(),
     supabase.from('jobs').select('company').eq('id', jobId).maybeSingle(),
   ]);
   if (match.error || resume.error || job.error) {

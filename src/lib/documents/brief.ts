@@ -17,6 +17,7 @@
 
 import type { ResumeSignal, FeatureName } from '@/lib/types';
 import type { PostingRequirement } from '@/lib/jobs/read-posting';
+import { postingRequirementsFrom } from '@/lib/matching/features';
 import type { RequirementRow } from '@/app/feed/decision-card';
 
 /**
@@ -93,6 +94,25 @@ export function excerptDescription(description: string | null): string | null {
   return text.length <= DESCRIPTION_EXCERPT_CHARS
     ? text
     : text.slice(0, DESCRIPTION_EXCERPT_CHARS);
+}
+
+/**
+ * The posting's requirements as prompt lines, one per ask, or null when there
+ * are none.
+ *
+ * `jobs.requirements` is the list the posting reader stored (see
+ * read-posting.ts), not text. The tailor, cover letter builder and bullet
+ * refiner each checked `typeof job.requirements === 'string'`, which a list
+ * never is, so the "Key Requirements" section of every prompt was empty and
+ * no tailored document was ever written against them. Reading through
+ * postingRequirementsFrom, the same parser scoring uses, also drops any
+ * malformed entry rather than printing it.
+ */
+export function requirementsForPrompt(requirements: unknown): string | null {
+  const labels = postingRequirementsFrom(requirements)
+    .map((r) => r.label.trim())
+    .filter((label) => label.length > 0);
+  return labels.length > 0 ? labels.map((label) => `- ${label}`).join('\n') : null;
 }
 
 export function buildBrief(input: {

@@ -17,7 +17,8 @@ import { createClient } from '@/lib/supabase/server';
 import { mergeSignal, readOverrides } from '@/lib/resume/signal-merge';
 import { z } from 'zod';
 import { isLlmEnabled, structured, SONNET_MODEL } from '@/lib/llm';
-import { excerptDescription } from '@/lib/documents/brief';
+import { excerptDescription, requirementsForPrompt } from '@/lib/documents/brief';
+import { claimLlmCalls, STUDIO_DAILY_CALL_CAP } from '@/lib/matching/llmBudget';
 import {
   tailorResumeForUser,
   type TailorError,
@@ -113,6 +114,31 @@ const CoverLetterOutputSchema = z.object({
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// SPEND
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Claim one Studio call against today's ceiling. Null when granted, otherwise
+ * the message to show. Not exported, so it is not a Server Action.
+ *
+ * A failed claim (the ceiling could not be consulted) is refused, not waved
+ * through: claimLlmCalls is fail-closed on spend, and these are Sonnet calls.
+ * The extension's tailor route makes the same choice.
+ */
+async function claimStudioCall(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+): Promise<string | null> {
+  const claim = await claimLlmCalls(supabase, userId, 1, STUDIO_DAILY_CALL_CAP);
+  if (claim.granted >= 1) return null;
+  if (claim.error) {
+    console.error(`[studio] LLM claim failed for ${userId}: ${claim.error}`);
+    return 'AI features are unavailable right now. Please try again in a moment.';
+  }
+  return 'You’ve reached today’s limit for AI features. Try again tomorrow.';
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // RESUME TAILOR ACTION
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -133,6 +159,13 @@ export async function tailorResume(
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: 'You must be signed in to tailor a resume.' };
+
+  // Claimed here rather than inside tailorResumeForUser, because the
+  // extension's route already claims before calling it and would pay twice.
+  // Checked first so a server with no key doesn't spend a claim on nothing.
+  if (!isLlmEnabled()) return { error: 'AI generation is not configured on this server.' };
+  const refused = await claimStudioCall(supabase, user.id);
+  if (refused) return { error: refused };
 
   return tailorResumeForUser(supabase, user.id, jobId, mode);
 }
@@ -184,6 +217,8 @@ export async function generateCoverLetters(
       .from('resumes')
       .select('parsed, raw_text')
       .eq('user_id', user.id)
+      // The active résumé, the one scoring and the tailor use.
+      .eq('is_active', true)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle(),
@@ -226,10 +261,15 @@ export async function generateCoverLetters(
       location:     job.location,
       description,
       synopsis:     job.synopsis,
-      requirements: typeof job.requirements === 'string' ? job.requirements : null,
+      requirements: requirementsForPrompt(job.requirements),
     },
     matchScore: match?.score ?? null,
   });
+
+  // ── Spend ────────────────────────────────────────────────────────────────
+  // After the lookups, so a missing job or résumé doesn't cost a claim.
+  const refused = await claimStudioCall(supabase, user.id);
+  if (refused) return { error: refused };
 
   // ── Call Claude ───────────────────────────────────────────────────────────
   // Three variants × ~300 words each, plus JSON overhead → ~5000 tokens is safe.
@@ -344,6 +384,8 @@ export async function refineBullets(
       .from('resumes')
       .select('raw_text')
       .eq('user_id', user.id)
+      // The active résumé, the one scoring and the tailor use.
+      .eq('is_active', true)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle(),
@@ -364,9 +406,13 @@ export async function refineBullets(
       title:        job.title,
       company:      job.company,
       description:  excerptDescription(job.description),
-      requirements: typeof job.requirements === 'string' ? job.requirements : null,
+      requirements: requirementsForPrompt(job.requirements),
     },
   });
+
+  // ── Spend ────────────────────────────────────────────────────────────────
+  const refused = await claimStudioCall(supabase, user.id);
+  if (refused) return { error: refused };
 
   // ── Call Claude ───────────────────────────────────────────────────────────
   const result = await structured({
