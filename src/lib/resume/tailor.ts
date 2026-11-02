@@ -14,7 +14,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
 import { mergeSignal, readOverrides } from '@/lib/resume/signal-merge';
 import { completeText, isLlmEnabled, SONNET_MODEL } from '@/lib/llm';
-import { excerptDescription } from '@/lib/documents/brief';
+import { excerptDescription, requirementsForPrompt } from '@/lib/documents/brief';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TYPES
@@ -119,11 +119,14 @@ export async function tailorResumeForUser(
       .eq('job_id', jobId)
       .maybeSingle(),
 
-    // Most recently uploaded resume for this user
+    // The ACTIVE résumé, the one scoring reads (loadMatchProfile). It used to
+    // take the most recently uploaded one, so after switching back to an
+    // older résumé the feed scored one and the tailor rewrote the other.
     supabase
       .from('resumes')
       .select('parsed, raw_text')
       .eq('user_id', userId)
+      .eq('is_active', true)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle(),
@@ -167,7 +170,7 @@ export async function tailorResumeForUser(
       location:     job.location,
       description,
       synopsis:     job.synopsis,
-      requirements: typeof job.requirements === 'string' ? job.requirements : null,
+      requirements: requirementsForPrompt(job.requirements),
     },
     matchScore: match?.score ?? null,
   });

@@ -53,6 +53,24 @@ export const OCR_DAILY_CALL_CAP = 8;
 export const COACH_DAILY_CALL_CAP = 40;
 
 /**
+ * Per-user, per-day ceiling for the Resume Studio: the tailor, the cover
+ * letter builder and the bullet refiner. One claim per click.
+ *
+ * These are Sonnet calls, the most expensive per call after OCR, and until
+ * this existed they were the only paths with no ceiling at all.
+ *
+ * Why higher than the others: every path claims against ONE counter, and a
+ * cap is "the total below which this path may still claim". Reading the feed
+ * and the nightly cycle can lift that total to 120 on their own
+ * (DESCRIPTION_DAILY_CALL_CAP, REQUIREMENT_JUDGE_DAILY_CALL_CAP). A studio cap
+ * at or below that would say "you've reached today's limit" to someone who has
+ * not tailored anything yet, just because they browsed. 150 leaves 30 studio
+ * calls above the worst background day. (The extension tailor, at 60, and the
+ * coach, at 40, sit below that line today; see the PR description.)
+ */
+export const STUDIO_DAILY_CALL_CAP = 150;
+
+/**
  * Atomically reserve up to `want` LLM calls against today's per-user budget.
  * Returns how many were actually granted — less than `want` (down to 0) once
  * the day's cap is spent.
