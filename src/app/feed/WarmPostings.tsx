@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import { warmPostings } from './synopsis-actions';
 
 /**
@@ -17,6 +18,7 @@ import { warmPostings } from './synopsis-actions';
  */
 export function WarmPostings({ jobIds }: { jobIds: string[] }) {
   const done = useRef('');
+  const router = useRouter();
 
   useEffect(() => {
     const key = jobIds.join(',');
@@ -28,6 +30,11 @@ export function WarmPostings({ jobIds }: { jobIds: string[] }) {
     // days: nothing was ever read and nothing anywhere said so.
     void warmPostings(jobIds).then(
       (result) => {
+        // The page was rendered with scores from before these postings were
+        // read. If the rescore changed any, refresh so the numbers and the
+        // order on screen are current. The same ids come back, so `done`
+        // keeps this from firing again.
+        if ((result.rescored ?? 0) > 0) router.refresh();
         if (result.error) {
           console.error(`[warm] ${result.skipped ?? 'partial'}: ${result.error}`);
         } else if (result.skipped === 'daily-cap-reached') {
@@ -38,7 +45,7 @@ export function WarmPostings({ jobIds }: { jobIds: string[] }) {
         console.error('[warm] request failed', err);
       },
     );
-  }, [jobIds]);
+  }, [jobIds, router]);
 
   return null;
 }

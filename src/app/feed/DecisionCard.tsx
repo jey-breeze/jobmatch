@@ -68,7 +68,9 @@ export function DecisionCard({
     return () => {
       alive = false;
     };
-  }, [job.job_id]);
+    // job.score too: when the feed refreshes after a background rescore, the
+    // checklist and the number are read again together.
+  }, [job.job_id, job.score]);
 
   // "Did you apply?" is answered outside this card; show the answer here.
   useEffect(() => onJobApplied(job.job_id, () => setStatus('applied')), [job.job_id]);
@@ -136,7 +138,14 @@ export function DecisionCardView({
 }) {
   const track = useTrack();
   const facts = detail?.facts ?? null;
-  const rows = requirementRows(facts, candidate, detail?.requirements ?? [], detail?.verdicts ?? []);
+  // The title goes in so a years ask that names no field is checked against
+  // the job's field, the same way the score's experience bar is.
+  const rows = requirementRows(
+    facts ? { ...facts, jobTitle: job.title } : null,
+    candidate,
+    detail?.requirements ?? [],
+    detail?.verdicts ?? [],
+  );
   const { met, total } = metCount(rows);
   const dims = pickDimensions(detail?.signals?.features ?? null);
   const flags = facts?.dealbreakerFlags ?? [];
@@ -178,7 +187,9 @@ export function DecisionCardView({
             </span>
           </p>
         </div>
-        <MatchRing score={job.score} size={68} band />
+        {/* The score read with the checklist below, so the two always match.
+            The feed's own copy can be from before this posting was read. */}
+        <MatchRing score={detail?.score ?? job.score} size={68} band />
       </header>
 
       <div className="mt-[18px] grid grid-cols-2 gap-2 md:grid-cols-[1.2fr_.95fr_.95fr_.9fr]">
@@ -424,10 +435,47 @@ function Requirement({ row, first }: { row: RequirementRow; first: boolean }) {
           {row.status === 'met' ? 'Met: ' : row.status === 'unmet' ? 'Not met: ' : 'Unknown: '}
         </span>
         {row.label}
+        {row.degree ? <DegreeDetail degree={row.degree} /> : null}
         {row.reason ? (
           <span className="block text-[12px] font-normal text-muted">{row.reason}</span>
         ) : null}
       </span>
     </div>
+  );
+}
+
+const PART: Record<'met' | 'unmet' | 'unknown', { glyph: string; word: string; className: string }> = {
+  met: { glyph: '✓', word: 'matches', className: 'text-success' },
+  unmet: { glyph: '✕', word: "doesn't match", className: 'text-danger' },
+  unknown: { glyph: '?', word: "can't tell", className: 'text-muted' },
+};
+
+/**
+ * Under a degree row: the résumé degree it was judged against, then level and
+ * specialty checked separately, so it's clear which part missed.
+ */
+function DegreeDetail({ degree }: { degree: NonNullable<RequirementRow['degree']> }) {
+  const parts: { name: string; result: 'met' | 'unmet' | 'unknown' }[] = [];
+  if (degree.level) parts.push({ name: 'Level', result: degree.level });
+  if (degree.field) parts.push({ name: degree.related ? 'Specialty (related)' : 'Specialty', result: degree.field });
+  return (
+    <span className="mt-0.5 block text-[12px] font-normal">
+      <span className="text-muted">You have: </span>
+      <span className="text-foreground">{degree.have ?? 'no degree found on your résumé'}</span>
+      {parts.length > 0 ? (
+        <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
+          {parts.map((p) => {
+            const look = PART[p.result];
+            return (
+              <span key={p.name} className={cx('font-semibold', look.className)}>
+                <span aria-hidden="true">{look.glyph} </span>
+                {p.name}
+                <span className="sr-only"> {look.word}</span>
+              </span>
+            );
+          })}
+        </span>
+      ) : null}
+    </span>
   );
 }

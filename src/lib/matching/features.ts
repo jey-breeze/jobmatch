@@ -12,6 +12,7 @@ import type { PostingRequirement } from '@/lib/jobs/read-posting';
 import { namedSkills, skillsCoverageScore } from './skills';
 import { parseCountry } from '@/lib/location/country';
 import { qualificationRows, requirementsFit, type RequirementRow } from './requirements';
+import { degreesFrom, highestCompletedLevel } from './degrees';
 import {
   DEALBREAKERS,
   SENIORITY_RANK,
@@ -387,7 +388,7 @@ export function postingRequirementsFrom(requirements: unknown): PostingRequireme
 export function jobQualificationRows(
   job: Pick<
     ScorableJob,
-    'years_experience_min' | 'education_level' | 'education_equivalent_ok' | 'requirements' | 'user_verdicts'
+    'title' | 'years_experience_min' | 'education_level' | 'education_equivalent_ok' | 'requirements' | 'user_verdicts'
   >,
   { resume, resumeText }: Pick<MatchProfile, 'resume' | 'resumeText'>,
 ): RequirementRow[] {
@@ -396,6 +397,7 @@ export function jobQualificationRows(
       yearsExperienceMin: job.years_experience_min ?? null,
       educationLevel: job.education_level ?? null,
       educationEquivalentOk: job.education_equivalent_ok ?? false,
+      jobTitle: job.title,
     },
     {
       yearsExperience: resume?.years_experience ?? null,
@@ -622,10 +624,15 @@ export function extractFeatures(
   const experience_match = scopedExperienceFit(job, resume);
 
   // --- education_match
+  // The highest FINISHED degree, when the résumé text shows its degrees: the
+  // parsed level can count one still in progress, which the checklist doesn't.
+  const resumeDegrees = degreesFrom(resumeText);
   const education_match = educationFit(
     job.education_level,
     job.education_equivalent_ok,
-    resume?.education_level,
+    resumeDegrees.length > 0
+      ? (highestCompletedLevel(resumeDegrees) as EducationLevel | null)
+      : resume?.education_level,
   );
 
   // --- requirements_match: share of the posting's qualifications covered.
