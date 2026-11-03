@@ -24,6 +24,9 @@ import { pageTimer } from '@/lib/timing';
 import { formatAgeShort, formatSalary, isNewToday } from './format';
 import { RefreshFeedButton } from './RefreshFeedButton';
 
+/** Denying a role learns after the response; this is how long that may run. */
+export const maxDuration = 60;
+
 /** Grouped job cards per feed page. */
 /**
  * Twelve, matching Home's "Today's queue · 12". They were 25 and 12, so the

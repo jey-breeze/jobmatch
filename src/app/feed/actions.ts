@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import type { PostingRequirement } from '@/lib/jobs/read-posting';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
@@ -10,6 +11,7 @@ import { seedTrackerForDecision } from '@/lib/tracker/seed';
 import { MAX_PENDING_APPLIES } from '@/lib/apply-check';
 import { pageTimer } from '@/lib/timing';
 import type { DecisionAction, MatchResult, RequirementVerdict } from '@/lib/types';
+import { roleJobIds, type DismissedRole } from './dismiss';
 
 export interface RecordDecisionResult {
   error: string | null;
@@ -65,6 +67,55 @@ export async function recordDecision(
 
   revalidatePath('/feed');
   revalidatePath('/tracker');
+  return { error: null };
+}
+
+/**
+ * Denies whole roles: every listing of each, in one write.
+ *
+ * The rows go in before the response, so a deny is safe once this returns. The
+ * model learns afterwards, because each lesson rescores every match the user
+ * has, and a few quick dismissals shouldn't wait on that. It learns once per
+ * role, in order: a role listed in six cities is one opinion, not six.
+ */
+export async function denyRoles(roles: DismissedRole[]): Promise<RecordDecisionResult> {
+  const jobIds = roleJobIds(roles);
+  if (jobIds.length === 0) return { error: 'Missing job id.' };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: 'You must be signed in to do that.' };
+  }
+
+  const { error: insertError } = await supabase.from('decisions').insert(
+    jobIds.map((jobId) => ({
+      user_id: user.id,
+      job_id: jobId,
+      action: 'deny' as const,
+      reason_tags: [],
+      notes: null,
+    })),
+  );
+
+  if (insertError) {
+    return { error: `Failed to record decision: ${insertError.message}` };
+  }
+
+  after(async () => {
+    for (const { jobId } of roles) {
+      try {
+        await applyDecisionLearning(supabase, user.id, jobId, 'deny');
+      } catch (err) {
+        console.error(`[learning] deny failed for job ${jobId}: ${err instanceof Error ? err.message : err}`);
+      }
+    }
+  });
+
+  revalidatePath('/feed');
   return { error: null };
 }
 

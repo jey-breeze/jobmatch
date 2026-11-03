@@ -5,7 +5,8 @@ import { MatchRing, cx } from '@/components/ui';
 import { CompanyMark } from '@/components/CompanyMark';
 import type { DecisionAction, FeedStatus } from '@/lib/types';
 import type { FeedGroup } from './group';
-import { getJobDetail, recordDecision, type JobDetail } from './actions';
+import { denyRoles, getJobDetail, recordDecision, type JobDetail } from './actions';
+import { toDismissedRole } from './dismiss';
 import {
   levelTile,
   metCount,
@@ -80,8 +81,12 @@ export function DecisionCard({
     startTransition(async () => {
       // No reason tags or notes from this card — the decision is the signal,
       // and the old pane's reason form was one more thing to dismiss. The
-      // tagged path still exists for the list view.
-      const res = await recordDecision(job.job_id, action, [], '');
+      // tagged path still exists for the list view. A deny covers every
+      // listing of the role, the same as dismissing it from the list.
+      const res =
+        action === 'deny'
+          ? await denyRoles([toDismissedRole(job)])
+          : await recordDecision(job.job_id, action, [], '');
       if (res?.error) {
         setStatus(previous);
         setError(res.error);

@@ -1,9 +1,17 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTrack } from '@/lib/analytics/useTrack';
 import { cx, scoreBand } from '@/components/ui';
 import { formatSalary, formatAgeShort, isNewToday } from './format';
+import { denyRoles } from './actions';
+import {
+  dismissedMessage,
+  roleJobIds,
+  toDismissedRole,
+  UNDO_WINDOW_MS,
+  withoutDismissed,
+} from './dismiss';
 import type { FeedGroup } from './group';
 import type { CandidateProfile } from './decision-card';
 import { DecisionCard } from './DecisionCard';
@@ -49,8 +57,58 @@ export function FeedSplit({
   candidate: CandidateProfile;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(initialJobId ?? null);
-  const selected = selectedId ? (groups.find((g) => g.job_id === selectedId) ?? null) : null;
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  // Roles waiting out the undo window. The ref is what the timer reads; the
+  // state is what the toast renders.
+  const [waiting, setWaiting] = useState<FeedGroup[]>([]);
+  const waitingRef = useRef<FeedGroup[]>([]);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [dismissError, setDismissError] = useState<string | null>(null);
+
+  const visible = withoutDismissed(groups, hidden);
+  const selected = selectedId ? (visible.find((g) => g.job_id === selectedId) ?? null) : null;
   const open = selected !== null;
+
+  const setWaitingRoles = useCallback((next: FeedGroup[]) => {
+    waitingRef.current = next;
+    setWaiting(next);
+  }, []);
+
+  const unhide = useCallback((batch: FeedGroup[]) => {
+    const ids = roleJobIds(batch.map(toDismissedRole));
+    setHidden((current) => new Set([...current].filter((id) => !ids.includes(id))));
+  }, []);
+
+  const sendWaiting = useCallback(() => {
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    undoTimer.current = null;
+
+    const batch = waitingRef.current;
+    if (batch.length === 0) return;
+    setWaitingRoles([]);
+
+    const fail = (message: string) => {
+      unhide(batch);
+      setDismissError(message);
+    };
+    denyRoles(batch.map(toDismissedRole))
+      .then((res) => {
+        if (res.error) fail(res.error);
+      })
+      .catch((err: unknown) => {
+        fail(err instanceof Error ? err.message : 'Failed to deny that job.');
+      });
+  }, [setWaitingRoles, unhide]);
+
+  // Leaving the feed ends the window early, so a dismissal isn't lost.
+  useEffect(() => sendWaiting, [sendWaiting]);
+
+  const undoDismiss = useCallback(() => {
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    undoTimer.current = null;
+    unhide(waitingRef.current);
+    setWaitingRoles([]);
+  }, [setWaitingRoles, unhide]);
 
   const track = useTrack();
   // What was open, when it opened, and whether it was decided. Closing a card
@@ -87,12 +145,34 @@ export function FeedSplit({
     [closeCurrent, track],
   );
 
+  function dismiss(group: FeedGroup) {
+    setDismissError(null);
+    if (opened.current?.jobId === group.job_id) {
+      // A dismissal is a decision, not a card closed in silence.
+      opened.current.decided = true;
+      closeCurrent();
+      setSelectedId(null);
+    }
+    setHidden((current) => new Set([...current, ...roleJobIds([toDismissedRole(group)])]));
+    setWaitingRoles([...waitingRef.current, group]);
+
+    // Each click restarts the window, so a run of dismissals is one write and
+    // Undo brings back the whole run.
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    undoTimer.current = setTimeout(sendWaiting, UNDO_WINDOW_MS);
+  }
+
   return (
     <div className="feed-split" data-open={open}>
       <div
         className={cx('feed-list-col flex flex-col gap-2.5', open ? 'hidden md:flex' : 'flex')}
       >
-        {groups.map((group, index) => (
+        {dismissError ? (
+          <p role="alert" className="m-0 text-[13px] text-danger">
+            {dismissError}
+          </p>
+        ) : null}
+        {visible.map((group, index) => (
           <FeedRow
             key={group.job_id}
             group={group}
@@ -100,6 +180,7 @@ export function FeedSplit({
             compact={open}
             selected={group.job_id === selectedId}
             onSelect={() => openCard(group, index)}
+            onDismiss={group.status === 'pending' ? () => dismiss(group) : undefined}
           />
         ))}
       </div>
@@ -130,6 +211,32 @@ export function FeedSplit({
           </div>
         ) : null}
       </div>
+
+      {waiting.length > 0 ? (
+        <UndoToast message={dismissedMessage(waiting)} onUndo={undoDismiss} />
+      ) : null}
+    </div>
+  );
+}
+
+/** The feed's one toast with a control in it, so not the network's Toast. */
+function UndoToast({ message, onUndo }: { message: string; onUndo: () => void }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4"
+    >
+      <div className="pointer-events-auto flex min-w-0 max-w-full items-center gap-3 rounded-[10px] bg-foreground px-[18px] py-2.5 text-[13px] font-medium text-surface shadow-[0_12px_34px_rgba(60,40,20,.18)] motion-safe:animate-[wv-toast-in_220ms_ease-out]">
+        <span className="min-w-0 truncate">{message}</span>
+        <button
+          type="button"
+          onClick={onUndo}
+          className="shrink-0 rounded-[3px] font-bold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface"
+        >
+          Undo
+        </button>
+      </div>
     </div>
   );
 }
@@ -140,6 +247,7 @@ function FeedRow({
   compact,
   selected,
   onSelect,
+  onDismiss,
 }: {
   group: FeedGroup;
   today: string;
@@ -147,6 +255,8 @@ function FeedRow({
   compact: boolean;
   selected: boolean;
   onSelect: () => void;
+  /** Absent outside the Inbox: there, nothing is waiting on a decision. */
+  onDismiss?: () => void;
 }) {
   const band = scoreBand(group.score);
   const salary = formatSalary(group.salary_min, group.salary_max, group.salary_currency, group.salary_period);
@@ -158,46 +268,64 @@ function FeedRow({
   const meta = [group.company, pay, compact ? null : group.location].filter(Boolean).join(' · ');
 
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      aria-pressed={selected}
-      className={cx(
-        'flex w-full items-center gap-3 rounded-[12px] border bg-surface px-[15px] py-3 text-left transition',
-        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-        selected
-          // Tint, not a heavy outline — the card beside it carries the emphasis.
-          ? 'border-[#e6b898] bg-[#fdf5ef]'
-          : 'border-border hover:border-border-strong hover:shadow-[0_1px_3px_rgba(60,40,20,.10)]',
-      )}
-    >
-      <span
-        aria-hidden="true"
-        className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full bg-accent-soft text-[14px] font-bold text-accent-dark"
+    // Beside the row, not inside it: a button can't hold another button.
+    <div className="relative">
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-pressed={selected}
+        className={cx(
+          'flex w-full items-center gap-3 rounded-[12px] border bg-surface py-3 pl-[15px] text-left transition',
+          onDismiss ? 'pr-[44px]' : 'pr-[15px]',
+          'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+          selected
+            // Tint, not a heavy outline — the card beside it carries the emphasis.
+            ? 'border-[#e6b898] bg-[#fdf5ef]'
+            : 'border-border hover:border-border-strong hover:shadow-[0_1px_3px_rgba(60,40,20,.10)]',
+        )}
       >
-        {group.company.charAt(0).toUpperCase()}
-      </span>
-
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[14px] font-semibold">{group.title}</span>
-        <span className="block truncate text-[12px] text-muted">{meta}</span>
-      </span>
-
-      {compact ? null : (
-        <span className="w-[86px] shrink-0 text-right">
-          {isNew ? (
-            <span className="block text-[11px] font-bold uppercase tracking-wide text-accent-dark">New</span>
-          ) : null}
-          <span className="block text-[11.5px] tabular-nums text-muted">
-            {formatAgeShort(group.posted_at)}
-          </span>
+        <span
+          aria-hidden="true"
+          className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full bg-accent-soft text-[14px] font-bold text-accent-dark"
+        >
+          {group.company.charAt(0).toUpperCase()}
         </span>
-      )}
 
-      <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold', band.className)}>
-        {band.label}
-      </span>
-      <span className="w-[30px] shrink-0 text-right text-[17px] font-bold tabular-nums">{group.score}</span>
-    </button>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[14px] font-semibold">{group.title}</span>
+          <span className="block truncate text-[12px] text-muted">{meta}</span>
+        </span>
+
+        {/* Off on phones: beside the deny button it left no room for the title. */}
+        {compact ? null : (
+          <span className="hidden w-[86px] shrink-0 text-right sm:block">
+            {isNew ? (
+              <span className="block text-[11px] font-bold uppercase tracking-wide text-accent-dark">New</span>
+            ) : null}
+            <span className="block text-[11.5px] tabular-nums text-muted">
+              {formatAgeShort(group.posted_at)}
+            </span>
+          </span>
+        )}
+
+        <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold', band.className)}>
+          {band.label}
+        </span>
+        <span className="w-[30px] shrink-0 text-right text-[17px] font-bold tabular-nums">{group.score}</span>
+      </button>
+
+      {onDismiss ? (
+        // Always shown, not on hover: phones have no hover. Tall enough to tap.
+        <button
+          type="button"
+          onClick={onDismiss}
+          title="Deny"
+          aria-label={`Deny ${group.title} at ${group.company}`}
+          className="absolute right-0.5 top-1/2 grid h-11 w-10 -translate-y-1/2 place-items-center rounded-[10px] text-[13px] text-muted transition hover:bg-bad-bg hover:text-danger focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+        >
+          <span aria-hidden="true">✕</span>
+        </button>
+      ) : null}
+    </div>
   );
 }
