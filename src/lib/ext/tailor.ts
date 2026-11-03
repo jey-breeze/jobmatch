@@ -9,7 +9,7 @@ import { claimEntitlement } from '@/lib/entitlements/claim';
 import { allows } from '@/lib/entitlements/limits';
 import { planForUser } from '@/lib/entitlements/plan';
 import { isLlmEnabled } from '@/lib/llm';
-import { claimLlmCalls } from '@/lib/matching/llmBudget';
+import { claimLlmCalls, EXTENSION_DAILY_CALL_CAP } from '@/lib/matching/llmBudget';
 import { tailorResumeForUser, type TailorMode } from '@/lib/resume/tailor';
 import type { ResumeFormat, TailorFailureCode } from './protocol';
 
@@ -90,7 +90,7 @@ export async function tailorForExtension(
   if (entitlement.granted < 1) {
     return fail(429, 'limit', 'You’ve used this month’s tailored résumés.');
   }
-  const budget = await claimLlmCalls(supabase, userId, 1);
+  const budget = await claimLlmCalls(supabase, userId, 1, EXTENSION_DAILY_CALL_CAP);
   if (budget.granted < 1) {
     if (budget.error) console.error(`[ext-tailor] LLM claim failed for ${userId}: ${budget.error}`);
     return fail(429, 'limit', 'You’ve reached today’s limit for AI features. Try again tomorrow.');
