@@ -79,8 +79,29 @@ describe('queueCopy', () => {
     expect(copy.body).not.toMatch(/\d\d/);
   });
 
-  it('states the top score plainly once the user is active', () => {
-    expect(queueCopy('active', 12, 74, 61).body).toContain('Top score today is 74');
+  it('puts the count and top score in one line once the user is active', () => {
+    const copy = queueCopy('active', 12, 74, 61);
+    expect(copy.headline).toBe('12 roles, your best match is 74%');
+    expect(copy.body).toBeNull();
+  });
+
+  it('says "role" for a queue of one', () => {
+    expect(queueCopy('active', 1, 74, 61).headline).toBe('1 role, your best match is 74%');
+  });
+
+  it('keeps the top score in the headline when scores thin out', () => {
+    expect(queueCopy('active', 12, 63, 340).headline).toBe('12 roles, your best match is 63%');
+  });
+
+  it('uses no em-dashes in any copy', () => {
+    for (const copy of [
+      queueCopy('day_one', 12, 89, 0),
+      queueCopy('active', 12, 89, 100),
+      queueCopy('active', 12, 63, 340),
+      queueCopy('active', 0, null, 5),
+    ]) {
+      expect(`${copy.headline} ${copy.body ?? ''}`).not.toContain('—');
+    }
   });
 
   // The scores really do decline; the copy has to age with them or it becomes
