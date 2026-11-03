@@ -10,7 +10,9 @@ import { OPERATORS, PRIVACY_UPDATED, privacyContactEmail } from '@/lib/legal';
  *
  * Every statement here was checked against the code and database when
  * written. When a feature changes what Weave collects, sends, or keeps,
- * change this page and PRIVACY_UPDATED in src/lib/legal.ts with it.
+ * change this page and PRIVACY_UPDATED in src/lib/legal.ts with it. If it
+ * changes what Weave collects or who it shares it with, announce it first
+ * with PRIVACY_NOTICE in the same file, as "Changes to this policy" promises.
  */
 
 export const metadata: Metadata = {
