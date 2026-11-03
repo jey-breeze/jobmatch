@@ -19,7 +19,7 @@ import type { CaptureSaved, FeedStatus } from './protocol';
  *
  *   1. Read the page into an IngestedJob (`captureJob`: known-ATS API, then
  *      JSON-LD, then page text with a budgeted LLM pass).
- *   2. Find the job if Weave already has it: by URL first, since a feed and a
+ *   2. Find the job if Weavio already has it: by URL first, since a feed and a
  *      page can name the same posting differently (USAJOBS' JSON-LD names a
  *      sub-office where the feed names the agency), then by fingerprint.
  *   3. Otherwise insert it through `upsertJobs`, the same path ingestion uses.
@@ -27,7 +27,7 @@ import type { CaptureSaved, FeedStatus } from './protocol';
  *      what puts it in their feed. Captured jobs are private (CAPTURED_ORIGIN),
  *      so no other user is ever scored against one.
  *   5. Queue the employer's board for discovery when the posting is on a
- *      Greenhouse, Lever or Ashby board Weave doesn't import yet (Step 1.7).
+ *      Greenhouse, Lever or Ashby board Weavio doesn't import yet (Step 1.7).
  *      Once promoted, every user gets that employer's jobs through the feeds,
  *      and the next import replaces this private capture with the listing.
  *
@@ -208,7 +208,7 @@ export async function saveCapture(
   const score = await scoreForUser(supabase, userId, jobId, claimLlm);
   const { status, trackerStage } = await whereItStands(supabase, userId, jobId);
   await queueEmployerBoard(supabase, [raw.url, captured.job.url]);
-  // What the feed will show: the stored row when Weave already had the job.
+  // What the feed will show: the stored row when Weavio already had the job.
   const shown = existing ?? captured.job;
 
   return {

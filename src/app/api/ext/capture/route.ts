@@ -43,7 +43,7 @@ export const POST = extRoute('capture', 'capture', async (request, { userId, sup
   }
   const parsed = bodySchema.safeParse(body);
   if (!parsed.success) {
-    return extError(400, 'bad_request', "The extension sent a page Weave couldn't read. Update the extension.");
+    return extError(400, 'bad_request', "The extension sent a page Weavio couldn't read. Update the extension.");
   }
 
   try {

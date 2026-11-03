@@ -26,7 +26,7 @@ function unauthorized(): ExtAuth {
   return {
     ok: false,
     response: NextResponse.json(
-      { ok: false, error: 'auth', message: 'Reconnect the extension in Weave → Settings → Extension.' },
+      { ok: false, error: 'auth', message: 'Reconnect the extension in Weavio → Settings → Extension.' },
       { status: 401 },
     ),
   };
@@ -36,7 +36,7 @@ function unavailable(): ExtAuth {
   return {
     ok: false,
     response: NextResponse.json(
-      { ok: false, error: 'unavailable', message: 'Weave is briefly unavailable. Try again in a minute.' },
+      { ok: false, error: 'unavailable', message: 'Weavio is briefly unavailable. Try again in a minute.' },
       { status: 503 },
     ),
   };

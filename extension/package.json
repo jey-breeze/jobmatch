@@ -2,7 +2,7 @@
   "name": "weave-extension",
   "private": true,
   "version": "0.1.0",
-  "description": "Save jobs from any career site to Weave, tailor your résumé to each one, and fill in applications with your details.",
+  "description": "Save jobs from any career site to Weavio, tailor your résumé to each one, and fill in applications with your details.",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",

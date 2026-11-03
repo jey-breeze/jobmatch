@@ -58,7 +58,7 @@ export async function trackJob(
     .maybeSingle();
   if (matchError) throw new Error(`reading the match failed: ${matchError.message}`);
   if (!match) {
-    return { ok: false, error: 'not_found', message: 'Save this job to Weave first.' };
+    return { ok: false, error: 'not_found', message: 'Save this job to Weavio first.' };
   }
 
   // Status is derived; read it from job_feed rather than recomputing it. A

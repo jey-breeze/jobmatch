@@ -1,5 +1,5 @@
 /**
- * The Weave mark with strands that arrive one at a time.
+ * The Weavio mark with strands that arrive one at a time.
  *
  * Screen 02 draws a strand per extracted row, so the mark finishes weaving
  * exactly as the résumé finishes being read — that's the whole conceit of the

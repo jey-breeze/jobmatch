@@ -20,7 +20,7 @@ function deps(overrides: Partial<MessageDeps> = {}): MessageDeps & { stored: str
 }
 
 describe('handleExternalMessage', () => {
-  it('rejects any sender that is not the Weave origin, before doing anything', async () => {
+  it('rejects any sender that is not the Weavio origin, before doing anything', async () => {
     const d = deps();
     const res = await handleExternalMessage({ type: MSG_CONNECT, token: TOKEN }, 'https://evil.example', d);
     expect(res).toEqual({ ok: false, error: 'origin' });

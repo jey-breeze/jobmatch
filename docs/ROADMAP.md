@@ -1,6 +1,6 @@
 # Roadmap
 
-The single to-do list for Weave. Anything deferred, blocked, or decided lives
+The single to-do list for Weavio. Anything deferred, blocked, or decided lives
 here, with the reasoning and the trigger for revisiting.
 
 Keep it short. An item earns a real spec once it is picked up, and a finished
@@ -8,7 +8,7 @@ item leaves. This replaced `PLAN-Aug25.md` and `PROJECT-STATE 8-17.md`, both
 deleted on 2026-08-22 for being stale in ways nobody could tell from reading
 them. `CLAUDE.md` carries the durable architecture; this file carries intent.
 
-**Actions live in the [Weave Launch List](https://claude.ai/artifact/AbXHa5th1sphW7oVKhNjoH)**,
+**Actions live in the [Weavio Launch List](https://claude.ai/artifact/AbXHa5th1sphW7oVKhNjoH)**,
 the shared checklist Jesse and James tick off (setting a Vercel variable,
 submitting to a store, a decision to approve). This file keeps the why: what's
 active, what waits on a trigger, and what's settled. When an item here turns

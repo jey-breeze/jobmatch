@@ -108,11 +108,11 @@ src/
   one place, so both keep producing the same thing; don't copy them back into a
   page or component.
 - **The privacy policy is part of the product.** `src/app/privacy/page.tsx`
-  states what Weave collects, what it sends to which service, and how long it
+  states what Weavio collects, what it sends to which service, and how long it
   keeps it. A change that collects something new, adds a third-party service,
   or changes retention updates that page (and `PRIVACY_UPDATED` in
   `src/lib/legal.ts`) in the same change. The policy promises users are told
-  in the app *before* a change to what Weave collects or who it shares it with,
+  in the app *before* a change to what Weavio collects or who it shares it with,
   so announce it first with `PRIVACY_NOTICE` in `src/lib/legal.ts` and ship the
   change after. A new user-owned table references
   `auth.users` with `on delete cascade`, so Delete account keeps removing

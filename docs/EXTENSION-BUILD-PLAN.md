@@ -1,14 +1,14 @@
-# Weave browser extension — phased build plan
+# Weavio browser extension — phased build plan
 
 The extension is a **new client-side ingestion and application surface** for
-Weave. It does at the point of the job what the app does after it: capture the
+Weavio. It does at the point of the job what the app does after it: capture the
 role you are looking at, tailor a résumé to it, record it to your tracker, and
 help you fill the application — without leaving the job site.
 
 The spine is always the same and reuses the webapp:
 
 ```
-job page  →  extension (content script + popup)  →  Weave API route  →  existing pipeline
+job page  →  extension (content script + popup)  →  Weavio API route  →  existing pipeline
                                                      (normalize · dedup · score · tailor)
 ```
 
@@ -74,7 +74,7 @@ cookie:
   `revoked_at`). The user pastes the token into the extension once; it lives in
   `chrome.storage`.
 - Every API route validates `Authorization: Bearer <token>` → resolves `user_id`.
-- `host_permissions` for the Weave domain means the extension's fetches are not
+- `host_permissions` for the Weavio domain means the extension's fetches are not
   subject to page CORS, so no CORS config is needed on the server.
 
 Rejected: riding the Supabase session cookie. It only works while a web session
@@ -92,7 +92,7 @@ free-tier users.
   reviews and submits. This mirrors the app's action-boundary posture.
 - **Never touch credential or payment fields**, and never store them.
 - **Minimal host permissions.** Scope `host_permissions` to known job domains and
-  the Weave domain, never `<all_urls>`. `activeTab` for the capture button.
+  the Weavio domain, never `<all_urls>`. `activeTab` for the capture button.
 - **Truthful résumés.** The tailor must keep the app's fact-guard discipline — a
   JD-tailored résumé is reworded and reprioritized, never fabricated. No
   employer, title, metric, or date the user does not already have.
@@ -239,7 +239,7 @@ fails; the token is shown once and only its hash is stored.
 ### Step 0.2 — Extension scaffold
 **Goal.** A loadable MV3 extension with a popup and a place to store the token.
 **Files.** `extension/manifest.json`, `extension/popup.{html,ts}`,
-`extension/lib/api.ts` (typed fetch to the Weave API with the bearer token),
+`extension/lib/api.ts` (typed fetch to the Weavio API with the bearer token),
 build config.
 **Manifest v1:** `permissions: ["activeTab", "scripting", "storage"]`,
 `host_permissions: ["https://<weave-domain>/*"]`.
@@ -271,7 +271,7 @@ structured description yields to the fuller page text.
 
 **Carry into 1.3–1.4:** the extension sends the **`RawPage`**, not its own
 interpretation, and the server re-runs `interpretPage` — so extraction improves by
-deploying Weave, not by shipping an extension update through store review.
+deploying Weavio, not by shipping an extension update through store review.
 
 ### Step 1.2 — Add an `extension` job source (migration) ✅
 **Built.** Migration `20260924015606_extension_job_source` adds `'extension'` to
@@ -327,7 +327,7 @@ ingested row says "halter", "Brisbane".
    fingerprint alone is not enough: found live, USAJOBS' JSON-LD names a
    sub-office ("SBSE CAMP COLL") where the ingested row says "Internal Revenue
    Service", so a fingerprint-only path would insert a **duplicate** of a job
-   Weave already has;
+   Weavio already has;
 3. build the `IngestedJob` (1.3), then `upsertJobs(service, [job], null)` — this
    fingerprints via
    `fingerprint()` (SHA-256 of canonical **company | title | coarsened
@@ -347,14 +347,14 @@ ingested row says "halter", "Brisbane".
 **Acceptance.** Capturing a posting creates (or reuses) a `jobs` row with
 `source_type 'extension'` and writes a `job_matches` row; the job appears in the
 feed with a score; recapturing the same URL reuses the row (`alreadyExisted`);
-capturing a posting Weave already ingested (e.g. a USAJOBS job) reuses the
+capturing a posting Weavio already ingested (e.g. a USAJOBS job) reuses the
 ingested row instead of inserting a duplicate.
 
 **Built ✅** `POST /api/ext/capture` (`src/app/api/ext/capture/route.ts`) →
 `saveCapture` (`src/lib/ext/save-capture.ts`). Body `{ page: RawPage }`,
 validated by `rawPageSchema`; returns `{ ok, jobId, score, alreadyExisted,
 title, company, location, looksLikeJob, extraction }` (the stored row's title
-and employer when Weave already had the job), 422 with `bad_url | no_title |
+and employer when Weavio already had the job), 422 with `bad_url | no_title |
 no_company`, 401/400/413/500 otherwise. Differences from the sketch above:
 - **Captured jobs are private** (`CAPTURED_ORIGIN` in types.ts). `jobs` is
   global, and `scoreNewJobsForUser` scores every open job for every user, so a
@@ -428,22 +428,22 @@ status applied; Applied again → nothing recorded; Saved after Applied → card
 stays applied; an unknown job id → not_found.
 
 ### Step 1.6 — Popup result ✅
-Show the match score, the chosen stage, and an "Open in Weave →" deep link
+Show the match score, the chosen stage, and an "Open in Weavio →" deep link
 (`/feed?job=<id>` or `/tracker`).
 **Acceptance.** One click captures, scores, optionally tracks, and links back.
 
 **Built ✅** The popup's connected view now runs the whole flow:
-- **Save to Weave** (or **Save anyway** when the page doesn't read as a
+- **Save to Weavio** (or **Save anyway** when the page doesn't read as a
   posting) sends the `RawPage` to `/api/ext/capture`, with a "Reading the
   posting and scoring it" state (first saves take 3 to 6 s).
-- **Saved card:** Weave's own title, employer and location (the stored row when
-  Weave already had the job), the score with the web app's bands (Strong 75+,
+- **Saved card:** Weavio's own title, employer and location (the stored row when
+  Weavio already had the job), the score with the web app's bands (Strong 75+,
   Good 60+, Low; `SCORE_BANDS` in `protocol.ts`, kept equal to
   `src/components/ui.tsx` by a test), and "Saved to your feed" / "Already in
-  Weave". No résumé: "Add your résumé in Weave to see how well this matches."
+  Weavio". No résumé: "Add your résumé in Weavio to see how well this matches."
 - **Tracker:** Saved / Applied toggle (`/api/ext/track`); Applied never goes back
   to Saved; past Applied it reads "On your tracker · Interviewing" instead.
-- **Open in Weave** → `feedPath(jobId, status)`: the tab the job's status files
+- **Open in Weavio** → `feedPath(jobId, status)`: the tab the job's status files
   it under, plus `?job=`. The feed now lands on the page that holds a linked job
   (`linkedPage`, `src/app/feed/linked.ts`), including a job folded into another
   listing's card; before, `?job=` only opened a job already on page 1. **View
@@ -454,7 +454,7 @@ Show the match score, the chosen stage, and an "Open in Weave →" deep link
 - **Session memory** (`extension/src/saved.ts`, `chrome.storage.session`): the
   popup closes when the user clicks into the page to apply; reopening it on the
   same posting shows it saved, with its tracker buttons, rather than Save again.
-- Failures: a refused page shows Weave's reason; a server or network error
+- Failures: a refused page shows Weavio's reason; a server or network error
   keeps the token and allows a retry; a revoked token disconnects with a
   notice.
 **Verified** in the dev harness (new, existing at Interviewing, no score,
@@ -490,8 +490,8 @@ creates the global `job_sources` row.
 - Anonymous: the `companies` row records that *a* capture found it, never who.
 **Costs.** A board can add a few hundred rows (the table's size is tracked in
 `docs/ROADMAP.md`, "Delete dead listings"). The privacy policy (Phase 4) says a
-capture can add an employer's public board to Weave.
-**Acceptance.** Capturing a job on a Lever board Weave doesn't import creates a
+capture can add an employer's public board to Weavio.
+**Acceptance.** Capturing a job on a Lever board Weavio doesn't import creates a
 pending `companies` row; after a discovery run the board is a global source and
 its jobs reach other users' feeds; capturing on an already-known board changes
 nothing; an agency board stays blocked.
@@ -695,7 +695,7 @@ explicit `maxDuration` (120) and the popup needs a patient loading state.
   fallbacks as in the .docx; title and author set. The standard fonts only
   cover WinAnsi, so other characters map to near equivalents (`≥` to `>=`,
   accents dropped where that leaves a known letter) or `?`, never an error.
-**Verified:** tests round-trip both files through Weave's own résumé reader
+**Verified:** tests round-trip both files through Weavio's own résumé reader
 (`extractText`, the upload path): text present and, for the PDF, in reading
 order; Letter size; multi-page flow; character mapping; markup escaped in the
 .docx. Rendered and inspected a full sample résumé in both formats.
@@ -731,7 +731,7 @@ a Studio tailor.
 **Verified live** (owner's account, granted Pro for the test then returned to
 beta, draft deleted): beta refused with 402 before any spend; a job outside the
 feed refused with 404; as Pro, a 24 KB PDF of the real résumé tailored to the
-top match in 50 s, read back by Weave's résumé reader. Unit tests cover every
+top match in 50 s, read back by Weavio's résumé reader. Unit tests cover every
 refusal and that none of them reaches the LLM claim or the tailor.
 
 ### Step 2.5 — Format selector in the popup ✅
@@ -753,7 +753,7 @@ sketch: **the background worker runs the tailor, not the popup**
 (`extension/src/tailor-jobs.ts`, `background.ts`). A tailor takes about a
 minute and a popup closes the moment the user clicks back into the page, which
 would cancel the request after the server had already spent the LLM call. The
-worker records `running` / `done` (the file, base64) / `failed` (with Weave's
+worker records `running` / `done` (the file, base64) / `failed` (with Weavio's
 code) in `chrome.storage.session` per job, the popup follows it live through
 `storage.onChanged`, and reopening the popup shows the file. A second request
 while one runs is ignored, so a double click never pays twice; a run cut off
@@ -845,12 +845,12 @@ portfolio and website, and three yes / no / not-set answers (authorized to
 work, needs sponsorship, willing to relocate). **One change from the sketch:
 no self-identification answers are stored.** `eeo_decline` only asks autofill
 to choose "I don't wish to answer" on gender, race, veteran and disability
-questions; anyone who wants to answer does so on the form. Weave never holds
+questions; anyone who wants to answer does so on the form. Weavio never holds
 that data.
 - **Settings → Applications** (`src/app/settings/applications/`): the form,
   saved by `saveApplicationProfile` (zod: blanks become not-set, bare links get
   `https://`, bad email, phone or links are refused). Until the first save it
-  opens on a draft from what Weave knows, and says so: the account's name and
+  opens on a draft from what Weavio knows, and says so: the account's name and
   email, else the résumé's first line for the name, and the résumé's contact
   lines for phone, LinkedIn, GitHub and home city
   (`src/lib/application-profile.ts`). Not the job-preference locations: forms
@@ -957,7 +957,7 @@ a request id, token auth, the rate limit, and a catch-all 500.
   `X-Weave-Request-Id`, and each log line reads
   `[ext-<route>] <id> user=<uuid> <what happened>`. The popup (and a failed
   tailor) ends a server error with "(Reference <id>)".
-- **Friendlier errors:** the 503s now say "Weave is briefly unavailable";
+- **Friendlier errors:** the 503s now say "Weavio is briefly unavailable";
   `/api/ext/me` shows the server's message instead of a generic one.
 **Verified:** the SQL in a rolled-back transaction (limit, reset after the
 window, independent buckets, bad bucket refused, not callable by signed-in
@@ -968,7 +968,7 @@ was set to its limit, while `track` still answered. Harness: `?save=error`
 shows the reference, `?save=limited` the wait.
 
 ### Step 4.2 — Permissions review and privacy policy ✅
-Scope `host_permissions` to the job domains actually supported plus Weave.
+Scope `host_permissions` to the job domains actually supported plus Weavio.
 Publish a privacy policy (what the extension reads and sends). These drive store
 approval and user trust.
 
@@ -982,15 +982,15 @@ on websites" warning. The manifest now asks for exactly:
 | `activeTab` | Reads the job posting on the tab where the user clicked the icon, and puts the tailored résumé or their application details on that page, only after that click. |
 | `scripting` | Runs the bundled page reader, résumé card and form filler in that tab (`chrome.scripting.executeScript`). No remote code: every injected script ships in the package. |
 | `storage` | Keeps the connection token (`storage.local`) and, until the browser closes, the tailored file and recently saved pages (`storage.session`). |
-| Host: the Weave origin only | Calls Weave's own API (`/api/ext/*`) with the user's token. |
-| `externally_connectable`: the Weave origin | One-click connect: the Weave settings page hands the new token to the extension. |
+| Host: the Weavio origin only | Calls Weavio's own API (`/api/ext/*`) with the user's token. |
+| `externally_connectable`: the Weavio origin | One-click connect: the Weavio settings page hands the new token to the extension. |
 
 Also added: `minimum_chrome_version: 102` (`storage.session` needs it; older
 Chrome would have failed silently) and `homepage_url`. Still deferred, as
 above: `optional_host_permissions` for forms embedded from another site, asked
 for at runtime only if that becomes worth it.
 **Single purpose** (the store asks): save jobs from any career site to your
-Weave job search, and help apply to them with your tailored résumé and your
+Weavio job search, and help apply to them with your tailored résumé and your
 details.
 
 **Privacy policy.** `/privacy` (`src/app/privacy/page.tsx`), public, covering
@@ -1006,7 +1006,7 @@ and the popup. **The contact address is still to set:** the
 says it's being set up. Set it before submitting to any store.
 
 **Delete account** (the policy's way to delete your data): Settings →
-Account. Type your email to enable the button; Weave removes the résumé files
+Account. Type your email to enable the button; Weavio removes the résumé files
 from Storage, then `delete_my_account()` (migration
 `20260924192247_delete_my_account`, applied live) deletes the jobs only this
 user captured with the extension and the auth user, which cascades to every
@@ -1050,8 +1050,8 @@ unpacked steps.
   `PROD_BASE` in `extension/build.mjs` at the final domain.
 - **Icons:** the manifest has none yet (Chrome shows a letter). 16, 32, 48 and
   128 px, plus `action.default_icon`.
-- **Privacy policy page** on Weave (Step 4.2): what is read (the page the user
-  clicks the icon on), what is sent (that page's job content, to Weave only),
+- **Privacy policy page** on Weavio (Step 4.2): what is read (the page the user
+  clicks the icon on), what is sent (that page's job content, to Weavio only),
   what is stored (the token, locally), and that a capture is private to its
   user. The store's data-use form must match it.
 - **Manifest:** drop `key` (the store assigns the ID); add the store's ID to
@@ -1075,7 +1075,7 @@ domain.
 **Built (the part that doesn't need the developer account).** What's left is
 yours: the domain decision, `PRIVACY_CONTACT_EMAIL`, the developer account and
 the submission, all walked through in `extension/store/LISTING.md`.
-- **Icons:** the Weave mark from the site (`static/icons/icon.svg`), rendered
+- **Icons:** the Weavio mark from the site (`static/icons/icon.svg`), rendered
   to 16, 32, 48 and 128 px by `scripts/icons.mjs` (headless Chrome), the 128
   padded to the store's 96px artwork; in the manifest as `icons` and
   `action.default_icon`. The popup header now draws the same mark instead of a

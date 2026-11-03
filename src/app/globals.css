@@ -4,7 +4,7 @@
    cookie), so the toggle controls them — not the OS preference. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* Weave — Loom palette (warm, tactile). Light theme (default). */
+/* Weavio — Loom palette (warm, tactile). Light theme (default). */
 :root {
   --background: #faf6f0; /* cream page */
   --surface: #ffffff; /* white cards */

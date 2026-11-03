@@ -1,4 +1,4 @@
-// Injected by build.mjs (esbuild `define`): the Weave origin this build talks
+// Injected by build.mjs (esbuild `define`): the Weavio origin this build talks
 // to, and the browser family it's built for.
 declare const __WEAVE_API_BASE__: string;
 declare const __WEAVE_BROWSER__: 'chrome' | 'firefox';
@@ -6,7 +6,7 @@ declare const __WEAVE_BROWSER__: 'chrome' | 'firefox';
 export const API_BASE: string = __WEAVE_API_BASE__;
 
 /**
- * One-click connect needs the Weave page to message the extension
+ * One-click connect needs the Weavio page to message the extension
  * (externally_connectable), which Firefox doesn't offer, so there the popup
  * leads with pasting a token instead.
  */

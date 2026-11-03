@@ -104,7 +104,7 @@ function SidebarInner({
     <div className="flex h-full flex-col gap-1 px-3 py-4">
       <Link href="/feed" className="mb-3 flex items-center gap-2 px-2">
         <WeaveMark size={26} />
-        <span className="text-lg font-bold lowercase tracking-tight">weave</span>
+        <span className="text-lg font-bold lowercase tracking-tight">weavio</span>
       </Link>
 
       <nav className="flex flex-col gap-1">

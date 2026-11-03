@@ -1,7 +1,7 @@
 // Builds the loadable extension into extension/dist (Chrome, Edge, Brave,
 // Arc) or extension/dist-firefox.
 //
-//   npm run build       production: talks to the deployed Weave
+//   npm run build       production: talks to the deployed Weavio
 //   npm run build:dev   development: talks to http://localhost:3000
 //   npm run package     production, without the pinned `key` (the Chrome Web
 //                       Store assigns its own ID and refuses a manifest that
@@ -19,7 +19,7 @@
 //
 // WEAVE_API_BASE overrides either (e.g. a Vercel preview URL). The API origin
 // is baked into the bundle and into host_permissions, so each build can reach
-// exactly one Weave and nothing else.
+// exactly one Weavio and nothing else.
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -33,14 +33,14 @@ const apiBase = (process.env.WEAVE_API_BASE ?? (dev ? 'http://localhost:3000' : 
 const origin = new URL(apiBase).origin;
 
 const pkg = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'));
-// Public keys that pin each build's extension ID, so the Weave site's
+// Public keys that pin each build's extension ID, so the Weavio site's
 // one-click connect can allowlist them (src/lib/ext/extension-ids.ts).
 const keys = JSON.parse(await readFile(new URL('./keys.json', import.meta.url), 'utf8'));
 const pinned = dev ? keys.dev : keys.prod;
 const out = new URL(firefox ? './dist-firefox/' : './dist/', import.meta.url);
 
 /**
- * Firefox's id for Weave. Permanent once the add-on is listed: addons.mozilla.org
+ * Firefox's id for Weavio. Permanent once the add-on is listed: addons.mozilla.org
  * ties the listing, its users and their updates to it, so never change it.
  */
 const GECKO_ID = 'weave-extension@jey-breeze';
@@ -74,7 +74,7 @@ for (const [entry, source] of Object.entries(entries)) {
 for (const file of ['popup.html', 'popup.css']) {
   await copyFile(new URL(`./static/${file}`, import.meta.url), new URL(file, out));
 }
-// The Weave mark (static/icons/icon.svg, rendered by scripts/icons.mjs).
+// The Weavio mark (static/icons/icon.svg, rendered by scripts/icons.mjs).
 const ICON_SIZES = [16, 32, 48, 128];
 await mkdir(new URL('icons/', out), { recursive: true });
 for (const size of ICON_SIZES) {
@@ -89,7 +89,7 @@ if (dev && !firefox) {
   }
 }
 
-// Least privilege: storage for the token and the one Weave origin, plus
+// Least privilege: storage for the token and the one Weavio origin, plus
 // activeTab + scripting to read the page the user is on — activeTab grants
 // access to that tab only when they click the toolbar icon, so the extension
 // never sees pages the user didn't point it at.
@@ -98,12 +98,12 @@ if (dev && !firefox) {
 // `npm run package` leaves it out because the store assigns its own.
 const common = {
   manifest_version: 3,
-  name: dev ? 'Weave (dev)' : 'Weave',
+  name: dev ? 'Weavio (dev)' : 'Weavio',
   version: pkg.version,
   description: pkg.description,
   homepage_url: origin,
   icons,
-  action: { default_popup: 'popup.html', default_title: 'Weave', default_icon: icons },
+  action: { default_popup: 'popup.html', default_title: 'Weavio', default_icon: icons },
   permissions: ['storage', 'activeTab', 'scripting'],
   host_permissions: [`${origin}/*`],
 };
@@ -158,14 +158,14 @@ if (store) {
       ['archive', '--format=zip', '-o', source, 'HEAD', '--', 'extension', 'src/lib', 'package.json', 'package-lock.json', 'tsconfig.json'],
       { cwd: new URL('..', import.meta.url).pathname },
     );
-    console.log(`Packaged Weave ${pkg.version} for Firefox → extension/${name}.zip (+ ${name}-source.zip), API ${apiBase}`);
+    console.log(`Packaged Weavio ${pkg.version} for Firefox → extension/${name}.zip (+ ${name}-source.zip), API ${apiBase}`);
   } else {
-    console.log(`Packaged Weave ${pkg.version} for the Chrome Web Store and Edge Add-ons → extension/${name}.zip, API ${apiBase}`);
+    console.log(`Packaged Weavio ${pkg.version} for the Chrome Web Store and Edge Add-ons → extension/${name}.zip, API ${apiBase}`);
   }
 } else if (firefox) {
-  console.log(`Built Weave extension for Firefox (${dev ? 'dev' : 'prod'}) → extension/dist-firefox, API ${apiBase}, ID ${GECKO_ID}`);
+  console.log(`Built Weavio extension for Firefox (${dev ? 'dev' : 'prod'}) → extension/dist-firefox, API ${apiBase}, ID ${GECKO_ID}`);
 } else {
   console.log(
-    `Built Weave extension (${dev ? 'dev' : 'prod'}) → extension/dist, API ${apiBase}, ID ${pinned.id}`,
+    `Built Weavio extension (${dev ? 'dev' : 'prod'}) → extension/dist, API ${apiBase}, ID ${pinned.id}`,
   );
 }

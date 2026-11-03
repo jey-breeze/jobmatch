@@ -122,7 +122,7 @@ export function StartScreen({
         progress={0}
         health={
           <>
-            Weave is watching{' '}
+            Weavio is watching{' '}
             <b className="font-bold text-[var(--wv-ink)]">
               {indexSize > 0 ? indexSize.toLocaleString() : '—'}
             </b>{' '}

@@ -22,7 +22,7 @@ export function InstallExtension({ stores }: { stores: StoreUrls }) {
   const note = (() => {
     switch (target) {
       case 'mobile':
-        return 'Browser extensions need a desktop browser. Open Weave on your computer in Chrome, Edge, Firefox, Brave or Arc.';
+        return 'Browser extensions need a desktop browser. Open Weavio on your computer in Chrome, Edge, Firefox, Brave or Arc.';
       case 'safari':
         return 'The extension works in Chrome, Edge, Firefox, Brave and Arc. A Safari version is on the way.';
       case 'firefox':
@@ -39,7 +39,7 @@ export function InstallExtension({ stores }: { stores: StoreUrls }) {
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-[11px] border border-border bg-surface px-[15px] py-[13px] shadow-[0_1px_2px_rgba(60,40,20,.05)]">
       <div className="min-w-0 flex-1">
-        <p className="m-0 text-[14px] font-semibold">Get the Weave extension</p>
+        <p className="m-0 text-[14px] font-semibold">Get the Weavio extension</p>
         <p className="m-0 mt-0.5 text-[12.5px] text-muted">{note}</p>
       </div>
       {store ? (

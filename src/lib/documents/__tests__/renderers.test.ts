@@ -48,7 +48,7 @@ const RESUME: TailorContent = {
 const flat = (s: string) => s.replace(/\s+/g, ' ');
 
 describe('buildResumeDocx', () => {
-  it('builds a Word package Weave can read back', async () => {
+  it('builds a Word package Weavio can read back', async () => {
     const bytes = await buildResumeDocx(RESUME);
     const zip = await JSZip.loadAsync(bytes);
     expect(Object.keys(zip.files).sort()).toEqual(
@@ -79,7 +79,7 @@ describe('buildResumeDocx', () => {
 });
 
 describe('buildResumePdf', () => {
-  it('builds a Letter-size PDF whose text Weave can read back in order', async () => {
+  it('builds a Letter-size PDF whose text Weavio can read back in order', async () => {
     const bytes = await buildResumePdf(RESUME);
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
 

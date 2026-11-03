@@ -5,7 +5,7 @@ import type { PrivacyNotice } from '../types';
 const notice: PrivacyNotice = {
   id: '2026-12-example',
   effective: 'December 1, 2026',
-  summary: 'Weave will start doing something new.',
+  summary: 'Weavio will start doing something new.',
 };
 
 describe('noticeToShow', () => {

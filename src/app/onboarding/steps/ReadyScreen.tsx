@@ -124,7 +124,7 @@ export function ReadyScreen({
         <StepChips current={6} />
 
         <h1 className="m-0 text-[30px] font-bold leading-[1.15] tracking-[-0.01em] text-[var(--wv-ink)] md:text-[34px]">
-          Your Weave is ready.
+          Your Weavio is ready.
         </h1>
         <p className="mt-1.5 text-[15px] text-[var(--wv-muted)]">
           {counts && counts.strong !== null

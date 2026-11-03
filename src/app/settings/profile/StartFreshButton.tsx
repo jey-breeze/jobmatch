@@ -8,7 +8,7 @@ import { startFreshAction } from './actions';
 /**
  * The escape hatch for a search that changed direction.
  *
- * Weave learns from every decision, and that memory outlives a profile edit:
+ * Weavio learns from every decision, and that memory outlives a profile edit:
  * pivot from finance to supply chain and the affinities learned during the
  * finance era keep steering the feed. This clears them.
  *
@@ -46,7 +46,7 @@ export function StartFreshButton({ decisionCount }: { decisionCount: number }) {
         title="Start fresh?"
         body={
           <>
-            Weave will forget what it learned from your{' '}
+            Weavio will forget what it learned from your{' '}
             <strong className="font-semibold text-foreground">
               {decisionCount.toLocaleString()} decision{decisionCount === 1 ? '' : 's'}
             </strong>{' '}

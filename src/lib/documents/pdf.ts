@@ -3,7 +3,7 @@
  * Step 2.3), laid out like the .docx (docx.ts): single column, Letter paper,
  * 0.75" margins, ALL-CAPS section headers over a hairline rule, dates flush
  * right, bullets with a hanging indent. Real text throughout, so ATS parsers
- * read it; Weave's own résumé reader round-trips it (see the tests).
+ * read it; Weavio's own résumé reader round-trips it (see the tests).
  *
  * pdf-lib, pure JavaScript: runs on Vercel's Node runtime and in the browser.
  * The standard PDF fonts (Helvetica) need no embedded file but only cover the
@@ -347,8 +347,8 @@ export async function buildResumePdf(tailored: TailorContent): Promise<Uint8Arra
   const name = hdr?.name?.trim();
   doc.setTitle(name ? `${name}, résumé` : 'Résumé');
   if (name) doc.setAuthor(name);
-  doc.setCreator('Weave');
-  doc.setProducer('Weave');
+  doc.setCreator('Weavio');
+  doc.setProducer('Weavio');
 
   return doc.save();
 }

@@ -13,12 +13,12 @@ import {
 import { isTokenShaped } from '../../src/lib/ext/token-shape';
 
 /**
- * Calls to the Weave extension API. No `chrome.*` here, so it is unit-tested
+ * Calls to the Weavio extension API. No `chrome.*` here, so it is unit-tested
  * with a fake fetch; the popup supplies the real one.
  *
  * Requests send the bearer token and deliberately omit cookies: the extension
  * authenticates only as the token's user, never as whoever is signed in to the
- * Weave site in this browser.
+ * Weavio site in this browser.
  */
 
 export type MeResult =
@@ -29,10 +29,10 @@ export type MeResult =
   | { kind: 'auth' }
   /** The request never got a response (offline, DNS, blocked). */
   | { kind: 'network' }
-  /** Any other failure on Weave's side: its message, if any, and the request id. */
+  /** Any other failure on Weavio's side: its message, if any, and the request id. */
   | { kind: 'server'; message: string | null; ref: string | null };
 
-/** The request id Weave tagged a response with, for the user to quote. */
+/** The request id Weavio tagged a response with, for the user to quote. */
 const refOf = (res: Response): string | null => res.headers.get(REQUEST_ID_HEADER);
 
 /** A failure message with the request id appended, so a report finds the log line. */
@@ -85,7 +85,7 @@ export type ApiError =
   /** 401: the token is unknown or was revoked. The popup disconnects. */
   | { kind: 'auth' }
   | { kind: 'network' }
-  /** Weave refused the request and said why (e.g. no job title on the page). */
+  /** Weavio refused the request and said why (e.g. no job title on the page). */
   | { kind: 'rejected'; message: string; code: string | null }
   | { kind: 'server'; message: string | null; ref: string | null };
 
@@ -124,13 +124,13 @@ function failure(status: number, json: unknown, ref: string | null): ApiError {
   const message = messageOf(json);
   const code =
     json && typeof json === 'object' && typeof (json as ApiFailure).error === 'string' ? (json as ApiFailure).error : null;
-  // 4xx other than auth: Weave looked at the request and said no, with a reason.
+  // 4xx other than auth: Weavio looked at the request and said no, with a reason.
   if (status >= 400 && status < 500 && message) return { kind: 'rejected', message, code };
   return { kind: 'server', message, ref };
 }
 
 
-/** Send the page to Weave: it is read, saved (or found), and scored. */
+/** Send the page to Weavio: it is read, saved (or found), and scored. */
 export async function saveJob(
   apiBase: string,
   token: string,
@@ -175,7 +175,7 @@ export interface TailoredFile {
 export type TailorResult = { kind: 'ok'; file: TailoredFile } | ApiError;
 
 /**
- * Ask Weave for a résumé tailored to a saved job. Takes about a minute; the
+ * Ask Weavio for a résumé tailored to a saved job. Takes about a minute; the
  * background worker makes this call so closing the popup doesn't cancel it.
  */
 export async function tailorResume(

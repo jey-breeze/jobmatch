@@ -17,7 +17,7 @@ export function MobileNav({ children }: { children: ReactNode }) {
       <div className="flex items-center justify-between border-b border-border bg-surface px-4 py-3">
         <Link href="/feed" className="flex items-center gap-2">
           <WeaveMark size={22} />
-          <span className="text-base font-bold lowercase tracking-tight">weave</span>
+          <span className="text-base font-bold lowercase tracking-tight">weavio</span>
         </Link>
         <button
           type="button"

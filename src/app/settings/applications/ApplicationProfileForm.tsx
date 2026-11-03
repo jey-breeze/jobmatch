@@ -154,7 +154,7 @@ export function ApplicationProfileForm({ initial, isDraft }: { initial: Applicat
             <span className="text-[13px]">
               Choose &ldquo;I don&rsquo;t wish to answer&rdquo; on gender, race, veteran and disability questions.
               <span className="mt-1 block text-[11.5px] text-muted">
-                Weave never stores your answers to these. Leave this off to answer them yourself on each form.
+                Weavio never stores your answers to these. Leave this off to answer them yourself on each form.
               </span>
             </span>
           </label>

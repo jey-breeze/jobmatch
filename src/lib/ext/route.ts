@@ -94,7 +94,7 @@ export function extRoute(name: string, bucket: RateBucket, handler: Handler) {
         extError(
           429,
           'rate_limited',
-          `That's more requests than Weave allows in an hour. Try again in ${minutes(verdict.retry_after)}.`,
+          `That's more requests than Weavio allows in an hour. Try again in ${minutes(verdict.retry_after)}.`,
           { 'Retry-After': String(verdict.retry_after) },
         ),
       );
@@ -104,7 +104,7 @@ export function extRoute(name: string, bucket: RateBucket, handler: Handler) {
       return tagged(await handler(request, { userId, supabase, requestId, log }));
     } catch (thrown) {
       log('unhandled error', thrown);
-      return tagged(extError(500, 'server', "Something went wrong on Weave's side. Try again in a moment."));
+      return tagged(extError(500, 'server', "Something went wrong on Weavio's side. Try again in a moment."));
     }
   };
 }

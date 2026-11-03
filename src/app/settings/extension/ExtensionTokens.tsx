@@ -77,7 +77,7 @@ export function ExtensionTokens({ tokens }: { tokens: TokenRow[] }) {
         <Card className="border-accent/40">
           <p className="m-0 text-sm font-semibold">Your new token</p>
           <p className="mb-3 mt-1 text-xs text-muted">
-            Copy it now and paste it into the Weave extension. For your security it is shown only
+            Copy it now and paste it into the Weavio extension. For your security it is shown only
             once — if you lose it, revoke it and create another.
           </p>
           <div className="flex flex-wrap items-center gap-2">
@@ -154,7 +154,7 @@ export function ExtensionTokens({ tokens }: { tokens: TokenRow[] }) {
         title="Revoke this token?"
         body={
           <>
-            <b>{confirming?.label}</b> will disconnect immediately and stop saving jobs to Weave.
+            <b>{confirming?.label}</b> will disconnect immediately and stop saving jobs to Weavio.
             You can connect it again with a new token.
           </>
         }

@@ -101,7 +101,7 @@ export default async function FeedPage({
   //
   // Every page of it: PostgREST stops at 1,000 rows without saying so, and the
   // rows past that are the lowest scores, so a feed of 1,041 quietly lost its
-  // last 41, and a link to one of them (the extension's Open in Weave) opened
+  // last 41, and a link to one of them (the extension's Open in Weavio) opened
   // nothing. job_id ends the order so rows can't shift between pages.
   const { data: feedRows, error: feedError } = await selectAll((from, to) =>
     supabase

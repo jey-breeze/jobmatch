@@ -1,5 +1,5 @@
 /**
- * What the Weave site and the browser extension say to each other. No Node or
+ * What the Weavio site and the browser extension say to each other. No Node or
  * browser APIs here, so both sides import it, and a change to a shape breaks
  * the build on both sides at once.
  *
@@ -7,7 +7,7 @@
  * `chrome.runtime.sendMessage(extensionId, …)`; the extension's background
  * script answers them.
  *
- * The extension only accepts these from the Weave origin (its manifest's
+ * The extension only accepts these from the Weavio origin (its manifest's
  * `externally_connectable` plus an explicit origin check), and the site only
  * sends them to allowlisted extension IDs (extension-ids.ts).
  */
@@ -40,7 +40,7 @@ export interface CaptureSaved {
   jobId: string;
   /** 0-100, or null when the user has no profile to score against yet. */
   score: number | null;
-  /** Weave already had this job (from a feed or an earlier capture). */
+  /** Weavio already had this job (from a feed or an earlier capture). */
   alreadyExisted: boolean;
   title: string;
   company: string;

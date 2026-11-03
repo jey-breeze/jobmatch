@@ -36,8 +36,8 @@ export default async function ExtensionSettingsPage() {
     <div className="space-y-3.5">
       <TrackView event="settings_viewed" props={{ tab: 'extension' }} />
       <p className="m-0 px-[3px] text-[12.5px] text-muted">
-        Connect the Weave browser extension to your account. Each token lets one browser save jobs
-        to Weave as you. Revoke a token any time and that browser disconnects immediately.
+        Connect the Weavio browser extension to your account. Each token lets one browser save jobs
+        to Weavio as you. Revoke a token any time and that browser disconnects immediately.
       </p>
       <InstallExtension stores={{ chrome: chromeWebStoreUrl(), edge: edgeAddonsUrl(), firefox: firefoxAddonsUrl() }} />
       <ExtensionTokens tokens={tokens} />

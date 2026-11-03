@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Weave store screenshot</title>
+    <title>Weavio store screenshot</title>
     <!--
       Dev only: stages the real popup (harness.html, in an iframe) beside a
       mock job site, for the Chrome Web Store screenshots and promo tile.
@@ -142,8 +142,8 @@
       const scene = new URLSearchParams(location.search).get('scene') || 'save';
       const mark = () => document.getElementById('mark').content.cloneNode(true);
       const COPY = {
-        save: ['Save any job to your Weave feed.', 'Click Weave on a posting from any career site. It reads the job, scores it against your résumé, and puts it on your tracker.'],
-        tailor: ['A résumé tailored to this job.', 'Weave rewrites your résumé for the role, as a PDF or Word file, ready to attach to the application.'],
+        save: ['Save any job to your Weavio feed.', 'Click Weavio on a posting from any career site. It reads the job, scores it against your résumé, and puts it on your tracker.'],
+        tailor: ['A résumé tailored to this job.', 'Weavio rewrites your résumé for the role, as a PDF or Word file, ready to attach to the application.'],
         fill: ['Fill in the application for you.', 'Your name, contact details, location and eligibility answers go into the form. You check it and submit.'],
       };
 
@@ -188,7 +188,7 @@
         document.body.className = 'tile';
         document.body.insertAdjacentHTML('beforeend', `<div class="tile-inner"><div class="brand"></div><p>Save jobs from any career site. Tailor your résumé. Fill in the application.</p></div>`);
         const brand = document.querySelector('.brand');
-        brand.append(mark(), 'weave');
+        brand.append(mark(), 'weavio');
       } else {
         const [headline, sub] = COPY[scene];
         document.body.insertAdjacentHTML('beforeend', `
@@ -200,9 +200,9 @@
               <div class="ext"></div>
             </div>
             <div class="site">${scene === 'fill' ? application() : posting()}</div>
-            <iframe class="popup" title="Weave"></iframe>
+            <iframe class="popup" title="Weavio"></iframe>
           </section>`);
-        document.querySelector('.pitch .brand').append(mark(), 'weave');
+        document.querySelector('.pitch .brand').append(mark(), 'weavio');
         document.querySelector('.ext').append(mark());
 
         const frame = document.querySelector('iframe.popup');
@@ -223,7 +223,7 @@
         frame.addEventListener('load', async () => {
           await wait(600);
           if (scene === 'save' || scene === 'tailor') {
-            click('Save to Weave');
+            click('Save to Weavio');
             await wait(1400);
           }
           if (scene === 'tailor') {

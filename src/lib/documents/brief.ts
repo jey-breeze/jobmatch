@@ -2,10 +2,10 @@
  * The brief: everything the résumé and cover-letter builder needs about one
  * (person, role) pair, assembled once.
  *
- * This is the contract between Weave and the builder. It exists so the builder
+ * This is the contract between Weavio and the builder. It exists so the builder
  * is written against a defined shape rather than reaching into `jobs`,
  * `resumes`, `profiles` and `job_matches` itself and forming its own opinion
- * about, say, whether five years in finance counts. Weave already answers that
+ * about, say, whether five years in finance counts. Weavio already answers that
  * — on the decision card, tested — and the builder must give the same answer or
  * the product contradicts itself between two screens.
  *
@@ -61,7 +61,7 @@ export interface BriefRole {
   descriptionExcerpt: string | null;
 }
 
-/** How this person lines up against it — Weave's answer, not a fresh one. */
+/** How this person lines up against it — Weavio's answer, not a fresh one. */
 export interface BriefFit {
   /** What the posting asks for, in its own terms. */
   asks: PostingRequirement[];

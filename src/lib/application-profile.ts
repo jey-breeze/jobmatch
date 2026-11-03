@@ -3,7 +3,7 @@ import type { ApplicationProfileData } from '@/lib/ext/protocol';
 
 /**
  * The application profile: validation for the Settings form, and a first draft
- * built from what Weave already knows (the account's name and email, and the
+ * built from what Weavio already knows (the account's name and email, and the
  * name and contact lines at the top of the résumé), so most users only check
  * it rather than type it. Pure; the page and the action do the I/O.
  */

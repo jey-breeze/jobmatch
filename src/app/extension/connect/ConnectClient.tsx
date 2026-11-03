@@ -140,7 +140,7 @@ export function ConnectClient({
     case 'probing':
       return (
         <div className="space-y-2">
-          <h1 className="text-lg font-semibold">Connect the Weave extension</h1>
+          <h1 className="text-lg font-semibold">Connect the Weavio extension</h1>
           <p className="text-sm text-muted">Looking for the extension in this browser…</p>
         </div>
       );
@@ -150,7 +150,7 @@ export function ConnectClient({
         <div className="space-y-3">
           <h1 className="text-lg font-semibold">Extension not found</h1>
           <p className="text-sm text-muted">
-            We couldn’t find the Weave extension in this browser. Make sure it’s installed and
+            We couldn’t find the Weavio extension in this browser. Make sure it’s installed and
             turned on, then try again. One-click connect works in Chrome, Edge, and Brave; in
             Firefox, paste a token instead.
           </p>
@@ -168,7 +168,7 @@ export function ConnectClient({
       const busy = view.kind === 'connecting';
       return (
         <div className="space-y-3">
-          <h1 className="text-lg font-semibold">Connect this browser to Weave?</h1>
+          <h1 className="text-lg font-semibold">Connect this browser to Weavio?</h1>
           <p className="text-sm text-muted">
             {email ? (
               <>
@@ -194,7 +194,7 @@ export function ConnectClient({
         <div className="space-y-3">
           <h1 className="text-lg font-semibold">You’re connected</h1>
           <p className="text-sm text-muted">
-            This browser can now save jobs to Weave
+            This browser can now save jobs to Weavio
             {view.email ? (
               <>
                 {' '}
@@ -204,7 +204,7 @@ export function ConnectClient({
             . You can close this tab.
           </p>
           <Link href="/home" className="text-sm font-semibold text-accent-dark hover:underline">
-            Go to Weave
+            Go to Weavio
           </Link>
         </div>
       );
