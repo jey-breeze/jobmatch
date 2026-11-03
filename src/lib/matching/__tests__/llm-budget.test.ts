@@ -3,7 +3,15 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
 import type { Job, MatchProfile, Profile } from '@/lib/types';
 import { selectLlmCandidates } from '../score';
-import { claimLlmCalls, LLM_DAILY_CALL_CAP } from '../llmBudget';
+import {
+  claimLlmCalls,
+  COACH_DAILY_CALL_CAP,
+  DESCRIPTION_DAILY_CALL_CAP,
+  EXTENSION_DAILY_CALL_CAP,
+  LLM_DAILY_CALL_CAP,
+  REQUIREMENT_JUDGE_DAILY_CALL_CAP,
+  STUDIO_DAILY_CALL_CAP,
+} from '../llmBudget';
 
 function makeProfile(overrides: Partial<Profile> = {}): Profile {
   return {
@@ -179,5 +187,25 @@ describe('claimLlmCalls', () => {
     const { error } = await claimLlmCalls(client, 'user-1', 1);
 
     expect(error).toBe('42501: permission denied for function claim_llm_calls');
+  });
+});
+
+/**
+ * Every path claims against one daily counter, so a cap at or under what
+ * another path can spend locks that feature out before the user touches it.
+ * The coach (40) and the extension (60) sat under the 120 that feed reading
+ * alone can reach, so browsing two pages switched both off for the day.
+ */
+describe('how the daily caps stack', () => {
+  const background = Math.max(DESCRIPTION_DAILY_CALL_CAP, REQUIREMENT_JUDGE_DAILY_CALL_CAP);
+
+  it('puts each user facing feature above everything that can spend before it', () => {
+    expect(STUDIO_DAILY_CALL_CAP).toBeGreaterThan(background);
+    expect(EXTENSION_DAILY_CALL_CAP).toBeGreaterThan(STUDIO_DAILY_CALL_CAP);
+    expect(COACH_DAILY_CALL_CAP).toBeGreaterThan(EXTENSION_DAILY_CALL_CAP);
+  });
+
+  it('leaves the coach room for at least two full sessions (about ten calls each)', () => {
+    expect(COACH_DAILY_CALL_CAP - EXTENSION_DAILY_CALL_CAP).toBeGreaterThanOrEqual(20);
   });
 });

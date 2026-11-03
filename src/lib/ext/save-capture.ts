@@ -8,7 +8,7 @@ import { captureJob, urlLookupVariants, type CaptureFailure } from '@/lib/ingest
 import { fingerprint } from '@/lib/ingestion/normalize';
 import { upsertJobs } from '@/lib/ingestion/runner';
 import { scoreJobWithLlm } from '@/lib/matching/llm';
-import { claimLlmCalls } from '@/lib/matching/llmBudget';
+import { claimLlmCalls, EXTENSION_DAILY_CALL_CAP } from '@/lib/matching/llmBudget';
 import { computeMatch, loadMatchProfile, loadScoringState } from '@/lib/matching/score';
 import { CAPTURED_ORIGIN, type IngestedJob, type Job } from '@/lib/types';
 import type { RawPage } from './page-job';
@@ -43,7 +43,7 @@ export type SavedCapture = CaptureSaved;
 function llmClaimer(supabase: ServiceClient, userId: string) {
   return async (): Promise<boolean> => {
     if (!isLlmEnabled()) return false;
-    const claim = await claimLlmCalls(supabase, userId, 1);
+    const claim = await claimLlmCalls(supabase, userId, 1, EXTENSION_DAILY_CALL_CAP);
     if (claim.error) console.error(`[ext-capture] LLM claim failed for ${userId}: ${claim.error}`);
     return claim.granted > 0;
   };

@@ -43,14 +43,42 @@ export const REQUIREMENT_JUDGE_DAILY_CALL_CAP = 120;
  */
 export const OCR_DAILY_CALL_CAP = 8;
 /**
+ * How the caps stack. Every path below claims against ONE per-user daily
+ * counter, and a cap is "the total below which this path may still claim",
+ * not "this many calls of this kind". So a cap at or under what the
+ * background can spend locks a feature out before the user has touched it:
+ * the coach used to sit at 40 and the extension at 60, and two pages of
+ * feed reading (up to 24 posting reads each) switched both off for the day.
+ *
+ *   background (feed reading, nightly read + judge)  up to 120
+ *   Resume Studio                                    up to 150  (30 above)
+ *   browser extension                                up to 180  (30 above)
+ *   interview coach                                  up to 200  (20 above)
+ *
+ * Each step leaves room above the one before, so no feature is locked out
+ * by another feature's use, and the most a user can trigger in a day is 200
+ * calls. The real fix is a counter per feature (needs a migration).
+ */
+
+/**
  * Per-user, per-day ceiling for the interview coach's LLM calls (answer
  * classification per turn, session scoring). The monthly entitlement already
  * bounds sessions, but this is the spend backstop for a single runaway day —
  * claimed against the same daily counter as the paths above, with its own cap.
  * When it is spent, a turn advances on the deterministic path (no pushback) and
  * a session ends unscored, rather than the coach failing.
+ *
+ * Highest of the caps (see above): a session is about ten calls, so 20 above
+ * the extension's line still covers two full sessions on the busiest day.
  */
-export const COACH_DAILY_CALL_CAP = 40;
+export const COACH_DAILY_CALL_CAP = 200;
+
+/**
+ * Per-user, per-day ceiling for the browser extension: its résumé tailor (a
+ * Sonnet call) and scoring a job it saves (one Haiku call). Above the
+ * studio's line so tailoring in the studio can't lock the extension out.
+ */
+export const EXTENSION_DAILY_CALL_CAP = 180;
 
 /**
  * Per-user, per-day ceiling for the Resume Studio: the tailor, the cover
@@ -65,8 +93,7 @@ export const COACH_DAILY_CALL_CAP = 40;
  * (DESCRIPTION_DAILY_CALL_CAP, REQUIREMENT_JUDGE_DAILY_CALL_CAP). A studio cap
  * at or below that would say "you've reached today's limit" to someone who has
  * not tailored anything yet, just because they browsed. 150 leaves 30 studio
- * calls above the worst background day. (The extension tailor, at 60, and the
- * coach, at 40, sit below that line today; see the PR description.)
+ * calls above the worst background day.
  */
 export const STUDIO_DAILY_CALL_CAP = 150;
 

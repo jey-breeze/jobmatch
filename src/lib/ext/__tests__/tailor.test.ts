@@ -10,7 +10,10 @@ const isLlmEnabled = vi.fn();
 
 vi.mock('@/lib/entitlements/plan', () => ({ planForUser: (...a: unknown[]) => planForUser(...a) }));
 vi.mock('@/lib/entitlements/claim', () => ({ claimEntitlement: (...a: unknown[]) => claimEntitlement(...a) }));
-vi.mock('@/lib/matching/llmBudget', () => ({ claimLlmCalls: (...a: unknown[]) => claimLlmCalls(...a) }));
+vi.mock('@/lib/matching/llmBudget', () => ({
+  claimLlmCalls: (...a: unknown[]) => claimLlmCalls(...a),
+  EXTENSION_DAILY_CALL_CAP: 180,
+}));
 vi.mock('@/lib/resume/tailor', () => ({ tailorResumeForUser: (...a: unknown[]) => tailorResumeForUser(...a) }));
 vi.mock('@/lib/llm', () => ({ isLlmEnabled: () => isLlmEnabled() }));
 
@@ -88,6 +91,8 @@ describe('tailorForExtension', () => {
     expect(file.mime).toBe('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     expect(file.filename.endsWith('.docx')).toBe(true);
     expect(file.bytes[0]).toBe(0x50); // "PK": a zip
+    // Its own line on the shared daily counter, above the studio's (see llmBudget.ts).
+    expect(claimLlmCalls).toHaveBeenCalledWith(expect.anything(), USER, 1, 180);
   });
 
   it('refuses beta users before anything is read or spent', async () => {
