@@ -14,6 +14,7 @@
  */
 
 import { createClient } from '@/lib/supabase/server';
+import type { Json } from '@/lib/db';
 import { mergeSignal, readOverrides } from '@/lib/resume/signal-merge';
 import { z } from 'zod';
 import { isLlmEnabled, structured, SONNET_MODEL } from '@/lib/llm';
@@ -306,8 +307,8 @@ export async function generateCoverLetters(
         kind:    'cover_letter',
         status:  'draft',
         title:   `${job.title} at ${job.company}`,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        content: output as any,
+        // Read back by the Cover Letter Builder page (saved-letters.ts).
+        content: output as unknown as Json,
       })
       .select('id')
       .single();

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { cx } from '@/components/ui';
 import { tailoredResumeFilename } from '@/lib/documents/filename';
 import { gapText, isGapBullet } from '@/lib/documents/gaps';
+import type { SavedLetter } from '@/app/studio/cover-letter/saved-letters';
 import { tailorResume, generateCoverLetters, refineBullets } from './actions';
 import type {
   TailorMode,
@@ -283,21 +284,40 @@ const COVER_LETTER_STYLES: { key: CoverLetterStyle; label: string; desc: string;
   },
 ];
 
-function CoverLetterBuilder({ job }: { job: JobSummary }) {
+/** "Nov 2, 7:50 PM" in the viewer's own time zone. */
+function savedLabel(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? 'Saved'
+    : d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function CoverLetterBuilder({ job, saved }: { job: JobSummary; saved: SavedLetter[] }) {
   const [activeStyle, setActiveStyle] = useState<CoverLetterStyle>('standard');
-  const [output,      setOutput]      = useState<CoverLetterOutput | null>(null);
+  // Opens on the latest letters written for this job. They were always saved
+  // but never read back, so a refresh used to lose them.
+  const [letters,     setLetters]     = useState<SavedLetter[]>(saved);
+  const [selectedId,  setSelectedId]  = useState<string | null>(saved[0]?.id ?? null);
   const [error,       setError]       = useState<string | null>(null);
   const [isPending,   start]          = useTransition();
 
+  const output: CoverLetterOutput | null =
+    letters.find((l) => l.id === selectedId)?.output ?? letters[0]?.output ?? null;
+
   function handleGenerate() {
     setError(null);
-    setOutput(null);
     start(async () => {
       const result = await generateCoverLetters(job.jobId);
       if ('error' in result) {
         setError(result.error);
       } else {
-        setOutput(result.output);
+        const fresh: SavedLetter = {
+          id: result.documentId ?? `unsaved-${Date.now()}`,
+          createdAt: new Date().toISOString(),
+          output: result.output,
+        };
+        setLetters((prev) => [fresh, ...prev]);
+        setSelectedId(fresh.id);
       }
     });
   }
@@ -346,9 +366,34 @@ function CoverLetterBuilder({ job }: { job: JobSummary }) {
                 Generating…
               </>
             ) : (
-              <>✦ Generate Cover Letters</>
+              <>✦ {letters.length > 0 ? 'Write new cover letters' : 'Generate Cover Letters'}</>
             )}
           </button>
+          {letters.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
+              <span>{letters.length > 1 ? 'Your saved letters:' : 'Saved'}</span>
+              {letters.length > 1 ? (
+                letters.map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    onClick={() => setSelectedId(l.id)}
+                    aria-pressed={l.id === (selectedId ?? letters[0]?.id)}
+                    className={cx(
+                      'rounded-md border px-2 py-0.5 font-semibold transition-colors duration-120',
+                      l.id === (selectedId ?? letters[0]?.id)
+                        ? 'border-accent bg-accent-soft text-foreground'
+                        : 'border-border text-muted hover:text-foreground',
+                    )}
+                  >
+                    {savedLabel(l.createdAt)}
+                  </button>
+                ))
+              ) : (
+                <span className="font-semibold text-foreground">{savedLabel(letters[0].createdAt)}</span>
+              )}
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -929,70 +974,80 @@ function ResumeTailor({ job }: { job: JobSummary }) {
 // MAIN CLIENT COMPONENT
 // ─────────────────────────────────────────────────────────────────────────────
 
-type TopTab = 'resume' | 'cover_letter';
-
-const TOP_TABS: { key: TopTab; label: string }[] = [
-  { key: 'resume',       label: 'Resume Tailor'        },
-  { key: 'cover_letter', label: 'Cover Letter Builder' },
-];
-
-export function TailorClient({ job }: { job: JobSummary }) {
-  const [topTab, setTopTab] = useState<TopTab>('resume');
-
+/** The job the tool is working on: title, employer, synopsis, score. */
+function JobHeader({ job }: { job: JobSummary }) {
   return (
-    <div className="space-y-5">
-      {/* ── Job header ────────────────────────────────────────────────────── */}
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-bold text-foreground leading-tight">{job.title}</h1>
-          <p className="mt-0.5 text-sm text-muted">
-            {job.company}
-            {job.location ? ` · ${job.location}` : ''}
-          </p>
-          {job.synopsis && (
-            <p className="mt-2 text-[13px] text-ink-2 leading-[1.55]">{job.synopsis}</p>
-          )}
-        </div>
-        {job.score != null && (
-          <div className={cx('shrink-0 rounded-full border px-3 py-1 text-sm font-bold tabular-nums', scoreBgClass(job.score))}>
-            <span className={scoreClass(job.score)}>{job.score}</span>
-            <span className="font-normal text-muted">/100</span>
-          </div>
+    <div className="flex items-start gap-3">
+      <div className="min-w-0 flex-1">
+        <h1 className="text-xl font-bold text-foreground leading-tight">{job.title}</h1>
+        <p className="mt-0.5 text-sm text-muted">
+          {job.company}
+          {job.location ? ` · ${job.location}` : ''}
+        </p>
+        {job.synopsis && (
+          <p className="mt-2 text-[13px] text-ink-2 leading-[1.55]">{job.synopsis}</p>
         )}
       </div>
-
-      {/* ── Top-level tab switcher ────────────────────────────────────────── */}
-      <div className="flex rounded-xl border border-border bg-background p-1 gap-1">
-        {TOP_TABS.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setTopTab(tab.key)}
-            className={cx(
-              'flex-1 rounded-lg px-4 py-2 text-sm font-semibold transition-colors duration-120',
-              topTab === tab.key
-                ? 'bg-surface text-foreground shadow-sm'
-                : 'text-muted hover:text-foreground',
-            )}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {/* ── Tab content ──────────────────────────────────────────────────── */}
-      {topTab === 'resume' ? (
-        <ResumeTailor job={job} />
-      ) : (
-        <CoverLetterBuilder job={job} />
+      {job.score != null && (
+        <div className={cx('shrink-0 rounded-full border px-3 py-1 text-sm font-bold tabular-nums', scoreBgClass(job.score))}>
+          <span className={scoreClass(job.score)}>{job.score}</span>
+          <span className="font-normal text-muted">/100</span>
+        </div>
       )}
+    </div>
+  );
+}
 
-      {/* ── Back link ─────────────────────────────────────────────────────── */}
-      <p className="text-[12.5px] text-muted">
-        <Link href="/feed" className="font-medium text-accent hover:underline">
-          ← Back to feed
+function BackToFeed() {
+  return (
+    <p className="text-[12.5px] text-muted">
+      <Link href="/feed" className="font-medium text-accent hover:underline">
+        ← Back to feed
+      </Link>
+    </p>
+  );
+}
+
+/**
+ * Resume Builder. The cover letter used to be a second tab here while the
+ * sidebar's Cover Letter Builder opened a "coming soon" page. It now has its
+ * own page (/studio/cover-letter), and this links to it for the same job.
+ */
+export function TailorClient({ job }: { job: JobSummary }) {
+  return (
+    <div className="space-y-5">
+      <JobHeader job={job} />
+      <ResumeTailor job={job} />
+      <p className="text-[13px] text-muted">
+        Need a cover letter too?{' '}
+        <Link
+          href={`/studio/cover-letter?job_id=${encodeURIComponent(job.jobId)}`}
+          className="font-semibold text-accent hover:underline"
+        >
+          Write one for this job →
         </Link>
       </p>
+      <BackToFeed />
+    </div>
+  );
+}
+
+/** Cover Letter Builder, for one job, opening on the letters already saved for it. */
+export function CoverLetterClient({ job, saved }: { job: JobSummary; saved: SavedLetter[] }) {
+  return (
+    <div className="space-y-5">
+      <JobHeader job={job} />
+      <CoverLetterBuilder job={job} saved={saved} />
+      <p className="text-[13px] text-muted">
+        Want a résumé tailored to it as well?{' '}
+        <Link
+          href={`/studio/resume?job_id=${encodeURIComponent(job.jobId)}`}
+          className="font-semibold text-accent hover:underline"
+        >
+          Open Resume Builder →
+        </Link>
+      </p>
+      <BackToFeed />
     </div>
   );
 }

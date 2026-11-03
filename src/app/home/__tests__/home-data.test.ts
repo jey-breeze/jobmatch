@@ -3,6 +3,8 @@ import {
   PREVIEW_ROWS,
   STREAK_DAYS,
   lifecycleFor,
+  showToolkit,
+  TOOLKIT_DAYS,
   moreLine,
   queueCopy,
   sortNeedsYou,
@@ -152,5 +154,21 @@ describe('streakBars', () => {
   it('crosses a month boundary correctly', () => {
     const bars = streakBars(new Set(['2026-08-30', '2026-09-01']), '2026-09-02');
     expect(bars.filter(Boolean)).toHaveLength(2);
+  });
+});
+
+describe('showToolkit', () => {
+  it('always shows on day one, even with no onboarding date', () => {
+    expect(showToolkit('day_one', null)).toBe(true);
+  });
+
+  it('stays for the first week after onboarding, past the first save', () => {
+    expect(showToolkit('active', 0)).toBe(true);
+    expect(showToolkit('active', TOOLKIT_DAYS - 1)).toBe(true);
+  });
+
+  it('goes away after that', () => {
+    expect(showToolkit('active', TOOLKIT_DAYS)).toBe(false);
+    expect(showToolkit('active', null)).toBe(false);
   });
 });

@@ -69,6 +69,22 @@ export function lifecycleFor(decisionCount: number, applicationCount: number): L
   return decisionCount === 0 && applicationCount === 0 ? 'day_one' : 'active';
 }
 
+/** Days after finishing onboarding that the toolkit stays on the page. */
+export const TOOLKIT_DAYS = 7;
+
+/**
+ * Whether Home shows "Your toolkit": the one line tour of each tool.
+ *
+ * Derived, like the lifecycle, never a stored "dismissed" flag. Day one alone
+ * was too short: it ends at the first save, which for most people is a
+ * minute in, before they've found the Studio. So it stays for the first week
+ * after onboarding, and always on day one.
+ */
+export function showToolkit(lifecycle: Lifecycle, daysSinceOnboarding: number | null): boolean {
+  if (lifecycle === 'day_one') return true;
+  return daysSinceOnboarding !== null && daysSinceOnboarding < TOOLKIT_DAYS;
+}
+
 // ----------------------------------------------------------------- queue
 
 export interface QueueCopy {

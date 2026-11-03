@@ -21,7 +21,7 @@ const LINKS: { key: NavKey; href: string; label: string; soon?: boolean }[] = [
   // research says the first and last slots carry the attention, and those
   // stay Home and Settings. Order within the block is application order.
   { key: 'resume-builder', href: '/studio/resume', label: 'Resume Builder' },
-  { key: 'cover-letter-builder', href: '/studio/cover-letter', label: 'Cover Letter Builder', soon: true },
+  { key: 'cover-letter-builder', href: '/studio/cover-letter', label: 'Cover Letter Builder' },
   { key: 'interview-coach', href: '/studio/coach', label: 'Interview Coach' },
   { key: 'tracker', href: '/tracker', label: 'Tracker' },
   { key: 'network', href: '/network', label: 'Network' },

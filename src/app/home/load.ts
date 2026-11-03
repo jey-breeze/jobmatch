@@ -3,7 +3,15 @@ import 'server-only';
 import { createClient } from '@/lib/supabase/server';
 import { getLocalToday, getUserTimeZone, localDate } from '@/lib/timezone';
 import { daysBetweenDates } from '@/lib/dates';
-import { QUEUE_SIZE, PREVIEW_ROWS, lifecycleFor, sortNeedsYou, type Lifecycle, type NeedsYouItem } from './home-data';
+import {
+  QUEUE_SIZE,
+  PREVIEW_ROWS,
+  lifecycleFor,
+  showToolkit,
+  sortNeedsYou,
+  type Lifecycle,
+  type NeedsYouItem,
+} from './home-data';
 import { selectAll } from '@/lib/supabase/pages';
 import { pageTimer } from '@/lib/timing';
 
@@ -26,6 +34,8 @@ export interface QueueRole {
 
 export interface HomeData {
   lifecycle: Lifecycle;
+  /** Show "Your toolkit" (see showToolkit). */
+  showToolkit: boolean;
   greeting: string;
   today: string;
   needsYou: NeedsYouItem[];
@@ -65,7 +75,7 @@ export async function loadHome(): Promise<HomeData | null> {
     { data: apps },
     { data: contacts },
   ] = await Promise.all([
-    supabase.from('profiles').select('full_name, email').eq('id', user.id).maybeSingle(),
+    supabase.from('profiles').select('full_name, email, onboarding_completed_at').eq('id', user.id).maybeSingle(),
     // Every page of both: PostgREST stops at 1,000 rows without saying so,
     // which cut the lowest-scoring roles out of the counts and title lookups,
     // and days out of the streak.
@@ -233,8 +243,12 @@ export async function loadHome(): Promise<HomeData | null> {
   const name = profile?.full_name?.trim().split(/\s+/)[0] ?? null;
   timer.done({ rows: rows.length, decisions: reviewedTotal });
 
+  const lifecycle = lifecycleFor(reviewedTotal, applications.length);
+  const onboarded = profile?.onboarding_completed_at ?? null;
+
   return {
-    lifecycle: lifecycleFor(reviewedTotal, applications.length),
+    lifecycle,
+    showToolkit: showToolkit(lifecycle, onboarded ? daysSince(onboarded, today) : null),
     greeting: name ? `Welcome, ${name}.` : 'Welcome.',
     today,
     needsYou: sortNeedsYou(needsYou),

@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { Alert } from '@/components/ui';
 import { loadHome } from './load';
-import { NeedsYou, StartReviewingBar, TodaysQueue, WhatHappensNext, YourSearch } from './HomeZones';
+import { NeedsYou, StartReviewingBar, TodaysQueue, WhatHappensNext, YourSearch, YourToolkit } from './HomeZones';
 import { TrackView } from '@/lib/analytics/TrackView';
 
 /**
@@ -47,9 +47,12 @@ export default async function HomePage() {
       <p className="m-0 mb-5 text-[13.5px] text-muted">{sub}</p>
 
       {data.queueCount === 0 && data.needsYou.length === 0 ? (
-        <Alert tone="info">
-          No scored roles yet. Ingestion runs daily — check back, or run it from Settings.
-        </Alert>
+        <div className="flex flex-col gap-3.5">
+          <Alert tone="info">
+            No scored roles yet. Ingestion runs daily — check back, or run it from Settings.
+          </Alert>
+          {data.showToolkit ? <YourToolkit /> : null}
+        </div>
       ) : (
         <div className="flex flex-col gap-3.5">
           {/* Zone 1 renders only when non-empty. */}
@@ -60,6 +63,8 @@ export default async function HomePage() {
           {/* Day 1 has no history to count, so it gets the forward-looking
               bubble instead of statistics that would all read zero. */}
           {dayOne ? <WhatHappensNext /> : <YourSearch counts={data.counts} />}
+
+          {data.showToolkit ? <YourToolkit /> : null}
 
           {data.queueCount > 0 ? <StartReviewingBar /> : null}
         </div>
