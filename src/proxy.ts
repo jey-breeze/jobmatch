@@ -79,6 +79,9 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
+// `_vercel` is skipped so Web Analytics' script and page-view beacons at
+// /_vercel/insights reach Vercel for signed-out visitors too, instead of
+// being redirected to /login.
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+  matcher: ['/((?!_next/static|_next/image|_vercel|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
 };
