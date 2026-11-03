@@ -12,7 +12,7 @@ import { WeaveMark } from '@/components/WeaveMark';
  * SidebarInner content. Server Component — reads the theme cookie for the
  * toggle; sign-out is a plain form POST.
  */
-const LINKS: { key: NavKey; href: string; label: string; soon?: boolean }[] = [
+const LINKS: { key: NavKey; href: string; label: string; badge?: string }[] = [
   { key: 'home', href: '/home', label: 'Home' },
   { key: 'feed', href: '/feed', label: 'Feed' },
   // The studio block sits between Feed and Tracker deliberately: it mirrors
@@ -22,7 +22,9 @@ const LINKS: { key: NavKey; href: string; label: string; soon?: boolean }[] = [
   // stay Home and Settings. Order within the block is application order.
   { key: 'resume-builder', href: '/studio/resume', label: 'Resume Builder' },
   { key: 'cover-letter-builder', href: '/studio/cover-letter', label: 'Cover Letter Builder' },
-  { key: 'interview-coach', href: '/studio/coach', label: 'Interview Coach' },
+  // "More soon", not the coach card's "More coming soon": the longer pill
+  // doesn't fit beside the label in the sidebar's width.
+  { key: 'interview-coach', href: '/studio/coach', label: 'Interview Coach', badge: 'More soon' },
   { key: 'tracker', href: '/tracker', label: 'Tracker' },
   { key: 'network', href: '/network', label: 'Network' },
   { key: 'settings', href: '/settings', label: 'Settings' },
@@ -110,13 +112,17 @@ function SidebarInner({
           <div key={l.key} className="flex flex-col gap-1">
             <Link href={l.href} className={linkClass(l.key)}>
               <span className="min-w-0 flex-1 truncate">{l.label}</span>
-              {l.soon ? (
-                // A live link, not a grayed stub: the pages behind these say
-                // what is coming, and a click on one is a demand signal we
-                // record. Dead-looking nav erodes trust; an honest teaser
-                // does not.
-                <span className="ml-2 shrink-0 rounded-full bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent">
-                  soon
+              {l.badge ? (
+                // Always a live link, never a grayed stub: dead-looking nav
+                // erodes trust; an honest "soon" does not. On the active pill
+                // the badge switches to light-on-accent so it stays readable.
+                <span
+                  className={cx(
+                    'ml-1.5 shrink-0 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold uppercase',
+                    active === l.key ? 'bg-white/20 text-accent-fg' : 'bg-accent/10 text-accent',
+                  )}
+                >
+                  {l.badge}
                 </span>
               ) : null}
             </Link>
