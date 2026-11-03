@@ -10,10 +10,13 @@
 
 import JSZip from 'jszip';
 import type { TailorContent } from '@/lib/resume/tailor';
+import { withoutGaps } from './gaps';
 
 export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
-export async function buildResumeDocx(content: TailorContent): Promise<Uint8Array> {
+export async function buildResumeDocx(tailored: TailorContent): Promise<Uint8Array> {
+  // [GAP] bullets are notes for the user, never résumé lines (see gaps.ts).
+  const content = withoutGaps(tailored);
   const esc = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 

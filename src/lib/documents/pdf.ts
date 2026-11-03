@@ -14,6 +14,7 @@
 
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib';
 import type { TailorContent } from '@/lib/resume/tailor';
+import { withoutGaps } from './gaps';
 
 export const PDF_MIME = 'application/pdf';
 
@@ -256,7 +257,9 @@ function stripBulletMark(bullet: string): string {
   return /^[•\-–]/.test(trimmed) ? trimmed.slice(1).trimStart() : bullet;
 }
 
-export async function buildResumePdf(content: TailorContent): Promise<Uint8Array> {
+export async function buildResumePdf(tailored: TailorContent): Promise<Uint8Array> {
+  // [GAP] bullets are notes for the user, never résumé lines (see gaps.ts).
+  const content = withoutGaps(tailored);
   const doc = await PDFDocument.create();
   const fonts: Fonts = {
     regular: await doc.embedFont(StandardFonts.Helvetica),

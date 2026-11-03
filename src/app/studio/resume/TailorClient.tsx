@@ -4,6 +4,7 @@ import { useTransition, useState } from 'react';
 import Link from 'next/link';
 import { cx } from '@/components/ui';
 import { tailoredResumeFilename } from '@/lib/documents/filename';
+import { gapText, isGapBullet } from '@/lib/documents/gaps';
 import { tailorResume, generateCoverLetters, refineBullets } from './actions';
 import type {
   TailorMode,
@@ -118,8 +119,26 @@ function CandidateHeader({ header }: { header: TailorHeader }) {
 }
 
 /**
+ * A [GAP] bullet shown as what it is: a note that the posting asks for
+ * something the résumé doesn't show. Never a résumé line, and never in the
+ * download (docx.ts and pdf.ts strip it; see lib/documents/gaps.ts).
+ */
+function GapNote({ text, as = 'li' }: { text: string; as?: 'li' | 'div' }) {
+  const Tag = as;
+  return (
+    <Tag className="my-1 list-none rounded-md border border-warn-line bg-warn-bg px-2.5 py-1.5 text-[12px] text-warn-ink">
+      <span className="font-semibold">Not on your résumé: </span>
+      {text}
+      <span className="mt-0.5 block text-[11px] opacity-80">
+        This job asks for it. It isn&apos;t in your download. Add it to your own résumé only if it&apos;s true.
+      </span>
+    </Tag>
+  );
+}
+
+/**
  * Stanford GSB resume preview — structured content only, no raw text.
- * Falls back to a <pre> of raw text when structured fields are absent.
+ * Falls back to the raw text, line by line, when structured fields are absent.
  */
 function ResumePreview({ content }: { content: TailorContent }) {
   const hasStructured =
@@ -136,9 +155,15 @@ function ResumePreview({ content }: { content: TailorContent }) {
 
   if (!hasStructured) {
     return (
-      <pre className="text-[12px] leading-relaxed text-foreground whitespace-pre-wrap font-sans">
-        {content.raw}
-      </pre>
+      <div className="text-[12px] leading-relaxed text-foreground whitespace-pre-wrap font-sans">
+        {(content.raw ?? '').split('\n').map((line, i) =>
+          isGapBullet(line) ? (
+            <GapNote key={i} text={gapText(line)} as="div" />
+          ) : (
+            <div key={i}>{line || ' '}</div>
+          ),
+        )}
+      </div>
     );
   }
 
@@ -167,9 +192,13 @@ function ResumePreview({ content }: { content: TailorContent }) {
                   <span>{role.location}</span>
                 </div>
                 <ul className="space-y-0.5 list-disc list-inside">
-                  {role.bullets.map((b, j) => (
-                    <li key={j}>{b}</li>
-                  ))}
+                  {role.bullets.map((b, j) =>
+                    isGapBullet(b) ? (
+                      <GapNote key={j} text={gapText(b)} />
+                    ) : (
+                      <li key={j}>{b}</li>
+                    ),
+                  )}
                 </ul>
               </div>
             ))}
