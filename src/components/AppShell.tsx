@@ -3,10 +3,12 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import type { NavKey } from '@/components/NavBar';
 import { ApplyCheck } from '@/components/ApplyCheck';
+import { PrivacyNoticeBanner } from '@/components/PrivacyNoticeBanner';
 import { Sidebar } from '@/components/Sidebar';
 import { TimeZoneSync } from '@/components/TimeZoneSync';
 import { cx } from '@/components/ui';
 import { pageTimer } from '@/lib/timing';
+import { PRIVACY_NOTICE, noticeToShow } from '@/lib/legal';
 
 /**
  * Shared chrome + gate for every signed-in section (feed, settings, and the
@@ -40,13 +42,15 @@ export async function AppShell({
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('onboarding_completed_at, is_admin, full_name')
+    .select('onboarding_completed_at, is_admin, full_name, privacy_notice_seen')
     .eq('id', user.id)
     .maybeSingle();
   timer.step('profile');
 
   if (!profile?.onboarding_completed_at) redirect('/onboarding');
   timer.done({ section: active });
+
+  const notice = noticeToShow(PRIVACY_NOTICE, profile.privacy_notice_seen);
 
   return (
     <div className="flex min-h-full flex-1 flex-col md:flex-row">
@@ -58,7 +62,10 @@ export async function AppShell({
         userName={profile.full_name}
         userEmail={user.email ?? null}
       />
-      <main className={cx('mx-auto w-full flex-1 px-4 py-6 sm:px-6', maxWidth)}>{children}</main>
+      <main className={cx('mx-auto w-full flex-1 px-4 py-6 sm:px-6', maxWidth)}>
+        {notice ? <PrivacyNoticeBanner notice={notice} /> : null}
+        {children}
+      </main>
     </div>
   );
 }

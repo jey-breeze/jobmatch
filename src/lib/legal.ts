@@ -3,6 +3,28 @@
  * install card state that aren't in the code. Change them here.
  */
 
+import type { PrivacyNotice } from './types';
+
+/**
+ * The policy promises that a change to what Weave collects, or who it shares
+ * it with, is announced in the app before it takes effect. To announce one:
+ *
+ * 1. Set this to the change, with a new `id`, and deploy. Every signed-in
+ *    user sees a banner on each page until they dismiss it.
+ * 2. Leave time before the effective date.
+ * 3. Ship the change with the policy update and `PRIVACY_UPDATED`.
+ * 4. Set this back to null once the date has passed.
+ *
+ * Null shows nothing. Example:
+ * `{ id: '2026-12-analytics', effective: 'December 1, 2026', summary: 'Weave will start counting page visits.' }`
+ */
+export const PRIVACY_NOTICE: PrivacyNotice | null = null;
+
+/** The notice this user should see, or null when there is none or they dismissed it. */
+export function noticeToShow(notice: PrivacyNotice | null, seenId: string | null): PrivacyNotice | null {
+  return notice && notice.id !== seenId ? notice : null;
+}
+
 /** Who runs Weave, as the policy names them. */
 export const OPERATORS = 'Jesse Briggs and James Boatman';
 

@@ -41,6 +41,8 @@ export type Database = {
           /** User corrections to the parsed résumé signal. See signal-merge. */
           resume_overrides: Json;
           is_admin: boolean;
+          /** Id of the last privacy-policy change notice dismissed. See PRIVACY_NOTICE. */
+          privacy_notice_seen: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -65,6 +67,7 @@ export type Database = {
           resume_sourced?: string[];
           onboarding_step?: number;
           resume_overrides?: Json;
+          privacy_notice_seen?: string | null;
           // is_admin is intentionally omitted from Insert: a DB trigger blocks
           // non-service roles from setting it (see migration 20260816000700).
         };

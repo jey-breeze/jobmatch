@@ -748,3 +748,20 @@ export interface SessionFeedback {
   scoredBy: 'llm' | 'none';
   scoredAt: string;
 }
+
+// ---------------------------------------------------------------------------
+// Privacy policy change notice
+// ---------------------------------------------------------------------------
+
+/**
+ * An upcoming change to the privacy policy, announced in the app before it
+ * takes effect. Set as `PRIVACY_NOTICE` in src/lib/legal.ts.
+ */
+export interface PrivacyNotice {
+  /** Unique per notice; a user's dismissal is stored against it. */
+  id: string;
+  /** When the change takes effect, as the banner says it, e.g. "December 1, 2026". */
+  effective: string;
+  /** One plain sentence on what changes. */
+  summary: string;
+}
