@@ -92,6 +92,15 @@ export function PreSession({
           Practice one question
         </button>
       </div>
+
+      {/* Says more is on the way; names no features and promises no dates,
+          the same rule as the studio's "Coming soon" pages. */}
+      <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border pt-4">
+        <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-accent">
+          More coming soon
+        </span>
+        <p className="text-[12.5px] text-muted">We&apos;re still building the coach, with more ways to practice on the way.</p>
+      </div>
     </div>
   );
 }
