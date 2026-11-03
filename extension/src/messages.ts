@@ -7,17 +7,17 @@ import {
 import type { MeResult } from './api';
 
 /**
- * Handles messages the Weave site sends during one-click connect. No
+ * Handles messages the Weavio site sends during one-click connect. No
  * `chrome.*` here — the background script supplies the real dependencies — so
  * the security checks are unit-tested.
  *
- * Checks, in order: the sender must be the Weave origin this build talks to;
+ * Checks, in order: the sender must be the Weavio origin this build talks to;
  * a connect must carry a token that actually works (verified against
  * /api/ext/me) before it is stored.
  */
 
 export interface MessageDeps {
-  /** The one Weave origin this build trusts. */
+  /** The one Weavio origin this build trusts. */
   origin: string;
   version: string;
   verify: (token: string) => Promise<MeResult>;

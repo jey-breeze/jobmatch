@@ -146,7 +146,7 @@ export async function getMatchCounts(
 
 /**
  * How many open roles the index is watching. Shown on screen 01, before the
- * user has given us anything to filter by ("Weave is watching N open roles").
+ * user has given us anything to filter by ("Weavio is watching N open roles").
  */
 export async function getIndexSize(supabase: SupabaseClient<Database>): Promise<number> {
   const { count, error } = await supabase

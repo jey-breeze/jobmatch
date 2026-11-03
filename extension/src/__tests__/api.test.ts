@@ -53,9 +53,9 @@ describe('fetchMe', () => {
   });
 
   it('maps other failures and unexpected bodies to server, with the message and request id', async () => {
-    expect(await fetchMe(BASE, TOKEN, respond(503, { ok: false, message: 'Weave is briefly unavailable.' }, REF))).toEqual({
+    expect(await fetchMe(BASE, TOKEN, respond(503, { ok: false, message: 'Weavio is briefly unavailable.' }, REF))).toEqual({
       kind: 'server',
-      message: 'Weave is briefly unavailable.',
+      message: 'Weavio is briefly unavailable.',
       ref: 'a1b2c3d4e5f6',
     });
     expect(await fetchMe(BASE, TOKEN, respond(200, { ok: false }))).toEqual({ kind: 'server', message: null, ref: null });
@@ -111,7 +111,7 @@ describe('saveJob and trackJob', () => {
     expect(await saveJob(BASE, TOKEN, PAGE, offline)).toEqual({ kind: 'network' });
   });
 
-  it('tracks a job and returns the stage Weave settled on', async () => {
+  it('tracks a job and returns the stage Weavio settled on', async () => {
     let body: unknown = null;
     const fetchImpl = (async (_url: string, init?: RequestInit) => {
       body = JSON.parse(String(init?.body));
@@ -154,13 +154,13 @@ describe('tailorResume', () => {
     });
   });
 
-  it("passes Weave's refusal code through", async () => {
+  it("passes Weavio's refusal code through", async () => {
     const fetchImpl = (async () =>
-      new Response(JSON.stringify({ ok: false, error: 'upgrade', message: 'Part of Weave Pro.' }), { status: 402 })) as typeof fetch;
+      new Response(JSON.stringify({ ok: false, error: 'upgrade', message: 'Part of Weavio Pro.' }), { status: 402 })) as typeof fetch;
     expect(await tailorResume(BASE, TOKEN, { jobId: 'j1', mode: 'polish', format: 'pdf' }, fetchImpl)).toEqual({
       kind: 'rejected',
       code: 'upgrade',
-      message: 'Part of Weave Pro.',
+      message: 'Part of Weavio Pro.',
     });
   });
 });
@@ -186,7 +186,7 @@ describe('fetchProfile', () => {
 
 describe('withReference', () => {
   it('appends the request id when there is one', () => {
-    expect(withReference('Weave had a problem.', 'a1b2c3d4e5f6')).toBe('Weave had a problem. (Reference a1b2c3d4e5f6)');
-    expect(withReference('Weave had a problem.', null)).toBe('Weave had a problem.');
+    expect(withReference('Weavio had a problem.', 'a1b2c3d4e5f6')).toBe('Weavio had a problem. (Reference a1b2c3d4e5f6)');
+    expect(withReference('Weavio had a problem.', null)).toBe('Weavio had a problem.');
   });
 });

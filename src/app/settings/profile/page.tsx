@@ -49,7 +49,7 @@ export default async function ProfileSettingsPage() {
       <ZoneBubble label="Start fresh" quiet>
         <div className="rounded-[11px] border border-border bg-surface px-[15px] py-[13px]">
           <p className="m-0 mb-3 text-[12.5px] text-muted">
-            Weave learns what you like from every save, apply, and deny. If your search has
+            Weavio learns what you like from every save, apply, and deny. If your search has
             changed direction, reset that memory. Your decisions and applications are kept.
           </p>
           <StartFreshButton decisionCount={state.decision_count} />

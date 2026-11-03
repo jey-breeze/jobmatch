@@ -63,7 +63,7 @@ export async function tailorForExtension(
   // 1. Plan. Beta has the Studio's tailor; the extension's is Pro / lifetime.
   const plan = await planForUser(supabase, userId);
   if (!allows(plan, 'extension_tailor')) {
-    return fail(402, 'upgrade', 'Tailoring from the extension is part of Weave Pro.');
+    return fail(402, 'upgrade', 'Tailoring from the extension is part of Weavio Pro.');
   }
 
   // 2. A job in this user's feed. The service client bypasses RLS, and a
@@ -78,10 +78,10 @@ export async function tailorForExtension(
   if (match.error || resume.error || job.error) {
     throw new Error(`tailor preflight failed: ${(match.error ?? resume.error ?? job.error)?.message}`);
   }
-  if (!match.data) return fail(404, 'not_found', 'Save this job to Weave first.');
+  if (!match.data) return fail(404, 'not_found', 'Save this job to Weavio first.');
 
   // 3. Something to tailor, and a way to tailor it.
-  if (!resume.data) return fail(409, 'no_resume', 'Upload your résumé in Weave first.');
+  if (!resume.data) return fail(409, 'no_resume', 'Upload your résumé in Weavio first.');
   if (!isLlmEnabled()) return fail(503, 'unavailable', 'Tailoring is not available right now.');
 
   // 4. Spend: the plan's allowance (unmetered on Pro today), then today's LLM

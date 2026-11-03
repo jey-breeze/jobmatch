@@ -68,7 +68,7 @@ describe('extRoute', () => {
     expect(await res.json()).toEqual({
       ok: false,
       error: 'rate_limited',
-      message: "That's more requests than Weave allows in an hour. Try again in 25 minutes.",
+      message: "That's more requests than Weavio allows in an hour. Try again in 25 minutes.",
     });
     expect(handler).not.toHaveBeenCalled();
     expect(warnings).toHaveBeenCalled();

@@ -28,13 +28,13 @@ import {
 } from './tailor-jobs';
 
 /**
- * The toolbar popup: connect this browser to a Weave account, read the job on
- * the current page, save it to Weave (scored against the user's profile), put
+ * The toolbar popup: connect this browser to a Weavio account, read the job on
+ * the current page, save it to Weavio (scored against the user's profile), put
  * it on the tracker as Saved or Applied, tailor a résumé to it as a PDF or Word
  * file (Pro; the background worker runs it, tailor-jobs.ts), fill the
  * application form from the user's application profile (autofill/), and link
- * back to it in Weave. The main
- * connect path is one-click (open the Weave connect page, which hands the
+ * back to it in Weavio. The main
+ * connect path is one-click (open the Weavio connect page, which hands the
  * extension a token); pasting a token is the fallback. Rendered with plain DOM
  * calls and textContent (never innerHTML), so nothing from the API or the page
  * is parsed as HTML.
@@ -42,10 +42,10 @@ import {
 
 type Notice = { tone: 'error' | 'info'; text: string };
 
-/** What the popup read off the active tab. `raw` is what gets sent to Weave. */
+/** What the popup read off the active tab. `raw` is what gets sent to Weavio. */
 type PageRead = { kind: 'reading' } | { kind: 'unreadable' } | { kind: 'read'; job: PageJob; raw: RawPage };
 
-/** Saving the page's job to Weave, then choosing its tracker stage. */
+/** Saving the page's job to Weavio, then choosing its tracker stage. */
 type SaveState =
   | { kind: 'idle' }
   | { kind: 'saving' }
@@ -57,7 +57,7 @@ type FillState =
   | { kind: 'idle' }
   | { kind: 'filling' }
   | { kind: 'filled'; report: FillReport }
-  /** The user hasn't saved an application profile in Weave yet. */
+  /** The user hasn't saved an application profile in Weavio yet. */
   | { kind: 'no_profile' }
   | { kind: 'failed'; notice: Notice };
 
@@ -101,13 +101,13 @@ function openSettings() {
   void chrome.tabs.create({ url: SETTINGS_URL });
 }
 
-/** Open a Weave page in a new tab, next to the posting. */
+/** Open a Weavio page in a new tab, next to the posting. */
 function openWeave(path: string) {
   void chrome.tabs.create({ url: `${API_BASE}${path}` });
   window.close();
 }
 
-/** Open the Weave connect page; it finishes the connection in that tab. */
+/** Open the Weavio connect page; it finishes the connection in that tab. */
 function openConnect() {
   void chrome.tabs.create({ url: connectUrl(chrome.runtime.id) });
   window.close();
@@ -117,20 +117,20 @@ function openConnect() {
 function failureNotice(result: Exclude<MeResult, { kind: 'ok' }>): Notice {
   switch (result.kind) {
     case 'malformed':
-      return { tone: 'error', text: 'That doesn’t look like a Weave token. Tokens start with wv_ext_.' };
+      return { tone: 'error', text: 'That doesn’t look like a Weavio token. Tokens start with wv_ext_.' };
     case 'auth':
       return {
         tone: 'error',
-        text: 'That token didn’t work. It may have been revoked. Create a new one in Weave settings.',
+        text: 'That token didn’t work. It may have been revoked. Create a new one in Weavio settings.',
       };
     case 'network':
-      return { tone: 'error', text: 'Couldn’t reach Weave. Check your connection and try again.' };
+      return { tone: 'error', text: 'Couldn’t reach Weavio. Check your connection and try again.' };
     case 'server':
-      return { tone: 'error', text: withReference(result.message ?? 'Weave had a problem. Try again in a minute.', result.ref) };
+      return { tone: 'error', text: withReference(result.message ?? 'Weavio had a problem. Try again in a minute.', result.ref) };
   }
 }
 
-/** The Weave mark, as on the site (src/components/WeaveMark.tsx). */
+/** The Weavio mark, as on the site (src/components/WeaveMark.tsx). */
 function mark(): SVGSVGElement {
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
@@ -163,7 +163,7 @@ function header() {
     'header',
     { class: 'header' },
     mark(),
-    h('span', { class: 'wordmark' }, 'weave'),
+    h('span', { class: 'wordmark' }, 'weavio'),
     API_BASE.startsWith('http://localhost') ? h('span', { class: 'env' }, host) : null,
   );
 }
@@ -218,11 +218,11 @@ async function apiFailure(error: ApiError): Promise<Notice | null> {
       });
       return null;
     case 'network':
-      return { tone: 'error', text: 'Couldn’t reach Weave. Check your connection and try again.' };
+      return { tone: 'error', text: 'Couldn’t reach Weavio. Check your connection and try again.' };
     case 'rejected':
       return { tone: 'error', text: error.message };
     case 'server':
-      return { tone: 'error', text: withReference(error.message ?? 'Weave had a problem. Try again in a minute.', error.ref) };
+      return { tone: 'error', text: withReference(error.message ?? 'Weavio had a problem. Try again in a minute.', error.ref) };
   }
 }
 
@@ -282,7 +282,7 @@ function pageCard(page: PageRead): HTMLElement {
     return h(
       'div',
       { class: 'card' },
-      h('p', { class: 'muted small' }, 'Weave can’t read this page. Open a job posting and click the icon again.'),
+      h('p', { class: 'muted small' }, 'Weavio can’t read this page. Open a job posting and click the icon again.'),
     );
   }
 
@@ -323,7 +323,7 @@ const BAND_LABEL = { strong: 'Strong match', good: 'Good match', low: 'Low match
 
 function scoreLine(score: number | null): HTMLElement {
   if (score === null) {
-    return h('p', { class: 'muted small' }, 'Add your résumé in Weave to see how well this matches.');
+    return h('p', { class: 'muted small' }, 'Add your résumé in Weavio to see how well this matches.');
   }
   const band = scoreBandOf(score);
   return h(
@@ -334,7 +334,7 @@ function scoreLine(score: number | null): HTMLElement {
   );
 }
 
-/** The job as Weave saved it: Weave's own title and employer, and the score. */
+/** The job as Weavio saved it: Weavio's own title and employer, and the score. */
 function savedCard(state: Extract<SaveState, { kind: 'saved' }>): HTMLElement {
   const { saved } = state;
   const meta = [saved.company, saved.location].filter(Boolean).join(' · ');
@@ -344,11 +344,11 @@ function savedCard(state: Extract<SaveState, { kind: 'saved' }>): HTMLElement {
     h('p', { class: 'card-title' }, saved.title),
     meta ? h('p', { class: 'muted small' }, meta) : null,
     scoreLine(saved.score),
-    h('p', { class: 'tag tag-ok' }, saved.alreadyExisted ? 'Already in Weave' : 'Saved to your feed'),
+    h('p', { class: 'tag tag-ok' }, saved.alreadyExisted ? 'Already in Weavio' : 'Saved to your feed'),
   );
 }
 
-/** Save, or once saved, the tracker choice and the way back into Weave. */
+/** Save, or once saved, the tracker choice and the way back into Weavio. */
 function saveControls(page: PageRead, save: SaveState): HTMLElement | null {
   if (page.kind !== 'read') return null;
 
@@ -360,7 +360,7 @@ function saveControls(page: PageRead, save: SaveState): HTMLElement | null {
       { class: 'stack' },
       save.kind === 'failed' ? notice(save.notice) : null,
       button(
-        busy ? 'Saving…' : likely ? 'Save to Weave' : 'Save anyway',
+        busy ? 'Saving…' : likely ? 'Save to Weavio' : 'Save anyway',
         () => void saveCurrent(),
         likely ? 'primary' : 'secondary',
         busy,
@@ -395,7 +395,7 @@ function saveControls(page: PageRead, save: SaveState): HTMLElement | null {
     h(
       'div',
       { class: 'row row-fill' },
-      button('Open in Weave', () => openWeave(feedPath(saved.jobId, saved.status)), 'secondary'),
+      button('Open in Weavio', () => openWeave(feedPath(saved.jobId, saved.status)), 'secondary'),
       stage ? button('View tracker', () => openWeave('/tracker'), 'link') : null,
     ),
   );
@@ -473,7 +473,7 @@ async function placeOnPage(job: Extract<TailorJob, { status: 'done' }>) {
     window.close();
   } catch (error) {
     console.warn('[weave] could not place the résumé on the page', error);
-    placeNotice = { tone: 'error', text: 'Weave can’t reach this page. Download the file and upload it on the site instead.' };
+    placeNotice = { tone: 'error', text: 'Weavio can’t reach this page. Download the file and upload it on the site instead.' };
     rerender();
   }
 }
@@ -614,7 +614,7 @@ async function fillCurrent() {
     console.warn('[weave] autofill', error);
     setFill({
       kind: 'failed',
-      notice: { tone: 'error', text: 'Weave couldn’t fill this page. If the form sits inside a frame, open it on its own page and try again.' },
+      notice: { tone: 'error', text: 'Weavio couldn’t fill this page. If the form sits inside a frame, open it on its own page and try again.' },
     });
   }
 }
@@ -630,7 +630,7 @@ function fillSection(fill: FillState): HTMLElement {
         return h(
           'div',
           { class: 'stack' },
-          notice({ tone: 'info', text: 'Add your application details in Weave first. Autofill uses what you save there.' }),
+          notice({ tone: 'info', text: 'Add your application details in Weavio first. Autofill uses what you save there.' }),
           button('Add my details', () => openWeave('/settings/applications'), 'link'),
         );
       case 'failed':
@@ -653,7 +653,7 @@ function fillSection(fill: FillState): HTMLElement {
               h('li', {}, h('span', { class: 'filled-label', title: f.label }, f.label), h('span', { class: 'filled-value' }, f.value)),
             ),
           ),
-          h('p', { class: 'muted small' }, 'Anything Weave wasn’t sure of is left for you. It never submits the form.'),
+          h('p', { class: 'muted small' }, 'Anything Weavio wasn’t sure of is left for you. It never submits the form.'),
         );
       default:
         return null;
@@ -691,7 +691,7 @@ function body(view: View): HTMLElement {
       return h('section', { class: 'body' }, h('p', { class: 'muted' }, 'Checking your connection…'));
 
     case 'connected': {
-      const who = view.email ?? view.name ?? 'your Weave account';
+      const who = view.email ?? view.name ?? 'your Weavio account';
       return h(
         'section',
         { class: 'body' },
@@ -735,13 +735,13 @@ function body(view: View): HTMLElement {
           h(
             'p',
             { class: 'muted small' },
-            'Save jobs to Weave from any job site. Connecting opens Weave in a new tab. If you’re signed in, it takes one click.',
+            'Save jobs to Weavio from any job site. Connecting opens Weavio in a new tab. If you’re signed in, it takes one click.',
           ),
           notice(view.notice),
           h(
             'div',
             { class: 'stack' },
-            button('Connect with Weave', openConnect),
+            button('Connect with Weavio', openConnect),
             button('Paste a token instead', () => render({ kind: 'disconnected', paste: true }), 'link'),
           ),
           privacyLink(),
@@ -773,8 +773,8 @@ function body(view: View): HTMLElement {
           'p',
           { class: 'muted small', id: 'token-help' },
           ONE_CLICK_CONNECT
-            ? 'Create one in Weave under Settings → Extension. Each browser gets its own, and you can revoke it any time.'
-            : 'Get a token from Weave (Settings → Extension), then paste it here. Each browser gets its own, and you can revoke it any time.',
+            ? 'Create one in Weavio under Settings → Extension. Each browser gets its own, and you can revoke it any time.'
+            : 'Get a token from Weavio (Settings → Extension), then paste it here. Each browser gets its own, and you can revoke it any time.',
         ),
         h('label', { class: 'label', for: 'token' }, 'Extension token'),
         input,
@@ -813,7 +813,7 @@ async function disconnect() {
     kind: 'disconnected',
     notice: {
       tone: 'info',
-      text: 'Disconnected this browser. To stop the token working anywhere, revoke it in Weave settings.',
+      text: 'Disconnected this browser. To stop the token working anywhere, revoke it in Weavio settings.',
     },
   });
 }

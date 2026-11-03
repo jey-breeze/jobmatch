@@ -57,10 +57,10 @@ describe('runTailor', () => {
     expect(d.tailor).toHaveBeenCalledOnce();
   });
 
-  it("keeps Weave's refusal code for the popup to act on", async () => {
-    const { d, writes } = deps({ kind: 'rejected', code: 'upgrade', message: 'Part of Weave Pro.' });
+  it("keeps Weavio's refusal code for the popup to act on", async () => {
+    const { d, writes } = deps({ kind: 'rejected', code: 'upgrade', message: 'Part of Weavio Pro.' });
     await runTailor(REQUEST, d);
-    expect(writes.at(-1)).toMatchObject({ status: 'failed', code: 'upgrade', message: 'Part of Weave Pro.' });
+    expect(writes.at(-1)).toMatchObject({ status: 'failed', code: 'upgrade', message: 'Part of Weavio Pro.' });
   });
 
   it('fails plainly with no token, offline, or on a server error', async () => {

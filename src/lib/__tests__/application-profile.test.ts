@@ -47,7 +47,7 @@ describe('applicationProfileSchema', () => {
   });
 });
 
-describe('drafting from what Weave knows', () => {
+describe('drafting from what Weavio knows', () => {
   it('splits a name', () => {
     expect(splitName('Jordan Álvarez')).toEqual({ first: 'Jordan', last: 'Álvarez' });
     expect(splitName('Mary Anne de la Cruz')).toEqual({ first: 'Mary', last: 'Anne de la Cruz' });

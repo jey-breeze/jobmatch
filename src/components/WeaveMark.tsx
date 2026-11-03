@@ -1,5 +1,5 @@
 /**
- * The Weave logo — a 2×2 woven diamond (clay + tan strands, over-under). Pure
+ * The Weavio logo — a 2×2 woven diamond (clay + tan strands, over-under). Pure
  * SVG; strand colors come from the --mark-a / --mark-b tokens, so it adapts to
  * light and dark automatically.
  */
@@ -11,7 +11,7 @@ export function WeaveMark({ size = 28, className }: { size?: number; className?:
       viewBox="0 0 120 120"
       className={className}
       role="img"
-      aria-label="Weave"
+      aria-label="Weavio"
     >
       <g transform="rotate(45 60 60)">
         <rect x="33" y="8" width="18" height="104" rx="9" fill="var(--mark-a)" />

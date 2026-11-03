@@ -17,7 +17,7 @@ export function AuthShell({
     <div className="flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-10">
       <Link href="/" className="mb-4 flex items-center gap-2">
         <WeaveMark size={23} />
-        <span className="text-[19px] font-bold lowercase tracking-tight">weave</span>
+        <span className="text-[19px] font-bold lowercase tracking-tight">weavio</span>
       </Link>
       <div className="w-full max-w-[400px] rounded-2xl border border-border bg-surface p-[26px_28px] px-7 py-[26px] shadow-[0_10px_30px_rgba(60,40,20,.12)]">
         {children}

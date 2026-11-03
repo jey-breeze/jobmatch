@@ -39,7 +39,7 @@ export function Button({
   ...props
 }: ButtonProps) {
   const variants = {
-    // Clay gradient — the signature Weave primary.
+    // Clay gradient — the signature Weavio primary.
     primary:
       'text-accent-fg [background-image:linear-gradient(180deg,var(--accent-strong),var(--accent-dark))] shadow-[0_1px_2px_rgba(42,35,32,0.15)] hover:brightness-105 active:brightness-95',
     secondary: 'border border-border bg-surface hover:bg-background',

@@ -48,7 +48,7 @@ export default async function LandingPage() {
         {/* Nav */}
         <nav className="mb-9 flex items-center gap-2.5 sm:mb-10">
           <WeaveMark size={26} />
-          <span className="text-[21px] font-bold lowercase tracking-tight">weave</span>
+          <span className="text-[21px] font-bold lowercase tracking-tight">weavio</span>
           <span className="ml-auto flex items-center gap-1.5 sm:gap-2.5">
             <Link
               href="/login"
@@ -74,7 +74,7 @@ export default async function LandingPage() {
               Every job board. One feed, scored for you.
             </h1>
             <p className="mt-3.5 max-w-[420px] text-[15.5px] leading-[1.55] text-muted text-pretty">
-              Weave pulls listings from the boards you care about and scores each one against what
+              Weavio pulls listings from the boards you care about and scores each one against what
               you actually want — then learns from every decision you make.
             </p>
           </div>

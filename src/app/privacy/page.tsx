@@ -4,20 +4,20 @@ import { WeaveMark } from '@/components/WeaveMark';
 import { OPERATORS, PRIVACY_UPDATED, privacyContactEmail } from '@/lib/legal';
 
 /**
- * The privacy policy for the Weave site and browser extension (extension
+ * The privacy policy for the Weavio site and browser extension (extension
  * build plan, Step 4.2). Public: listed in the proxy's public paths, and the
  * URL the extension's store listings give.
  *
  * Every statement here was checked against the code and database when
- * written. When a feature changes what Weave collects, sends, or keeps,
+ * written. When a feature changes what Weavio collects, sends, or keeps,
  * change this page and PRIVACY_UPDATED in src/lib/legal.ts with it. If it
- * changes what Weave collects or who it shares it with, announce it first
+ * changes what Weavio collects or who it shares it with, announce it first
  * with PRIVACY_NOTICE in the same file, as "Changes to this policy" promises.
  */
 
 export const metadata: Metadata = {
-  title: 'Privacy policy · Weave',
-  description: 'What Weave and the Weave browser extension collect, why, who processes it, and how to delete it.',
+  title: 'Privacy policy · Weavio',
+  description: 'What Weavio and the Weavio browser extension collect, why, who processes it, and how to delete it.',
 };
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
@@ -55,7 +55,7 @@ export default function PrivacyPage() {
         <nav className="mb-9 flex items-center gap-2.5">
           <Link href="/" className="flex items-center gap-2.5">
             <WeaveMark size={26} />
-            <span className="text-[21px] font-bold lowercase tracking-tight">weave</span>
+            <span className="text-[21px] font-bold lowercase tracking-tight">weavio</span>
           </Link>
         </nav>
 
@@ -63,29 +63,29 @@ export default function PrivacyPage() {
           <h1 className="m-0 text-[30px] font-bold leading-[1.1] tracking-[-0.02em] sm:text-[36px]">Privacy policy</h1>
           <p className="mt-2 text-[13px] text-muted">Last updated {PRIVACY_UPDATED}</p>
           <p className="mt-4 text-[15px] leading-[1.6] text-pretty">
-            Weave is a job search app run by {OPERATORS}. This policy covers the Weave website and the
-            Weave browser extension: what they collect, why, who helps process it, how long it&rsquo;s
-            kept, and how to delete it. The short version: Weave uses your information to run your job
+            Weavio is a job search app run by {OPERATORS}. This policy covers the Weavio website and the
+            Weavio browser extension: what they collect, why, who helps process it, how long it&rsquo;s
+            kept, and how to delete it. The short version: Weavio uses your information to run your job
             search and nothing else. It doesn&rsquo;t sell it, show you ads, or share it for anyone
             else&rsquo;s marketing.
           </p>
         </header>
 
         <div className="space-y-8">
-          <Section id="collect" title="What Weave collects">
+          <Section id="collect" title="What Weavio collects">
             <p>
               <span className="font-semibold">Your account.</span> Your email address and name. If you
               sign in with a password, it&rsquo;s handled by our sign-in provider and stored only as a
-              one-way hash; Weave never sees it. If you sign in with Google, Google tells Weave your name
+              one-way hash; Weavio never sees it. If you sign in with Google, Google tells Weavio your name
               and email address.
             </p>
             <p>
-              <span className="font-semibold">What you give Weave.</span>
+              <span className="font-semibold">What you give Weavio.</span>
             </p>
             <List>
-              <li>Your résumé file, its text, and the details Weave reads from it (roles, skills, experience).</li>
+              <li>Your résumé file, its text, and the details Weavio reads from it (roles, skills, experience).</li>
               <li>
-                Weave&rsquo;s check of your résumé against each of your top jobs&rsquo; requirements: met,
+                Weavio&rsquo;s check of your résumé against each of your top jobs&rsquo; requirements: met,
                 not met or unclear, with the short line of your résumé it relied on.
               </li>
               <li>Your job preferences: titles, seniority, locations, remote work, pay, company size, industries and dealbreakers.</li>
@@ -97,38 +97,38 @@ export default function PrivacyPage() {
               <li>
                 Your application details, for filling in forms: name, preferred name, pronouns, email,
                 phone, city, region, country, postal code, profile links, and your answers on work
-                authorization, sponsorship and relocation. Weave doesn&rsquo;t store answers to
+                authorization, sponsorship and relocation. Weavio doesn&rsquo;t store answers to
                 voluntary questions about gender, race, veteran status or disability; it only
                 remembers whether you want &ldquo;I don&rsquo;t wish to answer&rdquo; chosen for you.
               </li>
-              <li>Documents Weave writes for you, such as tailored résumés and cover letters.</li>
+              <li>Documents Weavio writes for you, such as tailored résumés and cover letters.</li>
               <li>
                 Interview practice: the questions, your answers as text, and the feedback. If you answer
                 out loud, your recording is sent to be transcribed and isn&rsquo;t kept; the transcript is.
               </li>
             </List>
             <p>
-              <span className="font-semibold">How you use Weave.</span> A record of actions in the app
+              <span className="font-semibold">How you use Weavio.</span> A record of actions in the app
               (for example, finishing an onboarding step or opening settings), tied to your account and
               kept for 90 days. It holds ids, counts and timings, not your résumé, job text or email.
-              Weave also counts its AI requests per account per day and extension requests per hour, to
+              Weavio also counts its AI requests per account per day and extension requests per hour, to
               cap costs and stop abuse.
             </p>
             <p>
-              <span className="font-semibold">Page visits.</span> Weave counts visits to its pages with
+              <span className="font-semibold">Page visits.</span> Weavio counts visits to its pages with
               Vercel Web Analytics: the page&rsquo;s address (without anything after a ? or #), the site
               that sent you, your country, and your browser, operating system and device type. It uses no
               cookies and isn&rsquo;t tied to your account. Vercel tells visits apart with a code made
               from your connection that it discards within a day.
             </p>
             <p>
-              <span className="font-semibold">Cookies.</span> Weave sets cookies to keep you signed in
+              <span className="font-semibold">Cookies.</span> Weavio sets cookies to keep you signed in
               and to remember your light or dark theme and your time zone. There are no advertising or
               third-party analytics cookies.
             </p>
             <p>
               <span className="font-semibold">Jobs you open to apply.</span> When you open a posting to
-              apply, Weave keeps its title and company in your browser for up to 7 days so it can ask
+              apply, Weavio keeps its title and company in your browser for up to 7 days so it can ask
               whether you applied. That list stays on your device, and answering the question removes
               the job from it.
             </p>
@@ -143,29 +143,29 @@ export default function PrivacyPage() {
             <List>
               <li>
                 <span className="font-semibold">Saving a job.</span> When you click Save, the extension
-                sends Weave the page&rsquo;s address, title, visible text and any structured job data on
-                it. Weave reads the job from that and adds it to your feed; a job saved this way is visible
-                only to you. If the job is on a hiring platform Weave recognizes (such as Greenhouse,
-                Lever, Ashby or Workday), Weave may fetch that job&rsquo;s public listing from the
-                platform, and may add the employer&rsquo;s public job board to the listings Weave
+                sends Weavio the page&rsquo;s address, title, visible text and any structured job data on
+                it. Weavio reads the job from that and adds it to your feed; a job saved this way is visible
+                only to you. If the job is on a hiring platform Weavio recognizes (such as Greenhouse,
+                Lever, Ashby or Workday), Weavio may fetch that job&rsquo;s public listing from the
+                platform, and may add the employer&rsquo;s public job board to the listings Weavio
                 gathers for everyone. That record doesn&rsquo;t mention you.
               </li>
               <li>
-                <span className="font-semibold">Tailoring a résumé.</span> The extension asks Weave for a
+                <span className="font-semibold">Tailoring a résumé.</span> The extension asks Weavio for a
                 résumé tailored to a job you saved, and keeps the file in your browser until you close it.
                 If you choose to put it on the page, it stays there until you attach it, download it or
                 leave.
               </li>
               <li>
                 <span className="font-semibold">Filling in an application.</span> When you click Fill in
-                my details, the extension gets your application details from Weave and types them into
-                the form in your browser. Weave doesn&rsquo;t send them to the site; the site receives
+                my details, the extension gets your application details from Weavio and types them into
+                the form in your browser. Weavio doesn&rsquo;t send them to the site; the site receives
                 them only if you submit the form yourself. The extension never fills in passwords, payment
                 details or ID numbers, and never submits a form.
               </li>
               <li>
                 <span className="font-semibold">Connecting.</span> Each browser you connect gets its own
-                token, kept in the extension&rsquo;s storage. Weave keeps only a hash of it and when it was
+                token, kept in the extension&rsquo;s storage. Weavio keeps only a hash of it and when it was
                 last used. Disconnect a browser any time in Settings &rarr; Extension.
               </li>
             </List>
@@ -178,23 +178,23 @@ export default function PrivacyPage() {
             </p>
           </Section>
 
-          <Section id="use" title="How Weave uses it">
+          <Section id="use" title="How Weavio uses it">
             <p>
               To run the features you use: finding and scoring jobs against your résumé and preferences,
               learning from your decisions, tracking applications, writing tailored documents, interview
-              practice, and filling in forms. Also to keep Weave working and secure: fixing errors,
+              practice, and filling in forms. Also to keep Weavio working and secure: fixing errors,
               preventing abuse, and capping costs.
             </p>
             <p>
-              Weave doesn&rsquo;t sell your information, use it for advertising, or use it to train AI
-              models. Your decisions tune the ranking of your own feed, and no one else&rsquo;s. People at Weave look at account data only to fix a problem you&rsquo;ve reported, to
+              Weavio doesn&rsquo;t sell your information, use it for advertising, or use it to train AI
+              models. Your decisions tune the ranking of your own feed, and no one else&rsquo;s. People at Weavio look at account data only to fix a problem you&rsquo;ve reported, to
               keep the service secure, or when the law requires it.
             </p>
           </Section>
 
-          <Section id="processors" title="Who processes it for Weave">
+          <Section id="processors" title="Who processes it for Weavio">
             <p>
-              Weave relies on these services. Each receives only what its part needs, and handles it under
+              Weavio relies on these services. Each receives only what its part needs, and handles it under
               its own terms and privacy policy.
             </p>
             <List>
@@ -221,12 +221,12 @@ export default function PrivacyPage() {
               </li>
             </List>
             <p>
-              Weave also fetches public job listings from job boards and hiring platforms. Those requests
+              Weavio also fetches public job listings from job boards and hiring platforms. Those requests
               carry nothing about you.
             </p>
           </Section>
 
-          <Section id="keep" title="How long Weave keeps it">
+          <Section id="keep" title="How long Weavio keeps it">
             <p>
               Your information stays until you delete it or your account. The record of actions in the app
               is deleted after 90 days. When you delete your account, everything in it is deleted at once;
@@ -247,27 +247,27 @@ export default function PrivacyPage() {
               <li>
                 For a copy of your information, or anything else about your privacy, write to {reach}.
                 Depending on where you live, the law may give you rights to access, correct, delete or move
-                your information; Weave honors those requests for everyone.
+                your information; Weavio honors those requests for everyone.
               </li>
             </List>
           </Section>
 
           <Section id="security" title="Security">
             <p>
-              Connections to Weave are encrypted. Each account can read only its own data, enforced in the
+              Connections to Weavio are encrypted. Each account can read only its own data, enforced in the
               database itself, and extension tokens are stored only as hashes. No system is perfectly
-              secure, but if something goes wrong that affects your information, Weave will tell you.
+              secure, but if something goes wrong that affects your information, Weavio will tell you.
             </p>
           </Section>
 
           <Section id="children" title="Children">
-            <p>Weave is for people looking for work and isn&rsquo;t meant for anyone under 16.</p>
+            <p>Weavio is for people looking for work and isn&rsquo;t meant for anyone under 16.</p>
           </Section>
 
           <Section id="changes" title="Changes to this policy">
             <p>
-              If this policy changes, the date at the top changes with it. If a change affects what Weave
-              collects or who it shares it with, Weave will tell you in the app before it takes effect.
+              If this policy changes, the date at the top changes with it. If a change affects what Weavio
+              collects or who it shares it with, Weavio will tell you in the app before it takes effect.
             </p>
           </Section>
 

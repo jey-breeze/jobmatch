@@ -7,7 +7,7 @@ import { MSG_TAILOR_START, runTailor, tailorKey, type TailorJob, type TailorStar
 /**
  * Background service worker. Two jobs:
  *
- * - One-click connect: the Weave site's /extension/connect page sends the new
+ * - One-click connect: the Weavio site's /extension/connect page sends the new
  *   token here (the popup is closed by then, so it can't receive it). Chrome
  *   only delivers messages from origins listed in the manifest's
  *   `externally_connectable`, and handleExternalMessage checks the origin again.
@@ -84,7 +84,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         format,
         mode,
         code: 'server',
-        message: 'Weave had a problem tailoring your résumé. Try again in a moment.',
+        message: 'Weavio had a problem tailoring your résumé. Try again in a moment.',
       });
       sendResponse({ ok: false });
     })

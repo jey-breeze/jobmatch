@@ -1,4 +1,4 @@
-// Renders static/icons/icon.svg (the Weave mark, as on the site) to the PNG
+// Renders static/icons/icon.svg (the Weavio mark, as on the site) to the PNG
 // sizes Chrome and the Web Store use, plus the 300px logo Microsoft Edge
 // Add-ons asks for (store/edge-logo-300.png). Run on a Mac with Chrome installed:
 //   node scripts/icons.mjs

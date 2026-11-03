@@ -1,6 +1,6 @@
-# Weave browser extension
+# Weavio browser extension
 
-Saves jobs to Weave from job sites. The plan is in
+Saves jobs to Weavio from job sites. The plan is in
 [`docs/EXTENSION-BUILD-PLAN.md`](../docs/EXTENSION-BUILD-PLAN.md). This folder
 is its own package and is never built or imported by the Next.js app.
 
@@ -9,7 +9,7 @@ is its own package and is never built or imported by the Next.js app.
 ```bash
 cd extension
 npm install
-npm run build        # talks to the deployed Weave
+npm run build        # talks to the deployed Weavio
 npm run build:dev    # talks to http://localhost:3000 (run `npm run dev` at the repo root)
 ```
 
@@ -20,9 +20,9 @@ preview URL. The build writes a ready-to-load extension to `extension/dist/`.
 
 1. Open `chrome://extensions` and turn on **Developer mode** (top right).
 2. Click **Load unpacked** and choose `extension/dist`.
-3. Pin **Weave** from the puzzle-piece menu so it shows in the toolbar.
+3. Pin **Weavio** from the puzzle-piece menu so it shows in the toolbar.
 
-After rebuilding, click the reload arrow on the Weave card in
+After rebuilding, click the reload arrow on the Weavio card in
 `chrome://extensions`.
 
 ## Load it in Edge or Firefox
@@ -41,16 +41,16 @@ Open `about:debugging#/runtime/this-firefox`, **Load Temporary Add-on…**, and
 choose `extension/dist-firefox/manifest.json`. It stays until Firefox
 restarts. Firefox doesn't let a web page message an extension, so there's no
 one-click connect: the popup opens on **Paste a token**, with **Get a token**
-opening Settings → Extension in Weave.
+opening Settings → Extension in Weavio.
 
 ## Connect it to your account
 
-**One click (Chrome, Edge, Brave):** click the Weave toolbar icon, then
-**Connect with Weave**. A Weave tab opens; if you're signed in, click
-**Connect this browser**. Weave creates a token and hands it straight to the
+**One click (Chrome, Edge, Brave):** click the Weavio toolbar icon, then
+**Connect with Weavio**. A Weavio tab opens; if you're signed in, click
+**Connect this browser**. Weavio creates a token and hands it straight to the
 extension — nothing to copy.
 
-**Paste a token (any browser, including Firefox):** in Weave go to
+**Paste a token (any browser, including Firefox):** in Weavio go to
 **Settings → Extension**, create a token, copy it, then in the popup choose
 **Paste a token instead**.
 
@@ -59,9 +59,9 @@ token in Settings disconnects that browser the next time the popup opens.
 
 ### How one-click connect stays safe
 
-- The Weave page only sends a token to extension IDs on the server's allowlist
+- The Weavio page only sends a token to extension IDs on the server's allowlist
   (`src/lib/ext/extension-ids.ts`), never to whatever ID a link asks for.
-- The extension only accepts messages from its Weave origin
+- The extension only accepts messages from its Weavio origin
   (`externally_connectable` plus an explicit origin check in
   `src/messages.ts`), and verifies a token against the API before storing it.
 - If the hand-off fails, the page revokes the token it just created.
@@ -78,7 +78,7 @@ store's ID to `WEAVE_EXTENSION_IDS`.
 
 ## Reading the page
 
-Click the toolbar icon on a job posting and the popup shows what Weave read:
+Click the toolbar icon on a job posting and the popup shows what Weavio read:
 title, employer, location, and an excerpt. Reading uses `activeTab` +
 `scripting`, so the extension can read a page **only** after you click its icon
 on that page — it never sees tabs you didn't point it at.
@@ -91,10 +91,10 @@ read; the popup says so.
 ## Saving a job
 
 Open a posting (Lever, Ashby, Greenhouse, Workday, USAJOBS, or any page with a
-job on it), click the Weave icon, then **Save to Weave**. Weave reads the page on
-its side, saves the job (or finds it, if Weave already has it), and scores it
+job on it), click the Weavio icon, then **Save to Weavio**. Weavio reads the page on
+its side, saves the job (or finds it, if Weavio already has it), and scores it
 against your profile; the popup shows the score. Choose **Saved** or **Applied**
-to put it on your tracker, and **Open in Weave** to land on it in the feed.
+to put it on your tracker, and **Open in Weavio** to land on it in the feed.
 Reopening the popup on the same page later in the session shows it saved.
 
 ## Tailoring a résumé (Pro)
@@ -116,7 +116,7 @@ your own account: `npm run grant-plan -- you@example.com pro` at the repo root.
 ## Filling in an application
 
 On an application form, **Fill in my details** fills the fields it is sure of
-from your application details (Weave, Settings → Applications): name,
+from your application details (Weavio, Settings → Applications): name,
 preferred name, email, phone, where you live, your links, the work
 authorization, sponsorship and relocation questions you answered, and, if you
 asked for it, "I don't wish to answer" on gender, race, veteran and disability
@@ -146,26 +146,26 @@ reachable, so a form embedded from another site needs opening on its own page.
 ## Permissions and privacy
 
 The manifest asks for `activeTab`, `scripting` and `storage`, plus host access
-to the Weave origin only, so installing it shows no warning about reading your
+to the Weavio origin only, so installing it shows no warning about reading your
 data on websites. What each is for, and the store justifications, are in
-`docs/EXTENSION-BUILD-PLAN.md` (Step 4.2). The privacy policy is the Weave
+`docs/EXTENSION-BUILD-PLAN.md` (Step 4.2). The privacy policy is the Weavio
 site's `/privacy`, linked from the popup; change it when the extension starts
 reading or sending something new.
 
-## How it talks to Weave
+## How it talks to Weavio
 
 - The token lives in `chrome.storage.local`, so each browser has its own token
   and its own row in Settings.
 - API calls come from the popup (and later a background script), never from
-  scripts injected into job pages: extension pages can reach the Weave origin
+  scripts injected into job pages: extension pages can reach the Weavio origin
   listed in `host_permissions` without CORS, while injected scripts cannot.
 - Requests send the bearer token and omit cookies, so the extension only ever
   acts as the token's user.
-- Every response carries `X-Weave-Request-Id`, and Weave's log lines for the
+- Every response carries `X-Weave-Request-Id`, and Weavio's log lines for the
   request carry the same id. A server error in the popup ends with
   "(Reference …)" so a report can be matched to its log.
 - Requests are rate-limited per account, per hour: 60 saves, 12 tailors, 120
-  tracker changes, 600 reads (`src/lib/ext/route.ts`). Over the limit, Weave
+  tracker changes, 600 reads (`src/lib/ext/route.ts`). Over the limit, Weavio
   answers 429 with a message saying when to try again, which the popup shows.
 
 ## Preview the popup without Chrome
@@ -182,8 +182,8 @@ can be checked in an ordinary tab. It is only copied into dev builds.
 With `s=connected`, two more parameters pick the rest of the flow:
 - `page=job | text | notjob | restricted`: what the active tab contains.
 - `save=new | existing | noscore | reject | error | limited | expired`: what
-  Save to Weave gets back (a new job; one already on the tracker at
-  Interviewing; a user with no résumé; a page Weave refuses; a server error,
+  Save to Weavio gets back (a new job; one already on the tracker at
+  Interviewing; a user with no résumé; a page Weavio refuses; a server error,
   shown with its reference; the hourly rate limit; a revoked token).
 - `tailor=done | upgrade | no_resume | failed`: what a tailor ends in (the
   harness plays the background worker, with a short wait).

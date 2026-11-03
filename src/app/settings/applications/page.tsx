@@ -8,7 +8,7 @@ import { ApplicationProfileForm } from './ApplicationProfileForm';
 /**
  * Settings → Applications: the details job applications ask for, which the
  * browser extension fills in (extension plan Step 3). Until the user saves,
- * the form starts from a draft of what Weave already knows.
+ * the form starts from a draft of what Weavio already knows.
  */
 export default async function ApplicationSettingsPage() {
   const supabase = await createClient();
@@ -48,7 +48,7 @@ export default async function ApplicationSettingsPage() {
     <div className="space-y-3.5">
       <TrackView event="settings_viewed" props={{ tab: 'applications' }} />
       <p className="m-0 px-[3px] text-[12.5px] text-muted">
-        What job applications ask for. The Weave browser extension fills these in on application
+        What job applications ask for. The Weavio browser extension fills these in on application
         forms for you to check; it never submits anything.
       </p>
       <ApplicationProfileForm initial={initial} isDraft={!saved.data} />

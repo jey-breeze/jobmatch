@@ -9,7 +9,7 @@ reuse the same text, answers and images; what differs for each is at the end
 
 ## Before the first submission
 
-1. **Decide the domain.** The Weave address is built into the extension (its
+1. **Decide the domain.** The Weavio address is built into the extension (its
    API calls and its one host permission). The first package points at
    `https://jobmatch-phi-azure.vercel.app`. Moving to a custom domain later
    means a new version, which Chrome installs for users automatically but
@@ -47,29 +47,29 @@ reuse the same text, answers and images; what differs for each is at the end
 
 ## Store listing tab
 
-**Name:** Weave
+**Name:** Weavio
 
 **Summary** (the manifest description, 116 of 132 characters):
 
-> Save jobs from any career site to Weave, tailor your résumé to each one, and fill in applications with your details.
+> Save jobs from any career site to Weavio, tailor your résumé to each one, and fill in applications with your details.
 
 **Description:**
 
-> Weave brings your whole job search into one place, and this extension brings Weave to every career site.
+> Weavio brings your whole job search into one place, and this extension brings Weavio to every career site.
 >
 > SAVE ANY JOB
-> On a job posting, from Greenhouse, Lever, Ashby, Workday or an employer's own careers page, click Weave. It reads the job, adds it to your Weave feed with a match score against your résumé, and can put it on your application tracker as Saved or Applied.
+> On a job posting, from Greenhouse, Lever, Ashby, Workday or an employer's own careers page, click Weavio. It reads the job, adds it to your Weavio feed with a match score against your résumé, and can put it on your application tracker as Saved or Applied.
 >
-> A RÉSUMÉ FOR THIS JOB (Weave Pro)
-> Weave rewrites your résumé for the role, as a PDF or a Word file, with a light polish or a full rewrite. Attach it to the application in one click, drag it onto the upload box, or download it.
+> A RÉSUMÉ FOR THIS JOB (Weavio Pro)
+> Weavio rewrites your résumé for the role, as a PDF or a Word file, with a light polish or a full rewrite. Attach it to the application in one click, drag it onto the upload box, or download it.
 >
 > FILL IN THE APPLICATION
-> Save your application details in Weave once: name, contact details, where you live, your links and your work eligibility answers. On an application form, click Fill in my details and Weave fills in the fields it's sure of, then shows you what it filled. It never fills passwords, payment details or ID numbers, and it never submits a form: you check it and click submit.
+> Save your application details in Weavio once: name, contact details, where you live, your links and your work eligibility answers. On an application form, click Fill in my details and Weavio fills in the fields it's sure of, then shows you what it filled. It never fills passwords, payment details or ID numbers, and it never submits a form: you check it and click submit.
 >
 > PRIVATE BY DESIGN
-> The extension does nothing on a page until you click its icon there. It can't see your browsing history or other tabs. What it sends to Weave, and why, is in our privacy policy.
+> The extension does nothing on a page until you click its icon there. It can't see your browsing history or other tabs. What it sends to Weavio, and why, is in our privacy policy.
 >
-> You'll need a Weave account (free while in beta). Connect the extension from Weave's settings in one click.
+> You'll need a Weavio account (free while in beta). Connect the extension from Weavio's settings in one click.
 
 **Category:** Productivity › Workflow & Planning
 
@@ -83,14 +83,14 @@ reuse the same text, answers and images; what differs for each is at the end
 | Screenshots, 1280×800 | `screenshot-1-save.png`, `screenshot-2-tailor.png`, `screenshot-3-fill.png` |
 | Small promo tile, 440×280 | `promo-tile-440x280.png` |
 
-**Official URL / homepage:** the Weave site. **Support URL:** the Weave site's
+**Official URL / homepage:** the Weavio site. **Support URL:** the Weavio site's
 `/privacy` (it carries the contact address).
 
 ## Privacy practices tab
 
 **Single purpose:**
 
-> Save jobs from any career site to your Weave job search, and help you apply to them with your tailored résumé and your saved details.
+> Save jobs from any career site to your Weavio job search, and help you apply to them with your tailored résumé and your saved details.
 
 **Permission justifications:**
 
@@ -99,7 +99,7 @@ reuse the same text, answers and images; what differs for each is at the end
 | `activeTab` | Reads the job posting on the tab where the user clicked the extension's icon, and puts their tailored résumé or saved application details on that page, only after that click. |
 | `scripting` | Runs the extension's own bundled scripts (page reader, résumé card, form filler) in the tab the user clicked the icon on. |
 | `storage` | Keeps the user's connection token, and until the browser closes, their tailored résumé file and the jobs they saved this session. |
-| Host permission (the Weave site) | Sends the job the user saves to their Weave account, and gets their tailored résumé and application details from it. |
+| Host permission (the Weavio site) | Sends the job the user saves to their Weavio account, and gets their tailored résumé and application details from it. |
 
 **Are you using remote code?** No. Every script the extension runs is in the
 package.
@@ -107,10 +107,10 @@ package.
 **Data usage** (what the extension handles; tick these):
 
 - **Personally identifiable information**: yes. The user's saved application
-  details (name, email, phone, address fields) are fetched from Weave and typed
+  details (name, email, phone, address fields) are fetched from Weavio and typed
   into a form when they click Fill in my details.
 - **Authentication information**: yes. The connection token that identifies
-  the user to Weave.
+  the user to Weavio.
 - **Location**: yes. The city, region and postal code in their application
   details.
 - **Website content**: yes. The text and job data of a page the user chooses
@@ -122,7 +122,7 @@ package.
 parties; isn't used or transferred for purposes unrelated to the single
 purpose; isn't used to determine creditworthiness or for lending.
 
-**Privacy policy URL:** `https://<the Weave domain>/privacy`
+**Privacy policy URL:** `https://<the Weavio domain>/privacy`
 
 ## Distribution tab
 
@@ -141,7 +141,7 @@ reach: Edge users see it in their own store, and Settings → Extension offers
    **Create new extension**, upload it.
 3. **Availability:** Visibility **Hidden** for testers (installable from its
    link), **Public** later. Markets: all.
-4. **Properties:** Category **Productivity**. Website and support: the Weave
+4. **Properties:** Category **Productivity**. Website and support: the Weavio
    domain.
 5. **Privacy:** the single purpose, permission justifications, remote code
    (**No**) and data usage from [Privacy practices tab](#privacy-practices-tab)
@@ -150,11 +150,11 @@ reach: Edge users see it in their own store, and Settings → Extension offers
    [Store listing tab](#store-listing-tab) (Edge needs at least 250
    characters), the logo `edge-logo-300.png`, the small promotional tile
    `promo-tile-440x280.png`, and the three 1280x800 screenshots.
-7. **Notes for certification:** "Weave is a job-search web app; the
-   extension needs a Weave account. Test account: <email / password for a
-   test account>. Connect via the popup's Connect with Weave, open any job
+7. **Notes for certification:** "Weavio is a job-search web app; the
+   extension needs a Weavio account. Test account: <email / password for a
+   test account>. Connect via the popup's Connect with Weavio, open any job
    posting (for example a boards.greenhouse.io job), and click Save to
-   Weave." Certification can take up to seven business days.
+   Weavio." Certification can take up to seven business days.
 8. **After approval:** add the Edge item's ID to `WEAVE_EXTENSION_IDS` in
    Vercel (comma-separated with the Chrome one), so one-click connect accepts
    the Edge build, and set `EDGE_ADDONS_URL` to the listing URL. Redeploy.
@@ -164,7 +164,7 @@ reach: Edge users see it in their own store, and Settings → Extension offers
 Firefox gets its own build (`npm run package:firefox`): a Firefox manifest,
 Firefox's `browser.*` API, and no one-click connect (Firefox doesn't let a web
 page message an extension), so its popup opens on pasting a token, with a
-button to get one from Weave.
+button to get one from Weavio.
 
 1. **Account:** sign in to the Developer Hub
    (<https://addons.mozilla.org/developers/>) with a Mozilla account. Free.
@@ -181,7 +181,7 @@ button to get one from Weave.
    repository root: `npm ci`. Then `cd extension && npm ci && npm run
    build:firefox`. The output in `extension/dist-firefox` matches the
    submitted package."
-5. **Listing:** name **Weave**; summary (up to 250 characters) from the
+5. **Listing:** name **Weavio**; summary (up to 250 characters) from the
    short description above; the description; category **Search Tools** or
    **Other**; support email and site; privacy policy URL; the three
    screenshots.

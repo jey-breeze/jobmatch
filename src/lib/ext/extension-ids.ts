@@ -1,8 +1,8 @@
 /**
- * The extension IDs the Weave site will hand a token to during one-click
+ * The extension IDs the Weavio site will hand a token to during one-click
  * connect. This allowlist is the security boundary for that flow: the connect
  * page creates a token for the signed-in user, and it must only ever reach
- * Weave's own extension — never another extension that also listens for
+ * Weavio's own extension — never another extension that also listens for
  * messages from this site.
  *
  * The two built-in IDs are pinned by the public keys in extension/keys.json

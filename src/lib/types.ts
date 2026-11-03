@@ -153,7 +153,7 @@ export type ScoreSource = 'llm' | 'heuristic' | 'learned';
 export type FeedStatus = 'pending' | 'save' | 'applied' | 'deny';
 
 /**
- * A posting the user left Weave to apply to and hasn't confirmed yet. Lives in
+ * A posting the user left Weavio to apply to and hasn't confirmed yet. Lives in
  * their browser only (see `lib/apply-check.ts`); nothing is recorded until they
  * answer "Did you apply?".
  */

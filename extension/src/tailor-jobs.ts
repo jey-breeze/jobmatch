@@ -41,7 +41,7 @@ export type TailorJob =
       status: 'failed';
       format: ResumeFormat;
       mode: TailorModeChoice;
-      /** Weave's code (upgrade, no_resume, limit, ...), `auth`, `network`, or `server`. */
+      /** Weavio's code (upgrade, no_resume, limit, ...), `auth`, `network`, or `server`. */
       code: string;
       message: string;
     };
@@ -96,9 +96,9 @@ export interface TailorDeps {
 }
 
 const FAILURE_TEXT: Record<'auth' | 'network' | 'server', string> = {
-  auth: 'This browser was disconnected from Weave. Connect again to tailor.',
-  network: 'Couldn’t reach Weave. Check your connection and try again.',
-  server: 'Weave had a problem tailoring your résumé. Try again in a moment.',
+  auth: 'This browser was disconnected from Weavio. Connect again to tailor.',
+  network: 'Couldn’t reach Weavio. Check your connection and try again.',
+  server: 'Weavio had a problem tailoring your résumé. Try again in a moment.',
 };
 
 /**

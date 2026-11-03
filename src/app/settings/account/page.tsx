@@ -15,7 +15,7 @@ export default async function AccountSettingsPage() {
     <div className="space-y-3.5">
       <TrackView event="settings_viewed" props={{ tab: 'account' }} />
       <p className="m-0 px-[3px] text-[12.5px] text-muted">
-        Signed in as <span className="font-semibold text-foreground">{user.email}</span>. How Weave
+        Signed in as <span className="font-semibold text-foreground">{user.email}</span>. How Weavio
         handles your data is in the{' '}
         <Link href="/privacy" className="font-semibold text-accent-dark hover:underline">
           privacy policy

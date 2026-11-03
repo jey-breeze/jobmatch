@@ -5,7 +5,7 @@
  * that gathers raw material only; this module interprets it. It is pure — no
  * DOM, no Node APIs — so it is unit-tested, and it lives in src/lib so the
  * server can run the same code on the raw payload. That keeps the extension
- * thin: extraction improves by deploying Weave, not by shipping an extension
+ * thin: extraction improves by deploying Weavio, not by shipping an extension
  * update through store review.
  *
  * Preference order:

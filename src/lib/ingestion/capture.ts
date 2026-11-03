@@ -8,7 +8,7 @@
  * exactly like an ingested one.
  *
  * The extension sends the raw page (extension/src/collect.ts). The server runs
- * `interpretPage` on it here, so extraction improves by deploying Weave rather
+ * `interpretPage` on it here, so extraction improves by deploying Weavio rather
  * than by shipping an extension update.
  *
  * LLM use: pages with schema.org JobPosting data are used as is, with no call.

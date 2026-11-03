@@ -4,7 +4,7 @@ import { Baloo_2, Geist_Mono } from "next/font/google";
 import { WebAnalytics } from "@/components/WebAnalytics";
 import "./globals.css";
 
-// Baloo 2 — the rounded, friendly Weave typeface. Loaded in one place and
+// Baloo 2 — the rounded, friendly Weavio typeface. Loaded in one place and
 // referenced via --font-baloo-2 in globals.css, so swapping it later is a
 // one-line change with no component edits.
 const baloo = Baloo_2({
@@ -19,7 +19,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Weave",
+  title: "Weavio",
   description: "Every job source, woven into one feed and scored against what you actually want.",
 };
 

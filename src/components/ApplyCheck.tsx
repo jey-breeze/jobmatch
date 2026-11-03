@@ -17,8 +17,8 @@ import {
 import type { PendingApply } from '@/lib/types';
 
 /**
- * Asks "Did you apply?" about a posting the user left Weave for, when they come
- * back: to this tab, to this window, or to any Weave page later. Yes records the
+ * Asks "Did you apply?" about a posting the user left Weavio for, when they come
+ * back: to this tab, to this window, or to any Weavio page later. Yes records the
  * same `applied` decision the Apply button used to; Not yet records nothing.
  * Lives in the app shell so the answer doesn't depend on which page they land on.
  */
@@ -55,7 +55,7 @@ export function ApplyCheck({ userId }: { userId: string }) {
     const onReturn = () => {
       if (document.visibilityState === 'visible') void check();
     };
-    // Answered in another Weave tab: close this one's copy of the question.
+    // Answered in another Weavio tab: close this one's copy of the question.
     const onStorage = (event: StorageEvent) => {
       if (event.key !== pendingApplyKey(userId)) return;
       const list = readPending(userId);
