@@ -127,7 +127,9 @@ src/
 ## Adding a job source
 
 Adding another Greenhouse/Lever company or another API-key board needs **no
-code** — it is a row in `job_sources`, addable from Settings. Adding a new source
+code** — it is a row in `job_sources`, written with the service role (the worker's
+source registry, or SQL). Users can read sources but not write them; see
+`docs/SECURITY.md`. Adding a new source
 *type* is a 3-step change documented on the `JobSourceAdapter` interface in
 `src/lib/types.ts`. Keep it that way: no adapter-specific branching outside
 `src/lib/ingestion/adapters/`.
