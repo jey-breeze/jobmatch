@@ -195,3 +195,57 @@ describe('one years ask, read two ways', () => {
     expect(rows.map((r) => r.label)).toEqual(['10+ years experience']);
   });
 });
+
+/**
+ * The Pathward card: "Minimum of 8 years relevant experience", read with no
+ * field named, showed "8+ years experience, your résumé shows 9" in green
+ * while the score's experience bar sat at 25. Both now count the same years.
+ */
+describe('years asks that name no field', () => {
+  const candidate = {
+    yearsExperience: 9,
+    educationLevel: 'bachelors',
+    experienceAreas: [
+      { area: 'program_management', years: 3 },
+      { area: 'operations', years: 6 },
+    ],
+    resumeText: '',
+  };
+  const facts = (jobTitle: string) => ({
+    yearsExperienceMin: 8,
+    educationLevel: null,
+    educationEquivalentOk: false,
+    jobTitle,
+  });
+  const relevant = [{ label: '8+ years relevant experience', kind: 'credential' as const, area: null, years: 8 }];
+  const plain = [{ label: '8+ years experience', kind: 'credential' as const, area: null, years: 8 }];
+
+  it("counts only the years in the job title's field, and keeps the posting's wording", () => {
+    const [row] = qualificationRows(facts('Risk Analyst Program Manager (Partner Risk & Analytics)'), candidate, relevant);
+    expect(row).toEqual({
+      label: '8+ years relevant experience',
+      status: 'unmet',
+      reason: 'your résumé shows 3 in program management',
+    });
+  });
+
+  it('is unclear when neither the posting nor the title names a field', () => {
+    const [row] = qualificationRows(facts('Partner Risk Lead'), candidate, relevant);
+    expect(row.status).toBe('unknown');
+  });
+
+  it('counts every year for a plain ask when no field can be found', () => {
+    const [row] = qualificationRows(facts('Partner Risk Lead'), candidate, plain);
+    expect(row).toMatchObject({ status: 'met', reason: 'your résumé shows 9' });
+  });
+
+  it('agrees with the score: a plain ask in a titled field counts that field', () => {
+    const [row] = qualificationRows(facts('Senior Program Manager'), candidate, plain);
+    expect(row).toMatchObject({ status: 'unmet', reason: 'your résumé shows 3 in program management' });
+  });
+
+  it('uses the same rule for the bare number when the posting was not read', () => {
+    const [row] = qualificationRows(facts('Senior Program Manager'), candidate, []);
+    expect(row).toMatchObject({ label: '8+ years experience', status: 'unmet' });
+  });
+});

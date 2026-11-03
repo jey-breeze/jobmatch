@@ -25,6 +25,11 @@ export interface WarmResult {
   skipped: WarmSkip | null;
   /** Set only when something is actually wrong, never when merely capped. */
   error: string | null;
+  /**
+   * Scores that changed in the rescore after reading. When any did, the page
+   * on screen is showing old numbers and old order, and the feed refreshes.
+   */
+  rescored?: number;
 }
 
 /**
@@ -51,7 +56,8 @@ export async function warmPostings(jobIds: string[]): Promise<WarmResult> {
   } = await supabase.auth.getUser();
   if (user && jobIds.length > 0) {
     try {
-      await rescoreMatchesForJobs(supabase, user.id, jobIds.slice(0, 24));
+      const rescored = await rescoreMatchesForJobs(supabase, user.id, jobIds.slice(0, 24));
+      return { ...result, rescored };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(`[synopsis] rescore after read failed: ${message}`);

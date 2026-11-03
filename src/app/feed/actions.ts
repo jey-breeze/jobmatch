@@ -182,6 +182,12 @@ export interface JobDetail {
   synopsis: string | null;
   /** What the posting asks for — not whether this user meets it. */
   requirements: PostingRequirement[];
+  /**
+   * This user's score as stored now. The feed list's copy is read when the
+   * page loads, before background reading may have rescored this job; the
+   * card shows this one so the number and the checklist always match.
+   */
+  score: number | null;
   /** This user's match signals — the "why this matched" bars, chips, deal-breakers. */
   signals: MatchResult['signals'] | null;
   /**
@@ -197,6 +203,7 @@ export interface JobDetail {
 const EMPTY_DETAIL: JobDetail = {
   synopsis: null,
   requirements: [],
+  score: null,
   signals: null,
   verdicts: [],
   facts: null,
@@ -233,7 +240,7 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
     // This user's match signals for the job (scoped by user_id; RLS enforces it).
     supabase
       .from('job_matches')
-      .select('signals')
+      .select('score, signals')
       .eq('user_id', user.id)
       .eq('job_id', jobId)
       .maybeSingle(),
@@ -290,6 +297,7 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
   return {
     synopsis: job?.synopsis ?? null,
     requirements: (job?.requirements as unknown as PostingRequirement[]) ?? [],
+    score: typeof match?.score === 'number' ? match.score : null,
     signals,
     verdicts,
     facts,

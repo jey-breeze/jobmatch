@@ -11,10 +11,17 @@
  * Pure: no I/O, no JSX.
  */
 
-import { AREA_LABELS, yearsToward } from '@/lib/experience-areas';
+import { AREA_LABELS, areaFromTitle, yearsToward, type ExperienceArea } from '@/lib/experience-areas';
 import type { PostingRequirement } from '@/lib/jobs/read-posting';
 import type { RequirementVerdict } from '@/lib/types';
-import { degreeFieldsFrom, degreeRow, isWorkAuthorization, parseDegreeAsk } from './degrees';
+import {
+  candidateDegrees,
+  degreeRow,
+  isWorkAuthorization,
+  parseDegreeAsk,
+  type DegreeComparison,
+  type ResumeDegree,
+} from './degrees';
 
 export type RequirementStatus = 'met' | 'unmet' | 'unknown';
 
@@ -23,6 +30,12 @@ export interface RequirementRow {
   status: RequirementStatus;
   /** Why we said that, in the user's terms. Omitted when it adds nothing. */
   reason?: string;
+  /**
+   * Degree rows only: the posting's ask against the résumé degree it was
+   * judged on, level and specialty separately, so the card can show which
+   * part matched.
+   */
+  degree?: DegreeComparison;
 }
 
 /** What the résumé brings, for comparison. Only the fields requirements read. */
@@ -44,6 +57,11 @@ export interface CandidateProfile {
    * `resumeText` when not given, so callers needn't compute it.
    */
   degreeFields?: string[];
+  /**
+   * The résumé's degrees, each with its level, subject and whether it's
+   * finished. Read from `resumeText` when not given.
+   */
+  degrees?: ResumeDegree[];
 }
 
 /**
@@ -57,6 +75,12 @@ export interface RequirementFacts {
   yearsExperienceMin: number | null;
   employmentType?: string | null;
   sponsorship?: string | null;
+  /**
+   * The job's title. A years ask that names no field is checked against the
+   * field the title points to, the same one the score's experience factor
+   * uses (scopedExperienceFit), so the row and the bar can't disagree.
+   */
+  jobTitle?: string | null;
 }
 
 /**
@@ -75,14 +99,6 @@ export function yearsInArea(
   // cannot disagree about how many years count toward an ask.
   return yearsToward(candidate.experienceAreas, candidate.yearsExperience, area);
 }
-
-const EDUCATION_RANK: Record<string, number> = {
-  highschool: 1,
-  associates: 2,
-  bachelors: 3,
-  masters: 4,
-  phd: 5,
-};
 
 const EDUCATION_LABEL: Record<string, string> = {
   highschool: 'High school',
@@ -115,36 +131,81 @@ function yearsRow(
   }
 
   const asked = facts.yearsExperienceMin;
+  return yearsCheck(`${asked}+ years experience`, asked, null, false, candidate, facts.jobTitle);
+}
+
+/** Words that make a years ask mean "in this kind of work", not "any work". */
+const RELEVANT_YEARS = /\b(relevant|related|similar|applicable|comparable)\b/i;
+
+/**
+ * A years ask checked against the right years.
+ *
+ * The field is the one the posting names, else the one the job title points
+ * to: the same choice the score's experience factor makes, so the row and the
+ * bar agree. "8+ years relevant experience" used to count every year on the
+ * résumé, whatever the work, and showed green beside an experience bar of 25.
+ *
+ * When no field can be found: a "relevant" ask is unclear, since we can't
+ * tell which years count; a plain one counts them all.
+ */
+function yearsCheck(
+  label: string,
+  asked: number,
+  namedArea: string | null,
+  relevant: boolean,
+  candidate: CandidateProfile,
+  jobTitle: string | null | undefined,
+): RequirementRow {
+  const area = namedArea ?? (jobTitle ? areaFromTitle(jobTitle) : null);
+  const areaName = area ? AREA_LABELS[area as ExperienceArea] ?? area : null;
+
+  if (area) {
+    const found = yearsToward(candidate.experienceAreas, candidate.yearsExperience, area);
+    if (found !== null) {
+      return {
+        label,
+        status: found.years >= asked ? 'met' : 'unmet',
+        reason: found.exact
+          ? `your résumé shows ${found.years} in ${areaName}`
+          : `your résumé shows ${found.years} in work related to ${areaName}`,
+      };
+    }
+    // No per-field split on this résumé. A named field or a "relevant" ask
+    // can't be answered; a plain one falls back to the total, as the score does.
+    if (namedArea || relevant) {
+      return { label, status: 'unknown', reason: `we cannot tell how much of your experience is ${areaName}` };
+    }
+  } else if (relevant) {
+    return {
+      label,
+      status: 'unknown',
+      reason: "the posting doesn't say which field, so we can't tell how much of your experience counts",
+    };
+  }
+
   const has = candidate.yearsExperience;
   return {
-    label: `${asked}+ years experience`,
+    label,
     status: has === null ? 'unknown' : has >= asked ? 'met' : 'unmet',
-    reason:
-      has === null
-        ? 'we could not read years of experience from your résumé'
-        : `your résumé shows ${has}`,
+    reason: has === null ? 'we could not read years of experience from your résumé' : `your résumé shows ${has}`,
   };
 }
 
 function educationRow(facts: RequirementFacts, candidate: CandidateProfile): RequirementRow | null {
   if (!facts.educationLevel) return null;
-
-  const asked = EDUCATION_RANK[facts.educationLevel] ?? 0;
-  const has = candidate.educationLevel ? (EDUCATION_RANK[candidate.educationLevel] ?? 0) : 0;
   const label = EDUCATION_LABEL[facts.educationLevel] ?? facts.educationLevel;
-  // "or equivalent experience" means the degree is stated but not a gate, so
-  // falling short of it is not a miss.
-  const met = has >= asked || facts.educationEquivalentOk;
-  return {
-    label: facts.educationEquivalentOk ? `${label} or equivalent` : label,
-    status: has === 0 ? 'unknown' : met ? 'met' : 'unmet',
-    reason:
-      has === 0
-        ? 'no degree found on your résumé'
-        : facts.educationEquivalentOk && has < asked
-          ? 'the posting accepts equivalent experience'
-          : `your résumé shows ${EDUCATION_LABEL[candidate.educationLevel ?? ''] ?? 'a degree'}`,
-  };
+  // The bare level the posting states: no subject to check, but the same
+  // rules as any degree row (finished degrees only, shown against yours).
+  return degreeRow(
+    facts.educationEquivalentOk ? `${label} or equivalent` : label,
+    { level: facts.educationLevel, fields: [], relatedOk: false, equivalentOk: facts.educationEquivalentOk },
+    degreesOf(candidate),
+  );
+}
+
+/** The candidate's degrees, read from the résumé text when not given. */
+function degreesOf(candidate: CandidateProfile): ResumeDegree[] {
+  return candidate.degrees ?? candidateDegrees(candidate.resumeText, candidate.educationLevel);
 }
 
 /**
@@ -197,7 +258,10 @@ export function requirementRows(
     });
   }
 
-  return [...rows, ...extractedRows(extracted, candidate, verdicts, facts.educationEquivalentOk)];
+  return [
+    ...rows,
+    ...extractedRows(extracted, candidate, verdicts, facts.educationEquivalentOk, facts.jobTitle ?? null),
+  ];
 }
 
 /** Whether the posting read found a degree requirement. */
@@ -254,6 +318,7 @@ export function qualificationRows(
     candidate,
     verdicts,
     facts?.educationEquivalentOk ?? false,
+    facts?.jobTitle ?? null,
   );
   return [...rows, ...fromRead];
 }
@@ -278,11 +343,12 @@ function extractedRows(
   candidate: CandidateProfile,
   verdicts: readonly RequirementVerdict[] = [],
   equivalentOk = false,
+  jobTitle: string | null = null,
 ): RequirementRow[] {
   const byLabel = new Map(verdicts.map((v) => [v.label, v]));
   // Read once per call, not per requirement.
-  let fields: string[] | null = candidate.degreeFields ?? null;
-  const degreeFields = (): string[] => (fields ??= degreeFieldsFrom(candidate.resumeText));
+  let degrees: ResumeDegree[] | null = null;
+  const resumeDegrees = (): ResumeDegree[] => (degrees ??= degreesOf(candidate));
   const text = candidate.resumeText?.toLowerCase() ?? '';
   const mentions = (label: string): boolean => {
     if (!text) return false;
@@ -304,28 +370,16 @@ function extractedRows(
 
   return extracted.map((req) => {
     if (req.kind === 'credential' && req.years !== null) {
-      const found = yearsInArea(candidate, req.area);
       const areaName = req.area ? AREA_LABELS[req.area] : null;
+      const relevant = !req.area && RELEVANT_YEARS.test(req.label);
+      // Keep the posting's own words when it said "relevant": the card used
+      // to rewrite "8+ years relevant experience" as "8+ years experience".
       const label = areaName
         ? `${req.years}+ years in ${areaName}`
-        : `${req.years}+ years experience`;
-
-      if (found === null) {
-        return {
-          label,
-          status: 'unknown' as const,
-          reason: areaName
-            ? `we cannot tell how much of your experience is ${areaName}`
-            : 'we could not read years of experience from your résumé',
-        };
-      }
-      return {
-        label,
-        status: found.years >= req.years ? ('met' as const) : ('unmet' as const),
-        reason: found.exact
-          ? `your résumé shows ${found.years}`
-          : `your résumé shows ${found.years} in related work`,
-      };
+        : relevant
+          ? req.label
+          : `${req.years}+ years experience`;
+      return yearsCheck(label, req.years, req.area, relevant, candidate, jobTitle);
     }
 
     const verdict = byLabel.get(req.label);
@@ -335,9 +389,9 @@ function extractedRows(
     // since a quoted line can't overrule what the degree is actually in.
     const ask = parseDegreeAsk(req.label);
     if (ask) {
-      const have = degreeFields();
+      const have = resumeDegrees();
       if (have.length === 0 && verdict) return verdictRow(req, verdict);
-      return degreeRow(req.label, ask, candidate.educationLevel, have, equivalentOk);
+      return degreeRow(req.label, ask, have, equivalentOk);
     }
 
     if (verdict) return verdictRow(req, verdict);

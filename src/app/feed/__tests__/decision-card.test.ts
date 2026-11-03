@@ -117,12 +117,13 @@ describe('requirementRows', () => {
     expect(row).toMatchObject({ status: 'met', reason: 'your résumé shows 8' });
   });
 
-  it('treats "or equivalent" as satisfiable without the degree', () => {
+  it('treats "or equivalent" as unclear without the degree, not as a miss and not as met', () => {
     const [row] = requirementRows(
       facts({ educationLevel: 'masters', educationEquivalentOk: true }),
       candidate,
     );
-    expect(row.status).toBe('met');
+    // Experience can stand in, but nothing on the résumé proves it does.
+    expect(row.status).toBe('unknown');
     expect(row.label).toBe("Master's or equivalent");
   });
 
@@ -237,7 +238,7 @@ describe('requirements extracted from the description', () => {
       { label: '6+ years in finance', kind: 'credential', area: 'finance', years: 6 },
     ]);
     expect(row.status).toBe('unmet');
-    expect(row.reason).toBe('your résumé shows 3');
+    expect(row.reason).toBe('your résumé shows 3 in finance');
   });
 
   it('still meets an unscoped years bar on the career total', () => {
@@ -252,7 +253,7 @@ describe('requirements extracted from the description', () => {
       { label: '3+ years in accounting', kind: 'credential', area: 'accounting', years: 3 },
     ]);
     expect(row.status).toBe('met');
-    expect(row.reason).toBe('your résumé shows 3 in related work');
+    expect(row.reason).toBe('your résumé shows 3 in work related to accounting');
   });
 
   it('admits when it cannot attribute the years at all', () => {
