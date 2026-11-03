@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Baloo_2, Geist_Mono } from "next/font/google";
+import { WebAnalytics } from "@/components/WebAnalytics";
 import "./globals.css";
 
 // Baloo 2 — the rounded, friendly Weave typeface. Loaded in one place and
@@ -36,7 +37,10 @@ export default async function RootLayout({
       data-theme={theme}
       className={`${baloo.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {children}
+        <WebAnalytics />
+      </body>
     </html>
   );
 }

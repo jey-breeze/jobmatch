@@ -7,7 +7,7 @@
 export const OPERATORS = 'Jesse Briggs and James Boatman';
 
 /** When the policy last changed; update it with any change to the page. */
-export const PRIVACY_UPDATED = 'November 1, 2026';
+export const PRIVACY_UPDATED = 'November 3, 2026';
 
 /**
  * Where privacy requests go: the `PRIVACY_CONTACT_EMAIL` environment variable,

@@ -113,6 +113,13 @@ export default function PrivacyPage() {
               cap costs and stop abuse.
             </p>
             <p>
+              <span className="font-semibold">Page visits.</span> Weave counts visits to its pages with
+              Vercel Web Analytics: the page&rsquo;s address (without anything after a ? or #), the site
+              that sent you, your country, and your browser, operating system and device type. It uses no
+              cookies and isn&rsquo;t tied to your account. Vercel tells visits apart with a code made
+              from your connection that it discards within a day.
+            </p>
+            <p>
               <span className="font-semibold">Cookies.</span> Weave sets cookies to keep you signed in
               and to remember your light or dark theme and your time zone. There are no advertising or
               third-party analytics cookies.
@@ -195,7 +202,7 @@ export default function PrivacyPage() {
               </li>
               <li>
                 <span className="font-semibold">Vercel</span>: hosts the website and the extension&rsquo;s
-                API, and keeps short-lived request logs.
+                API, keeps short-lived request logs, and counts page visits.
               </li>
               <li>
                 <span className="font-semibold">Anthropic</span> (Claude): reads résumés, scores and
@@ -222,6 +229,8 @@ export default function PrivacyPage() {
               Your information stays until you delete it or your account. The record of actions in the app
               is deleted after 90 days. When you delete your account, everything in it is deleted at once;
               copies in database backups are gone within 7 days, and request logs expire on their own.
+              Page visit counts aren&rsquo;t tied to your account, so there is nothing of yours in them to
+              delete.
             </p>
           </Section>
 

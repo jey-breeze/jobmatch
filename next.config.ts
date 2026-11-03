@@ -27,6 +27,9 @@ import type { NextConfig } from "next";
  *   - media-src 'self' blob: data: so the interviewer's synthesized audio can
  *     play from a blob URL built in the browser.
  *   - fonts.googleapis.com / fonts.gstatic.com for Baloo 2.
+ *   - Vercel Web Analytics loads from and reports to this app's own
+ *     /_vercel/insights in production, so 'self' covers it. Only the dev
+ *     server pulls its debug script from va.vercel-scripts.com.
  */
 const supabaseOrigin = (() => {
   try {
@@ -54,7 +57,7 @@ const csp = [
   "object-src 'none'",
   "frame-ancestors 'none'",
   "form-action 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+  `script-src 'self' 'unsafe-inline' 'unsafe-eval'${isDev ? " https://va.vercel-scripts.com" : ""}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https:",
