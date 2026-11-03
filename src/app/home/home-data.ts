@@ -89,11 +89,15 @@ export function showToolkit(lifecycle: Lifecycle, daysSinceOnboarding: number | 
 
 export interface QueueCopy {
   headline: string;
-  body: string;
+  /** Null when the headline says it all. */
+  body: string | null;
 }
 
 /**
  * The queue's headline and body.
+ *
+ * Once the user is active, the headline carries the count and the top score
+ * in one line, and the body only appears when it has something to add.
  *
  * The body tells the truth about decline. Scores fall as a user works through
  * their matches — the strong ones go first — so a page that stayed upbeat
@@ -113,29 +117,31 @@ export function queueCopy(
   if (lifecycle === 'day_one') {
     return {
       headline: `Your first ${queued} roles`,
-      body: 'Ranked best-first. Save the ones worth a look, deny the rest — about two minutes. Every decision sharpens what we show you tomorrow.',
+      body: 'Ranked best-first. Save the ones worth a look, deny the rest. It takes about two minutes, and every decision sharpens what we show you tomorrow.',
     };
   }
 
-  const headline = `${queued} roles, best first`;
+  const roles = `${queued} ${queued === 1 ? 'role' : 'roles'}`;
 
   if (topScore === null) {
-    return { headline, body: 'Ranked best-first. Save the ones worth a look, deny the rest.' };
+    return {
+      headline: `${roles}, best first`,
+      body: 'Ranked best-first. Save the ones worth a look, deny the rest.',
+    };
   }
+
+  const headline = `${roles}, your best match is ${topScore}%`;
 
   // Below this the pile has genuinely thinned, and saying so is more useful
   // than encouragement the scores contradict.
   if (topScore < 70) {
     return {
       headline,
-      body: `Top score today is ${topScore}. You've reviewed ${reviewedTotal} roles — the strong ones are getting rarer, so it may be worth widening your titles or locations.`,
+      body: `You've reviewed ${reviewedTotal} roles, and the strong ones are getting rarer. It may be worth widening your titles or locations.`,
     };
   }
 
-  return {
-    headline,
-    body: `Top score today is ${topScore}. Your strongest matches thin out as you work down the list — that's expected.`,
-  };
+  return { headline, body: null };
 }
 
 /**

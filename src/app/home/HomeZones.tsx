@@ -57,9 +57,11 @@ export function TodaysQueue({
             <h3 className="m-0 mb-[5px] text-[19px] font-bold tracking-[-0.01em]">
               {copy.headline}
             </h3>
-            <p className="m-0 text-[13px] leading-[1.5] text-muted [text-wrap:pretty]">
-              {copy.body}
-            </p>
+            {copy.body ? (
+              <p className="m-0 text-[13px] leading-[1.5] text-muted [text-wrap:pretty]">
+                {copy.body}
+              </p>
+            ) : null}
             <Link
               href="/feed"
               className="mt-3.5 hidden rounded-[11px] bg-accent-strong px-[18px] py-2.5 text-[13.5px] font-bold text-accent-fg transition-colors duration-140 hover:bg-accent-dark active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground sm:inline-block"
