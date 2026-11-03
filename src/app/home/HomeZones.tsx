@@ -136,6 +136,39 @@ export function YourSearch({ counts }: { counts: HomeData['counts'] }) {
   );
 }
 
+const TOOLKIT: { href: string; name: string; does: string }[] = [
+  { href: '/feed', name: 'Feed', does: 'Jobs scored against your résumé. Open one to see which requirements you meet and which you don\u2019t.' },
+  { href: '/studio/resume', name: 'Resume Builder', does: 'A version of your résumé tailored to one saved job. Your original isn\u2019t changed.' },
+  { href: '/studio/cover-letter', name: 'Cover Letter Builder', does: 'Three cover letters for one saved job, in different styles. Pick one and download it.' },
+  { href: '/studio/coach', name: 'Interview Coach', does: 'Practice questions built from the job\u2019s gaps, with feedback on each answer.' },
+  { href: '/tracker', name: 'Tracker', does: 'Every application in one place, with what\u2019s due next.' },
+];
+
+/**
+ * "Your toolkit": one line on what each tool does, and a link to it, for a
+ * new user's first week (showToolkit). Plain links, no overlay, nothing that
+ * can sit on top of the page.
+ */
+export function YourToolkit() {
+  return (
+    <ZoneBubble label="Your toolkit" quiet>
+      <ul className="m-0 grid list-none gap-[9px] p-0 md:grid-cols-2">
+        {TOOLKIT.map((t) => (
+          <li key={t.href}>
+            <Link
+              href={t.href}
+              className="block h-full rounded-[11px] border border-border bg-surface px-[15px] py-[12px] transition-colors duration-140 hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+            >
+              <b className="block text-[13.5px] font-bold text-foreground">{t.name} →</b>
+              <span className="mt-[3px] block text-[12.5px] leading-[1.5] text-muted">{t.does}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </ZoneBubble>
+  );
+}
+
 /** Day 1's forward-looking bubble, in place of Needs you and Your search. */
 export function WhatHappensNext() {
   return (
