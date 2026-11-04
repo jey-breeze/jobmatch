@@ -34,6 +34,7 @@ import {
 import { scoreJobWithLlm } from './llm';
 import { claimLlmCalls, LLM_SCORE_TOP_N } from './llmBudget';
 import { mergeSignal, readOverrides } from '@/lib/resume/signal-merge';
+import { placeFit } from '@/lib/location/place';
 
 export const MAX_LEARNED_BLEND = 0.8;
 /** Highest score a job in another country can show: below "Good" (60), so it reads as Low. */
@@ -431,6 +432,48 @@ export function titleTerms(targetTitles: string[]): string[] {
 }
 
 /**
+ * How far past `limit` a scoring run looks for jobs in the user's places.
+ * The picker returns the newest title matches from everywhere, so without
+ * looking ahead a San Francisco user's run went to whichever cities posted
+ * most recently, and the feed's location filter then hid most of them.
+ */
+const PLACE_LOOKAHEAD = 3;
+
+/**
+ * The jobs to score this run, in the user's places first.
+ *
+ * Jobs in their places (or remote, when they accept it) come first, then
+ * those whose location can't be told, then the rest, each group keeping the
+ * picker's newest first order. The run still fills up to `limit`, so jobs
+ * elsewhere keep getting scored and the picker keeps moving through the
+ * backlog instead of returning the same leftovers every night.
+ */
+export function pickByPlace<J extends { location: string | null; remote_mode: string | null }>(
+  jobs: readonly J[],
+  matchProfile: MatchProfile,
+  limit: number,
+): J[] {
+  const rank = { match: 0, any: 0, unclear: 1, outside: 2 } as const;
+  return jobs
+    .map((job, i) => ({
+      job,
+      i,
+      r: rank[
+        placeFit({
+          location: job.location,
+          remoteMode: job.remote_mode,
+          wanted: matchProfile.profile.locations,
+          remoteModes: matchProfile.profile.remote_modes,
+          abroad: jobIsAbroad(job, matchProfile),
+        })
+      ],
+    }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .slice(0, limit)
+    .map((x) => x.job);
+}
+
+/**
  * Score every job this user has no `job_matches` row for yet.
  * Uses the LLM for cold start when a key is configured, else the heuristic.
  */
@@ -452,13 +495,18 @@ export async function scoreNewJobsForUser(
   // rows, so past that the run re-scored jobs they already had and their feed
   // stopped filling. Captured jobs (CAPTURED_ORIGIN) are left out there too;
   // the capture route scores them for their owner alone.
-  const { data: pending, error: pickError } = await supabase.rpc('unscored_jobs_for_user', {
+  //
+  // With places chosen, it reads further ahead and scores jobs in those
+  // places first (pickByPlace).
+  const hasPlaces = matchProfile.profile.locations.length > 0;
+  const { data: picked, error: pickError } = await supabase.rpc('unscored_jobs_for_user', {
     p_user_id: userId,
     p_title_terms: titleTerms(matchProfile.profile.target_titles ?? []),
-    p_limit: limit,
+    p_limit: hasPlaces ? Math.min(limit * PLACE_LOOKAHEAD, 1000) : limit,
   });
   if (pickError) throw new Error(`Failed to pick jobs to score: ${pickError.message}`);
-  if (!pending || pending.length === 0) return 0;
+  if (!picked || picked.length === 0) return 0;
+  const pending = hasPlaces ? pickByPlace(picked, matchProfile, limit) : picked;
 
   const verdicts = await loadVerdicts(
     supabase,

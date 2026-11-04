@@ -37,4 +37,12 @@ describe('feedHref — paging', () => {
       feedHref(base, { q: '', minScore: 0, remote: '', source: '', country: '' }),
     ).toBe('/feed?tab=saved');
   });
+
+  it('keeps the every location switch, and drops it when off', () => {
+    expect(parseFeedQuery({ where: 'all' }).where).toBe('all');
+    expect(parseFeedQuery({ where: 'nonsense' }).where).toBe('mine');
+    expect(parseFeedQuery({}).where).toBe('mine');
+    expect(feedHref(base, { where: 'all' })).toBe('/feed?tab=saved&q=eng&where=all');
+    expect(feedHref({ ...base, where: 'all' }, { where: 'mine' })).toBe('/feed?tab=saved&q=eng');
+  });
 });

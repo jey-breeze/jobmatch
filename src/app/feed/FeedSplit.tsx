@@ -154,8 +154,18 @@ function FeedRow({
   const isNew = isNewToday(group.first_seen_at, today);
 
   // One meta line: company · pay · location. "No pay posted" is first-class,
-  // not a gap. Location drops in the compact split view.
-  const meta = [group.company, pay, compact ? null : group.location].filter(Boolean).join(' · ');
+  // not a gap. Location drops in the compact split view, but a note that it
+  // isn't one of their places, or can't be told, stays.
+  const placeNote =
+    group.place_fit === 'outside' ? 'not in your locations' : group.place_fit === 'unclear' ? 'location unclear' : null;
+  const where = compact
+    ? placeNote
+    : group.location
+      ? placeNote
+        ? `${group.location} (${placeNote})`
+        : group.location
+      : placeNote;
+  const meta = [group.company, pay, where].filter(Boolean).join(' · ');
 
   return (
     <button

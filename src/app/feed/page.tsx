@@ -8,6 +8,8 @@ import type { FeedItem, ResumeSignal } from '@/lib/types';
 import { parseCountry } from './country';
 import { FeedToolbar } from './FeedToolbar';
 import { FeedCountLine } from './FeedCountLine';
+import { FeedPlaceLine } from './FeedPlaceLine';
+import { hiddenByPlace, jobPlaceFit, placePrefs } from '@/lib/location/feed-places';
 import { FeedFilterBar } from './FeedFilterBar';
 import { applyFilters, facetCounts, removableFilters } from './filters';
 import { FeedTabs } from './FeedTabs';
@@ -72,7 +74,7 @@ export default async function FeedPage({
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle(),
-    supabase.from('profiles').select('resume_overrides').eq('id', user.id).maybeSingle(),
+    supabase.from('profiles').select('resume_overrides, locations, remote_modes').eq('id', user.id).maybeSingle(),
     // "Will you need visa sponsorship?" from Settings → Applications, for the
     // card's sponsorship row. One boolean, scoped to this user.
     supabase.from('application_profiles').select('needs_sponsorship').eq('user_id', user.id).maybeSingle(),
@@ -130,9 +132,21 @@ export default async function FeedPage({
     );
   }
 
-  const allItems = ((feedRows ?? []) as FeedListRow[])
+  // Where each job stands against the places they chose, read the same way
+  // the score's location factor reads it. The inbox hides jobs somewhere
+  // else unless they switch to every location (?where=all).
+  const prefs = placePrefs(profileRow?.locations, profileRow?.remote_modes, signal.location);
+  const showAllPlaces = query.where === 'all';
+  const everyItem = ((feedRows ?? []) as FeedListRow[])
     .map(mapFeedRow)
-    .filter((item) => item !== null);
+    .filter((item) => item !== null)
+    .map((item) => ({ ...item, place_fit: jobPlaceFit(item, prefs) }));
+  // A link to one job (Home's queue, the extension's Open in Weavio) still
+  // opens it, wherever it is.
+  const allItems = everyItem.filter(
+    (item) => item.job_id === openJobId || !hiddenByPlace(item.status, item.place_fit, showAllPlaces),
+  );
+  const hiddenByPlaceCount = everyItem.filter((item) => hiddenByPlace(item.status, item.place_fit, false)).length;
 
   // Per-status tallies, folded into the four tab counts.
   const byStatus: Record<string, number> = {};
@@ -212,7 +226,16 @@ export default async function FeedPage({
         />
       ) : null}
 
-      {allItems.length === 0 ? (
+      {query.tab === 'inbox' ? (
+        <FeedPlaceLine
+          query={query}
+          places={prefs.locations}
+          remote={prefs.remoteModes.length === 0 || prefs.remoteModes.includes('remote')}
+          hidden={hiddenByPlaceCount}
+        />
+      ) : null}
+
+      {everyItem.length === 0 ? (
         <NoJobsIngestedYet />
       ) : statusItems.length === 0 ? (
         <EmptyTabState tab={query.tab} />

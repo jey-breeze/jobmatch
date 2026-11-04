@@ -73,6 +73,13 @@ describe('whereTile', () => {
   it('says so when the posting states neither', () => {
     expect(whereTile(null, null)).toMatchObject({ value: 'Not stated', missing: true });
   });
+
+  it('labels a place that is not one of theirs, or cannot be told', () => {
+    expect(whereTile('Boston, MA', 'onsite', 'outside').label).toBe('Not your location');
+    expect(whereTile('United States', 'onsite', 'unclear').label).toBe('Where · unclear');
+    expect(whereTile('San Francisco, CA', 'onsite', 'match').label).toBe('Where');
+    expect(whereTile(null, null, 'unclear').label).toBe('Where');
+  });
 });
 
 describe('levelTile', () => {

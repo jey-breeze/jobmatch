@@ -559,6 +559,13 @@ export interface MatchResult {
 
 // ---------------------------------------------------------------- feed
 
+/**
+ * How a job's location stands against the places a user chose
+ * (src/lib/location/place.ts): one of theirs, somewhere else, not stated
+ * clearly enough to tell, or no places chosen.
+ */
+export type PlaceFit = 'match' | 'outside' | 'unclear' | 'any';
+
 export interface FeedItem {
   job_id: string;
   title: string;
@@ -581,6 +588,8 @@ export interface FeedItem {
   scored_by: ScoreSource;
   scored_at: string;
   status: FeedStatus;
+  /** Set by the feed page from the user's places; absent where not computed. */
+  place_fit?: PlaceFit;
 }
 
 // ---------------------------------------------------------------- interview coach

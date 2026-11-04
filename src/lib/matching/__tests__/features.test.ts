@@ -156,6 +156,36 @@ describe('extractFeatures', () => {
     expect(unrelated.title_match).toBeLessThan(0.2);
   });
 
+  describe('location, read as places', () => {
+    const sfProfile: MatchProfile = {
+      profile: makeProfile({ locations: ['San Francisco, CA'], remote_modes: ['onsite', 'hybrid'] }),
+      resume: null,
+    };
+
+    it('gives full location credit in their city however it is spelled', () => {
+      const f = extractFeatures(makeJob({ location: 'San Francisco, California, USA', remote_mode: 'onsite' }), sfProfile);
+      expect(f.location_match).toBe(1);
+      expect(f.remote_match).toBe(1);
+    });
+
+    it('gives none to an office in another city, and less work mode credit', () => {
+      const f = extractFeatures(makeJob({ location: 'Boston, Massachusetts, USA', remote_mode: 'hybrid' }), sfProfile);
+      expect(f.location_match).toBe(0);
+      expect(f.remote_match).toBe(0.25);
+    });
+
+    it('stays neutral when the posting names no place', () => {
+      const f = extractFeatures(makeJob({ location: 'United States', remote_mode: 'onsite' }), sfProfile);
+      expect(f.location_match).toBe(0.5);
+      expect(f.remote_match).toBe(1);
+    });
+
+    it('counts the Bay Area for San Francisco', () => {
+      const f = extractFeatures(makeJob({ location: 'SF Bay Area', remote_mode: 'hybrid' }), sfProfile);
+      expect(f.location_match).toBe(1);
+    });
+  });
+
   it('penalises a work mode the user did not ask for', () => {
     const onsite = extractFeatures(makeJob({ remote_mode: 'onsite' }), profile);
     expect(onsite.remote_match).toBeLessThan(0.2);

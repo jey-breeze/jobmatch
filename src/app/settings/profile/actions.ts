@@ -4,7 +4,9 @@ import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { resetLearning } from '@/lib/matching/learning';
-import { rescoreExistingMatches } from '@/lib/matching/score';
+import { rescoreExistingMatches, scoreNewJobsForUser } from '@/lib/matching/score';
+import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
+import { samePlaces } from '@/lib/location/feed-places';
 import {
   COMPANY_SIZES,
   DEALBREAKERS,
@@ -45,7 +47,10 @@ export interface SaveProfileResult {
   error: string | null;
   /** Matches rescored. Zero on failure. */
   rescored: number;
+  /** New jobs scored because the places changed. Zero when they didn't. */
+  added?: number;
 }
+
 
 /**
  * Saves the profile and rescores every stored match.
@@ -70,6 +75,14 @@ export async function saveProfile(values: unknown): Promise<SaveProfileResult> {
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? 'Invalid profile data.', rescored: 0 };
   }
+
+  // The places before the save, so a change to them can fill the feed with
+  // jobs there now rather than after the nightly run.
+  const { data: before } = await supabase
+    .from('profiles')
+    .select('locations, remote_modes')
+    .eq('id', user.id)
+    .maybeSingle();
 
   const { error } = await supabase
     .from('profiles')
@@ -98,6 +111,20 @@ export async function saveProfile(values: unknown): Promise<SaveProfileResult> {
     console.error(`[profile] rescore after save failed: ${rescoreError}`);
   }
 
+  // New places: score unscored jobs, in those places first (pickByPlace).
+  // The feed hides jobs elsewhere, so without this a move from Boston to San
+  // Francisco would show an almost empty inbox until the next night. A
+  // failure here is logged and leaves the save standing; the nightly run and
+  // the feed's Refresh both fill it later.
+  let added = 0;
+  if (!samePlaces(before, parsed.data) && hasServiceRole()) {
+    try {
+      added = await scoreNewJobsForUser(createServiceClient(), user.id, { useLlm: false, limit: 100 });
+    } catch (err) {
+      console.error(`[profile] scoring jobs in new places failed: ${err instanceof Error ? err.message : err}`);
+    }
+  }
+
   revalidatePath('/settings/profile');
   revalidatePath('/feed');
   revalidatePath('/home');
@@ -111,7 +138,7 @@ export async function saveProfile(values: unknown): Promise<SaveProfileResult> {
     };
   }
 
-  return { error: null, rescored };
+  return { error: null, rescored, added };
 }
 
 /**
