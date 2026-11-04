@@ -19,7 +19,7 @@ export default async function ApplicationSettingsPage() {
 
   const [saved, profile, resume] = await Promise.all([
     supabase.from('application_profiles').select('*').eq('user_id', user.id).maybeSingle(),
-    supabase.from('profiles').select('full_name, email').eq('id', user.id).maybeSingle(),
+    supabase.from('profiles').select('full_name, email, dealbreakers').eq('id', user.id).maybeSingle(),
     supabase
       .from('resumes')
       .select('raw_text')
@@ -51,7 +51,11 @@ export default async function ApplicationSettingsPage() {
         What job applications ask for. The Weavio browser extension fills these in on application
         forms for you to check; it never submits anything.
       </p>
-      <ApplicationProfileForm initial={initial} isDraft={!saved.data} />
+      <ApplicationProfileForm
+        initial={initial}
+        isDraft={!saved.data}
+        sponsorshipDealbreakerOn={(profile.data?.dealbreakers ?? []).includes('no_sponsorship')}
+      />
     </div>
   );
 }

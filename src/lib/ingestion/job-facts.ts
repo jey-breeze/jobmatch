@@ -21,6 +21,7 @@
 import { inferJobSeniority } from '@/lib/matching/features';
 import { EDUCATION_RANK, degreeMentions, type EducationLevel } from '@/lib/education';
 import type { SeniorityLevel } from '@/lib/types';
+import { NO_SPONSORSHIP_RE, SPONSORSHIP_OFFERED_RE } from '@/lib/matching/sponsorship';
 
 export { EDUCATION_LEVELS, type EducationLevel } from '@/lib/education';
 
@@ -219,11 +220,8 @@ export function extractYearsExperience(text: string): number | null {
 
 // ---------------------------------------------------------------- sponsorship
 
-const NO_SPONSORSHIP_RE =
-  /\b(unable\s+to\s+sponsor|cannot\s+sponsor|not\s+(?:be\s+)?(?:able\s+to\s+)?sponsor|no\s+(?:visa\s+)?sponsorship|sponsorship\s+is\s+not\s+available|do(?:es)?\s+not\s+(?:offer|provide)\s+sponsorship|without\s+sponsorship)\b/i;
-
-const SPONSORSHIP_OFFERED_RE =
-  /\b(sponsorship\s+(?:is\s+)?available|will\s+sponsor|we\s+sponsor|visa\s+sponsorship\s+(?:is\s+)?(?:offered|provided|available)|offer\s+(?:visa\s+)?sponsorship|happy\s+to\s+sponsor)\b/i;
+// The patterns live in matching/sponsorship.ts, shared with the deal breaker
+// so the two can't disagree about the same posting.
 
 export function extractSponsorship(text: string): Sponsorship {
   if (!text) return 'unstated';

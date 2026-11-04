@@ -13,6 +13,7 @@ import { namedSkills, skillsCoverageScore } from './skills';
 import { parseCountry } from '@/lib/location/country';
 import { qualificationRows, requirementsFit, type RequirementRow } from './requirements';
 import { degreesFrom, highestCompletedLevel } from './degrees';
+import { NO_SPONSORSHIP_RE } from './sponsorship';
 import {
   DEALBREAKERS,
   SENIORITY_RANK,
@@ -152,7 +153,9 @@ const DEALBREAKER_PATTERNS: Record<Dealbreaker, RegExp> = {
   travel: /\b(travel\s+(?:up\s+to\s+)?\d{1,3}\s*%|willing(?:ness)?\s+to\s+travel|frequent\s+travel|travel\s+required)\b/i,
   on_call: /\b(on[-\s]?call|pager\s+duty|24\/7\s+rotation)\b/i,
   onsite_required: /\b(on[-\s]?site\s+(?:only|required)|in[-\s]?office\s+(?:\d+\s+days|required)|must\s+(?:be|work)\s+(?:on[-\s]?site|in\s+office)|no\s+remote)\b/i,
-  no_sponsorship: /\b(unable\s+to\s+sponsor|cannot\s+sponsor|no\s+(?:visa\s+)?sponsorship|sponsorship\s+is\s+not\s+available|without\s+sponsorship)\b/i,
+  // Shared with the posting reader (sponsorship.ts), so the deal breaker
+  // fires on exactly the postings tagged as not offering sponsorship.
+  no_sponsorship: NO_SPONSORSHIP_RE,
   contract_only: /\b(contract(?:or)?\s+(?:position|role|only)|1099|fixed[-\s]term|temporary\s+(?:position|contract))\b/i,
   security_clearance: /\b(security\s+clearance|ts\/sci|top\s+secret|secret\s+clearance|public\s+trust)\b/i,
   // "unpaid" was previously an unqualified alternative, which fired on any

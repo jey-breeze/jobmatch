@@ -97,7 +97,10 @@ export default function PrivacyPage() {
               <li>
                 Your application details, for filling in forms: name, preferred name, pronouns, email,
                 phone, city, region, country, postal code, profile links, and your answers on work
-                authorization, sponsorship and relocation. Weavio doesn&rsquo;t store answers to
+                authorization, sponsorship and relocation. Your sponsorship answer is also used to mark,
+                on your own job cards, whether each posting sponsors visas. Weavio doesn&rsquo;t send it to
+                an AI service; it leaves your account only when the extension fills it in on an
+                application form you&rsquo;re completing. Weavio doesn&rsquo;t store answers to
                 voluntary questions about gender, race, veteran status or disability; it only
                 remembers whether you want &ldquo;I don&rsquo;t wish to answer&rdquo; chosen for you.
               </li>

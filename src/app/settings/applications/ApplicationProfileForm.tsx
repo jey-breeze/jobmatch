@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import Link from 'next/link';
 import { Alert } from '@/components/ui';
 import { ZoneBubble } from '@/components/ZoneBubble';
 import { SaveBar } from '@/components/form/SaveBar';
@@ -18,7 +19,16 @@ type AnswerKey = 'work_authorized' | 'needs_sponsorship' | 'willing_to_relocate'
  * pre-filled from the account and the résumé, and says so, so saving it is a
  * deliberate check rather than a surprise.
  */
-export function ApplicationProfileForm({ initial, isDraft }: { initial: ApplicationProfile; isDraft: boolean }) {
+export function ApplicationProfileForm({
+  initial,
+  isDraft,
+  sponsorshipDealbreakerOn = false,
+}: {
+  initial: ApplicationProfile;
+  isDraft: boolean;
+  /** Whether "No visa sponsorship" is already on in Settings → Profile. */
+  sponsorshipDealbreakerOn?: boolean;
+}) {
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(initial);
   const [draftUnsaved, setDraftUnsaved] = useState(isDraft);
@@ -131,6 +141,21 @@ export function ApplicationProfileForm({ initial, isDraft }: { initial: Applicat
           <div className="space-y-3">
             {answer('work_authorized', 'Are you legally authorized to work in the country of the jobs you apply to?')}
             {answer('needs_sponsorship', 'Will you now or in the future need visa sponsorship?')}
+            {draft.needs_sponsorship === true ? (
+              <p className="m-0 rounded-[9px] border border-border bg-background px-3 py-2 text-[12px] leading-[1.5] text-muted">
+                Each job card in your feed will show whether the posting offers sponsorship, refuses it,
+                or doesn&rsquo;t say.
+                {sponsorshipDealbreakerOn ? null : (
+                  <>
+                    {' '}To push down jobs that say they don&rsquo;t sponsor, turn on the{' '}
+                    <Link href="/settings/profile" className="font-semibold text-accent-dark hover:underline">
+                      &ldquo;No visa sponsorship&rdquo; deal-breaker
+                    </Link>
+                    .
+                  </>
+                )}
+              </p>
+            ) : null}
             {answer('willing_to_relocate', 'Are you willing to relocate?')}
           </div>
           <p className="m-0 mt-3 text-[11.5px] text-muted">

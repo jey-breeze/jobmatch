@@ -303,6 +303,19 @@ describe('detectDealbreakers', () => {
     expect(hits).toContain('security_clearance');
     expect(hits).toContain('no_sponsorship');
   });
+
+  it('fires the sponsorship deal breaker on every phrasing the posting reader tags', () => {
+    const profile = makeProfile({ dealbreakers: ['no_sponsorship'] });
+    for (const description of [
+      'We are not able to sponsor work visas for this position.',
+      'The company does not offer sponsorship.',
+      'Applicants must be authorized to work without sponsorship.',
+    ]) {
+      expect(detectDealbreakers(makeJob({ description }), profile)).toContain('no_sponsorship');
+    }
+    // A posting that sponsors isn't flagged.
+    expect(detectDealbreakers(makeJob({ description: 'Visa sponsorship is available.' }), profile)).toEqual([]);
+  });
 });
 
 describe('learningTokens', () => {
