@@ -393,8 +393,9 @@ export interface JobSource {
  * The extension point for new job sources.
  *
  * To add a source that fits an existing shape (another Greenhouse company,
- * another API-key board), no code is needed — add a row to `job_sources` from
- * the Settings UI. To add a genuinely new source TYPE:
+ * another API-key board), no code is needed — add a row to `job_sources` with
+ * the service role (users can't write that table). To add a genuinely new
+ * source TYPE:
  *   1. add the type to JOB_SOURCE_TYPES above and to the `job_source_type`
  *      Postgres enum via a migration (JOB_ORIGINS picks it up automatically)
  *   2. create src/lib/ingestion/adapters/<name>.ts exporting a JobSourceAdapter
