@@ -7,7 +7,7 @@
  * live in one tested place rather than inside the markup.
  */
 
-import type { FeatureName, FeatureVector, SeniorityLevel } from '@/lib/types';
+import type { FeatureName, FeatureVector, PlaceFit, SeniorityLevel } from '@/lib/types';
 import { DEFAULT_WEIGHTS } from '@/lib/matching/heuristic';
 import { formatAge } from './format';
 
@@ -89,14 +89,18 @@ const REMOTE_LABEL: Record<string, string> = {
   onsite: 'Onsite',
 };
 
-/** Work mode and place, in that order — the mode decides whether place matters. */
-export function whereTile(location: string | null, remoteMode: string | null): FactTile {
+/**
+ * Work mode and place, in that order — the mode decides whether place matters.
+ * The label says when the place isn't one the user chose, or can't be told.
+ */
+export function whereTile(location: string | null, remoteMode: string | null, fit?: PlaceFit): FactTile {
   const mode = remoteMode ? REMOTE_LABEL[remoteMode] : null;
   const place = location?.trim() || null;
+  const label = fit === 'outside' ? 'Not your location' : fit === 'unclear' && (place || mode) ? 'Where · unclear' : 'Where';
 
-  if (mode && place) return { label: 'Where', value: `${mode} · ${place}`, long: true };
-  if (mode) return { label: 'Where', value: mode };
-  if (place) return { label: 'Where', value: place, long: place.length > 14 };
+  if (mode && place) return { label, value: `${mode} · ${place}`, long: true };
+  if (mode) return { label, value: mode };
+  if (place) return { label, value: place, long: place.length > 14 };
   return { label: 'Where', value: 'Not stated', missing: true };
 }
 

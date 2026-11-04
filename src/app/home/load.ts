@@ -14,6 +14,7 @@ import {
 } from './home-data';
 import { selectAll } from '@/lib/supabase/pages';
 import { pageTimer } from '@/lib/timing';
+import { hiddenByPlace, jobPlaceFit, placePrefs } from '@/lib/location/feed-places';
 
 /**
  * Everything home renders, in one server-side load.
@@ -75,14 +76,18 @@ export async function loadHome(): Promise<HomeData | null> {
     { data: apps },
     { data: contacts },
   ] = await Promise.all([
-    supabase.from('profiles').select('full_name, email, onboarding_completed_at').eq('id', user.id).maybeSingle(),
+    supabase
+      .from('profiles')
+      .select('full_name, email, onboarding_completed_at, locations, remote_modes')
+      .eq('id', user.id)
+      .maybeSingle(),
     // Every page of both: PostgREST stops at 1,000 rows without saying so,
     // which cut the lowest-scoring roles out of the counts and title lookups,
     // and days out of the streak.
     selectAll((from, to) =>
       supabase
         .from('job_feed')
-        .select('job_id, title, company, score, status')
+        .select('job_id, title, company, score, status, location, remote_mode')
         .eq('user_id', user.id)
         .order('score', { ascending: false })
         .order('job_id', { ascending: true })
@@ -109,7 +114,14 @@ export async function loadHome(): Promise<HomeData | null> {
   timer.step('queries');
 
   const rows = feedRows ?? [];
-  const pending = rows.filter((r) => r.status === 'pending');
+  // The queue is the top of the feed's inbox, so it hides the same jobs:
+  // those somewhere the user didn't choose (see src/lib/location/feed-places.ts).
+  const prefs = placePrefs(profile?.locations, profile?.remote_modes);
+  const pending = rows.filter(
+    (r) =>
+      r.status === 'pending' &&
+      !hiddenByPlace(r.status, jobPlaceFit({ location: r.location, remote_mode: r.remote_mode }, prefs), false),
+  );
   const queue: QueueRole[] = [];
   for (const r of pending.slice(0, QUEUE_SIZE)) {
     // `job_feed` is a view, so its columns type as nullable. A row missing any

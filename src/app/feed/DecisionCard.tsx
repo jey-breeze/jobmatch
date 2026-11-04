@@ -152,7 +152,7 @@ export function DecisionCardView({
 
   const tiles: FactTile[] = [
     payTile(job.salary_min, job.salary_max, job.salary_currency, job.salary_period),
-    whereTile(job.location, job.remote_mode),
+    whereTile(job.location, job.remote_mode, job.place_fit),
     levelTile(facts?.seniorityLevel ?? null, facts?.yearsExperienceMin ?? null),
     postedTile(job.posted_at),
   ];

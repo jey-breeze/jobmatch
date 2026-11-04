@@ -22,6 +22,12 @@ export function statusesForTab(tab: FeedTab): FeedStatus[] {
 
 export type FeedSort = 'match' | 'newest' | 'pay';
 
+/**
+ * Which locations the inbox shows: the user's chosen places (and remote, when
+ * they accept it), or every location. `?where=all` is the switch.
+ */
+export type FeedWhere = 'mine' | 'all';
+
 export interface FeedQuery {
   tab: FeedTab;
   q: string;
@@ -31,6 +37,7 @@ export interface FeedQuery {
   source: string;
   country: string;
   sort: FeedSort;
+  where: FeedWhere;
   page: number;
 }
 
@@ -43,6 +50,7 @@ export const DEFAULT_FEED_QUERY: FeedQuery = {
   source: '',
   country: '',
   sort: 'match',
+  where: 'mine',
   page: 1,
 };
 
@@ -82,6 +90,7 @@ export function parseFeedQuery(
     source: one(raw.source),
     country: one(raw.country),
     sort,
+    where: one(raw.where) === 'all' ? 'all' : 'mine',
     page,
   };
 }
@@ -108,6 +117,7 @@ export function feedHref(current: FeedQuery, overrides: Partial<FeedQuery>): str
   if (next.source) params.set('source', next.source);
   if (next.country) params.set('country', next.country);
   if (next.sort !== DEFAULT_FEED_QUERY.sort) params.set('sort', next.sort);
+  if (next.where !== DEFAULT_FEED_QUERY.where) params.set('where', next.where);
   if (next.page > 1) params.set('page', String(next.page));
   const qs = params.toString();
   return qs ? `/feed?${qs}` : '/feed';

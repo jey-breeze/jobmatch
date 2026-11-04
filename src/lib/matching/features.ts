@@ -11,6 +11,7 @@ import { areaFromTitle, EXPERIENCE_AREAS, yearsToward, type ExperienceArea } fro
 import type { PostingRequirement } from '@/lib/jobs/read-posting';
 import { namedSkills, skillsCoverageScore } from './skills';
 import { parseCountry } from '@/lib/location/country';
+import { placeFit } from '@/lib/location/place';
 import { qualificationRows, requirementsFit, type RequirementRow } from './requirements';
 import { degreesFrom, highestCompletedLevel } from './degrees';
 import { NO_SPONSORSHIP_RE } from './sponsorship';
@@ -519,7 +520,6 @@ export function extractFeatures(
   const titleTokens = tokenSet(job.title);
   const descTokens = tokenSet((job.description ?? '').slice(0, 6000));
   const companyTokens = tokenSet(job.company);
-  const locationTokens = tokenSet(job.location);
 
   // --- title_match: how much of the target is in the title, softened by how
   // much of the title the candidate's targets account for (see titleFit).
@@ -552,10 +552,24 @@ export function extractFeatures(
     industry_match = clamp01(0.35 + best * 0.65);
   }
 
-  // --- remote_match
+  // Whether the job is in one of the user's places, read as city, state and
+  // metro (src/lib/location/place.ts). The feed filters on the same answer.
+  const abroad = jobIsAbroad(job, { profile, resume });
+  const place = placeFit({
+    location: job.location,
+    remoteMode: job.remote_mode,
+    wanted: profile.locations,
+    remoteModes: profile.remote_modes,
+    abroad,
+  });
+
+  // --- remote_match. Hybrid or onsite is only the mode they asked for when
+  // the office is somewhere they'd go: hybrid in Boston is no fit for someone
+  // who chose San Francisco.
   let remote_match = 0.5;
   if (job.remote_mode && profile.remote_modes.length > 0) {
     remote_match = profile.remote_modes.includes(job.remote_mode) ? 1 : 0.05;
+    if (remote_match === 1 && job.remote_mode !== 'remote' && place === 'outside') remote_match = 0.25;
   } else if (profile.remote_modes.length > 0 && !job.remote_mode) {
     remote_match = 0.5;
   }
@@ -565,16 +579,15 @@ export function extractFeatures(
   // and "APAC - Singapore - Remote" used to score a perfect location match for
   // someone in San Francisco; remote work across a border usually still needs
   // the right to work there.)
-  const abroad = jobIsAbroad(job, { profile, resume });
   let location_match = 0.5;
   if (abroad) {
     location_match = 0.1;
   } else if (job.remote_mode === 'remote' && profile.remote_modes.includes('remote')) {
     location_match = 1;
-  } else if (profile.locations.length > 0 && locationTokens.size > 0) {
-    location_match = clamp01(
-      Math.max(...profile.locations.map((l) => coverage(tokenSet(l), locationTokens))),
-    );
+  } else if (place === 'match') {
+    location_match = 1;
+  } else if (place === 'outside') {
+    location_match = 0;
   }
 
   // --- salary_match
