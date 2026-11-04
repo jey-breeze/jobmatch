@@ -18,7 +18,12 @@ import type { PrivacyNotice } from './types';
  * Null shows nothing. Example:
  * `{ id: '2026-12-analytics', effective: 'December 1, 2026', summary: 'Weavio will start counting page visits.' }`
  */
-export const PRIVACY_NOTICE: PrivacyNotice | null = null;
+export const PRIVACY_NOTICE: PrivacyNotice | null = {
+  id: '2026-11-extra-experience',
+  effective: 'November 11, 2026',
+  summary:
+    "You'll be able to tell Weavio about experience that isn't on your résumé. If you do, Weavio keeps it with your account and sends it to Anthropic, the AI service that already reads your résumé, to match you with jobs and write tailored documents. Adding it is optional.",
+};
 
 /** The notice this user should see, or null when there is none or they dismissed it. */
 export function noticeToShow(notice: PrivacyNotice | null, seenId: string | null): PrivacyNotice | null {
