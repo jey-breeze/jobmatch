@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { WeaveMark } from '@/components/WeaveMark';
+import { Wordmark } from '@/components/Wordmark';
 import { OPERATORS, PRIVACY_UPDATED, privacyContactEmail } from '@/lib/legal';
 
 /**
@@ -55,7 +56,7 @@ export default function PrivacyPage() {
         <nav className="mb-9 flex items-center gap-2.5">
           <Link href="/" className="flex items-center gap-2.5">
             <WeaveMark size={26} />
-            <span className="text-[21px] font-bold lowercase tracking-tight">weavio</span>
+            <Wordmark className="text-[28px]" />
           </Link>
         </nav>
 

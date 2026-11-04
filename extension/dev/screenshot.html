@@ -14,7 +14,7 @@
       The job, company and person are fictional.
     -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Chewy&display=swap" />
     <style>
       :root {
         --bg: #faf6f0;
@@ -41,7 +41,8 @@
         padding: 64px 64px 0 72px;
       }
       .pitch { padding-top: 70px; }
-      .brand { display: flex; align-items: center; gap: 10px; font: 700 26px 'Baloo 2', sans-serif; letter-spacing: -0.01em; }
+      .brand { display: flex; align-items: center; gap: 10px; font: 400 32px/1 'Chewy', sans-serif; letter-spacing: 0.02em; }
+      .brand .v { background: linear-gradient(180deg, #ff3131, #ff914d); -webkit-background-clip: text; background-clip: text; color: transparent; }
       .brand svg { width: 34px; height: 34px; }
       h1 {
         margin: 34px 0 0;
@@ -119,28 +120,32 @@
         background: radial-gradient(120% 90% at 0% 0%, #fdf1e6 0%, var(--bg) 55%);
       }
       .tile-inner { text-align: left; width: 360px; }
-      .tile-inner .brand { font-size: 30px; }
+      .tile-inner .brand { font-size: 38px; }
       .tile-inner .brand svg { width: 40px; height: 40px; }
       .tile-inner p { margin: 14px 0 0; font: 700 23px/1.15 'Baloo 2', sans-serif; letter-spacing: -0.015em; text-wrap: balance; }
     </style>
   </head>
   <body>
     <template id="mark">
-      <svg viewBox="0 0 120 120" aria-hidden="true">
-        <g transform="rotate(45 60 60)">
-          <rect x="33" y="8" width="18" height="104" rx="9" fill="#c65d3b" />
-          <rect x="69" y="8" width="18" height="104" rx="9" fill="#c65d3b" />
-          <rect x="8" y="33" width="104" height="18" rx="9" fill="#e39a6e" />
-          <rect x="8" y="69" width="104" height="18" rx="9" fill="#e39a6e" />
-          <rect x="69" y="33" width="18" height="18" rx="5" fill="#c65d3b" />
-          <rect x="33" y="69" width="18" height="18" rx="5" fill="#c65d3b" />
-        </g>
+      <svg viewBox="214 214 770 770" aria-hidden="true">
+        <defs>
+          <linearGradient id="mark-grad" gradientUnits="userSpaceOnUse" x1="-382" y1="0" x2="382" y2="0">
+            <stop offset="0" stop-color="#ff3131" />
+            <stop offset="1" stop-color="#ff914d" />
+          </linearGradient>
+          <path id="strand" d="M-382 0L-377-14L-363-27L-340-39L-309-47L-270-54L-225-57L-173-59L173-59L225-57L270-54L309-47L340-39L363-27L377-14L382 0L377 14L363 27L340 39L309 47L270 54L225 57L173 59L-173 59L-225 57L-270 54L-309 47L-340 39L-363 27L-377 14Z" />
+        </defs>
+        <use href="#strand" transform="translate(502.9 513.2) rotate(133.54)" fill="#ff3131" />
+        <use href="#strand" transform="translate(659.3 685.4) rotate(133.53)" fill="#ff5757" />
+        <use href="#strand" transform="translate(693.4 510.6) rotate(45.69)" fill="url(#mark-grad)" fill-opacity="0.83" />
+        <use href="#strand" transform="translate(505.6 655.2) rotate(45.74)" fill="url(#mark-grad)" fill-opacity="0.83" />
       </svg>
     </template>
 
     <script>
       const scene = new URLSearchParams(location.search).get('scene') || 'save';
       const mark = () => document.getElementById('mark').content.cloneNode(true);
+      const wordmark = () => { const w = document.createElement('span'); w.innerHTML = 'WEA<span class="v">V</span>IO'; return w; };
       const COPY = {
         save: ['Save any job to your Weavio feed.', 'Click Weavio on a posting from any career site. It reads the job, scores it against your résumé, and puts it on your tracker.'],
         tailor: ['A résumé tailored to this job.', 'Weavio rewrites your résumé for the role, as a PDF or Word file, ready to attach to the application.'],
@@ -188,7 +193,7 @@
         document.body.className = 'tile';
         document.body.insertAdjacentHTML('beforeend', `<div class="tile-inner"><div class="brand"></div><p>Save jobs from any career site. Tailor your résumé. Fill in the application.</p></div>`);
         const brand = document.querySelector('.brand');
-        brand.append(mark(), 'weavio');
+        brand.append(mark(), wordmark());
       } else {
         const [headline, sub] = COPY[scene];
         document.body.insertAdjacentHTML('beforeend', `
@@ -202,7 +207,7 @@
             <div class="site">${scene === 'fill' ? application() : posting()}</div>
             <iframe class="popup" title="Weavio"></iframe>
           </section>`);
-        document.querySelector('.pitch .brand').append(mark(), 'weavio');
+        document.querySelector('.pitch .brand').append(mark(), wordmark());
         document.querySelector('.ext').append(mark());
 
         const frame = document.querySelector('iframe.popup');

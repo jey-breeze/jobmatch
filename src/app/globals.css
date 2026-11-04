@@ -145,6 +145,7 @@
   --color-streak-off: var(--streak-off);
   --font-sans: var(--font-baloo-2);
   --font-mono: var(--font-geist-mono);
+  --font-wordmark: var(--font-chewy);
 }
 
 body {

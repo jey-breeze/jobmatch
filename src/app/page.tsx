@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { WeaveMark } from '@/components/WeaveMark';
+import { Wordmark } from '@/components/Wordmark';
 import { createClient } from '@/lib/supabase/server';
 import { TEASER_ROWS } from './teaser-data';
 
@@ -48,7 +49,7 @@ export default async function LandingPage() {
         {/* Nav */}
         <nav className="mb-9 flex items-center gap-2.5 sm:mb-10">
           <WeaveMark size={26} />
-          <span className="text-[21px] font-bold lowercase tracking-tight">weavio</span>
+          <Wordmark className="text-[28px]" />
           <span className="ml-auto flex items-center gap-1.5 sm:gap-2.5">
             <Link
               href="/login"

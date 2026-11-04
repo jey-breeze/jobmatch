@@ -62,28 +62,25 @@ body {
   flex: none;
 }
 
-/* The mark's two strands, as the site's --mark-a / --mark-b. */
-.strand-a {
-  fill: #c65d3b;
-}
-
-.strand-b {
-  fill: #e39a6e;
-}
-
-@media (prefers-color-scheme: dark) {
-  .strand-a {
-    fill: #e7714b;
-  }
-
-  .strand-b {
-    fill: #f2b48c;
-  }
+/* The WEAVIO wordmark, as the site's src/components/Wordmark.tsx. */
+@font-face {
+  font-family: 'Chewy';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('chewy-latin.woff2') format('woff2');
 }
 
 .wordmark {
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font: 20px/1 'Chewy', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  letter-spacing: 0.02em;
+}
+
+.wordmark .v {
+  background: linear-gradient(180deg, #ff3131, #ff914d);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .env {

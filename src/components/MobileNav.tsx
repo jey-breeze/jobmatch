@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { WeaveMark } from '@/components/WeaveMark';
+import { Wordmark } from '@/components/Wordmark';
 
 /**
  * Mobile-only top bar + slide-out drawer. Shown below md; the desktop column
@@ -17,7 +18,7 @@ export function MobileNav({ children }: { children: ReactNode }) {
       <div className="flex items-center justify-between border-b border-border bg-surface px-4 py-3">
         <Link href="/feed" className="flex items-center gap-2">
           <WeaveMark size={22} />
-          <span className="text-base font-bold lowercase tracking-tight">weavio</span>
+          <Wordmark className="text-[23px]" />
         </Link>
         <button
           type="button"
