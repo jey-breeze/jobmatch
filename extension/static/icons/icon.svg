@@ -1,10 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-  <g transform="rotate(45 60 60)">
-    <rect x="33" y="8" width="18" height="104" rx="9" fill="#c65d3b"/>
-    <rect x="69" y="8" width="18" height="104" rx="9" fill="#c65d3b"/>
-    <rect x="8" y="33" width="104" height="18" rx="9" fill="#e39a6e"/>
-    <rect x="8" y="69" width="104" height="18" rx="9" fill="#e39a6e"/>
-    <rect x="69" y="33" width="18" height="18" rx="5" fill="#c65d3b"/>
-    <rect x="33" y="69" width="18" height="18" rx="5" fill="#c65d3b"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="214 214 770 770">
+  <defs>
+    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="-382" y1="0" x2="382" y2="0">
+      <stop offset="0" stop-color="#ff3131"/>
+      <stop offset="1" stop-color="#ff914d"/>
+    </linearGradient>
+    <path id="s" d="M-382 0L-377-14L-363-27L-340-39L-309-47L-270-54L-225-57L-173-59L173-59L225-57L270-54L309-47L340-39L363-27L377-14L382 0L377 14L363 27L340 39L309 47L270 54L225 57L173 59L-173 59L-225 57L-270 54L-309 47L-340 39L-363 27L-377 14Z"/>
+  </defs>
+  <use href="#s" transform="translate(502.9 513.2) rotate(133.54)" fill="#ff3131"/>
+  <use href="#s" transform="translate(659.3 685.4) rotate(133.53)" fill="#ff5757"/>
+  <use href="#s" transform="translate(693.4 510.6) rotate(45.69)" fill="url(#g)" fill-opacity="0.83"/>
+  <use href="#s" transform="translate(505.6 655.2) rotate(45.74)" fill="url(#g)" fill-opacity="0.83"/>
 </svg>

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { cx } from '@/components/ui';
 import { WeaveMark } from '@/components/WeaveMark';
+import { Wordmark } from '@/components/Wordmark';
 
 /**
  * Top app chrome for the signed-in area. Server Component — the sign-out
@@ -38,7 +39,7 @@ export function NavBar({ active, isAdmin = false }: { active?: NavKey; isAdmin?:
         <div className="flex items-center gap-2 sm:gap-4">
           <Link href="/feed" className="mr-1 flex items-center gap-2">
             <WeaveMark size={22} />
-            <span className="text-base font-bold lowercase tracking-tight">weavio</span>
+            <Wordmark className="text-[23px]" />
           </Link>
           <nav className="flex items-center gap-1">
             <Link href="/feed" className={linkClass('feed')}>

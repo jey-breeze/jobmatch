@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { WeaveMark } from '@/components/WeaveMark';
+import { Wordmark } from '@/components/Wordmark';
 import { cx } from '@/components/ui';
 
 /**
@@ -55,7 +56,7 @@ export function BrandHeader({ note, shortNote }: { note: string; shortNote: stri
   return (
     <div className="mb-5 flex items-center gap-[10px] md:mb-[26px]">
       <WeaveMark size={26} className="shrink-0" />
-      <span className="text-[17px] font-bold tracking-[-0.02em] text-[var(--wv-ink)]">weavio</span>
+      <Wordmark className="text-[26px] text-[var(--wv-ink)]" />
       <span className="ml-auto shrink-0 whitespace-nowrap text-[12.5px] font-medium text-[rgba(42,35,32,.5)] md:text-[13px]">
         <span className="md:hidden">{shortNote}</span>
         <span className="hidden md:inline">{note}</span>

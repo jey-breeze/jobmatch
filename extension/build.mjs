@@ -71,7 +71,9 @@ for (const [entry, source] of Object.entries(entries)) {
   });
 }
 
-for (const file of ['popup.html', 'popup.css']) {
+// chewy-latin.woff2 is the brand font for the popup's WEAVIO wordmark (SIL Open
+// Font License), the same latin subset the site serves through next/font.
+for (const file of ['popup.html', 'popup.css', 'chewy-latin.woff2']) {
   await copyFile(new URL(`./static/${file}`, import.meta.url), new URL(file, out));
 }
 // The Weavio mark (static/icons/icon.svg, rendered by scripts/icons.mjs).

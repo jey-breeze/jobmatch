@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { Baloo_2, Geist_Mono } from "next/font/google";
+import { Baloo_2, Chewy, Geist_Mono } from "next/font/google";
 import { WebAnalytics } from "@/components/WebAnalytics";
 import "./globals.css";
 
@@ -13,6 +13,14 @@ const baloo = Baloo_2({
   weight: ["400", "500", "600", "700", "800"],
 });
 
+// Chewy — the brand display face, used only for the WEAVIO wordmark
+// (src/components/Wordmark.tsx). next/font serves it from this site.
+const chewy = Chewy({
+  variable: "--font-chewy",
+  subsets: ["latin"],
+  weight: "400",
+});
+
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
@@ -20,7 +28,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Weavio",
-  description: "Every job source, woven into one feed and scored against what you actually want.",
+  description: "Your next job, built in seconds.",
 };
 
 export default async function RootLayout({
@@ -35,7 +43,7 @@ export default async function RootLayout({
     <html
       lang="en"
       data-theme={theme}
-      className={`${baloo.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${baloo.variable} ${chewy.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         {children}

@@ -130,30 +130,34 @@ function failureNotice(result: Exclude<MeResult, { kind: 'ok' }>): Notice {
   }
 }
 
+/** One strand of the mark, centered and lying along +x. */
+const STRAND =
+  'M-382 0L-377-14L-363-27L-340-39L-309-47L-270-54L-225-57L-173-59L173-59L225-57L270-54L309-47L340-39L363-27L377-14L382 0L377 14L363 27L340 39L309 47L270 54L225 57L173 59L-173 59L-225 57L-270 54L-309 47L-340 39L-363 27L-377 14Z';
+
 /** The Weavio mark, as on the site (src/components/WeaveMark.tsx). */
 function mark(): SVGSVGElement {
   const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 120 120');
-  svg.setAttribute('class', 'mark');
-  svg.setAttribute('aria-hidden', 'true');
-  const g = document.createElementNS(NS, 'g');
-  g.setAttribute('transform', 'rotate(45 60 60)');
-  const strands: [number, number, number, number, number, 'a' | 'b'][] = [
-    [33, 8, 18, 104, 9, 'a'],
-    [69, 8, 18, 104, 9, 'a'],
-    [8, 33, 104, 18, 9, 'b'],
-    [8, 69, 104, 18, 9, 'b'],
-    [69, 33, 18, 18, 5, 'a'],
-    [33, 69, 18, 18, 5, 'a'],
+  const el = (tag: string, attrs: Record<string, string>) => {
+    const node = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    return node;
+  };
+  const svg = el('svg', { viewBox: '214 214 770 770', class: 'mark', 'aria-hidden': 'true' }) as SVGSVGElement;
+  // The popup draws one mark, so a fixed gradient id can't collide.
+  const grad = el('linearGradient', { id: 'mark-grad', gradientUnits: 'userSpaceOnUse', x1: '-382', y1: '0', x2: '382', y2: '0' });
+  grad.append(el('stop', { offset: '0', 'stop-color': '#ff3131' }), el('stop', { offset: '1', 'stop-color': '#ff914d' }));
+  const defs = el('defs', {});
+  defs.append(grad);
+  svg.append(defs);
+  const strands: [string, string, string?][] = [
+    ['translate(502.9 513.2) rotate(133.54)', '#ff3131'],
+    ['translate(659.3 685.4) rotate(133.53)', '#ff5757'],
+    ['translate(693.4 510.6) rotate(45.69)', 'url(#mark-grad)', '0.83'],
+    ['translate(505.6 655.2) rotate(45.74)', 'url(#mark-grad)', '0.83'],
   ];
-  for (const [x, y, width, height, rx, strand] of strands) {
-    const rect = document.createElementNS(NS, 'rect');
-    for (const [k, v] of Object.entries({ x, y, width, height, rx })) rect.setAttribute(k, String(v));
-    rect.setAttribute('class', `strand-${strand}`);
-    g.append(rect);
+  for (const [transform, fill, opacity] of strands) {
+    svg.append(el('path', { d: STRAND, transform, fill, ...(opacity ? { 'fill-opacity': opacity } : {}) }));
   }
-  svg.append(g);
   return svg;
 }
 
@@ -161,9 +165,9 @@ function header() {
   const host = new URL(API_BASE).host;
   return h(
     'header',
-    { class: 'header' },
+    { class: 'header', 'aria-label': 'Weavio' },
     mark(),
-    h('span', { class: 'wordmark' }, 'weavio'),
+    h('span', { class: 'wordmark', 'aria-hidden': 'true' }, 'WEA', h('span', { class: 'v' }, 'V'), 'IO'),
     API_BASE.startsWith('http://localhost') ? h('span', { class: 'env' }, host) : null,
   );
 }
