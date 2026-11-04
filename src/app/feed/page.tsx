@@ -62,7 +62,7 @@ export default async function FeedPage({
   // The active résumé, for the decision card's requirements checklist. Two
   // small columns off one row — the card compares the posting's stated asks
   // against these rather than re-deriving them per job.
-  const [{ data: resume }, { data: profileRow }] = await Promise.all([
+  const [{ data: resume }, { data: profileRow }, { data: applicationRow }] = await Promise.all([
     supabase
       .from('resumes')
       .select('parsed, raw_text')
@@ -73,6 +73,9 @@ export default async function FeedPage({
       .limit(1)
       .maybeSingle(),
     supabase.from('profiles').select('resume_overrides').eq('id', user.id).maybeSingle(),
+    // "Will you need visa sponsorship?" from Settings → Applications, for the
+    // card's sponsorship row. One boolean, scoped to this user.
+    supabase.from('application_profiles').select('needs_sponsorship').eq('user_id', user.id).maybeSingle(),
   ]);
   timer.step('resume');
 
@@ -91,6 +94,7 @@ export default async function FeedPage({
     experienceAreas: signal.experience_areas,
     // Searched for tool and domain mentions the 15-skill parse dropped.
     resumeText: resume?.raw_text ?? null,
+    needsSponsorship: applicationRow?.needs_sponsorship ?? null,
   };
 
   // Deliberately exclude the two heavy columns — `description` (~6.6 MB across a

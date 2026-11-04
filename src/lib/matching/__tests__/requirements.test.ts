@@ -59,7 +59,10 @@ describe('qualificationRows', () => {
     educationLevel: null,
     educationEquivalentOk: false,
     employmentType: 'full_time',
-    sponsorship: 'none',
+    // The value jobs.sponsorship really holds. This fixture used 'none', the
+    // same wrong value the code checked for, which is why a row that never
+    // showed on a real card still passed here.
+    sponsorship: 'not_offered',
   };
   const candidate = { yearsExperience: 8, educationLevel: 'bachelors', resumeText: '' };
 

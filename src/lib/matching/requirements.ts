@@ -22,6 +22,7 @@ import {
   type DegreeComparison,
   type ResumeDegree,
 } from './degrees';
+import { sponsorshipRow } from './sponsorship';
 
 export type RequirementStatus = 'met' | 'unmet' | 'unknown';
 
@@ -62,6 +63,12 @@ export interface CandidateProfile {
    * finished. Read from `resumeText` when not given.
    */
   degrees?: ResumeDegree[];
+  /**
+   * The reader's answer to "Will you now or in the future need visa
+   * sponsorship?" (Settings → Applications); null when unanswered. Only the
+   * card's sponsorship row reads it, never the score.
+   */
+  needsSponsorship?: boolean | null;
 }
 
 /**
@@ -250,13 +257,11 @@ export function requirementRows(
     });
   }
 
-  if (facts.sponsorship === 'none') {
-    rows.push({
-      label: 'Must already be authorised to work here',
-      status: 'unknown',
-      reason: 'the posting does not sponsor visas',
-    });
-  }
+  // This compared against 'none', a value `jobs.sponsorship` never holds
+  // (it's offered, not_offered or unstated), so the row never showed on any
+  // card. sponsorshipRow reads the real values, and the reader's own answer.
+  const sponsorship = sponsorshipRow(facts.sponsorship, candidate.needsSponsorship);
+  if (sponsorship) rows.push(sponsorship);
 
   return [
     ...rows,
