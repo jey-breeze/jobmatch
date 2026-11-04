@@ -72,6 +72,10 @@ a throwaway branch matched live. Keep it that way with the rules in
 
 ### Full-duplex voice for the interview coach
 
+**Now planned:** `docs/COACH-VOICE-PLAN.md` (2026-11-04) phases this work.
+Phase 0 switches on the turn-based voice described below, Phase 1 is the
+streaming step, Phase 2 the full-duplex layer, and Phase 3 adds a video avatar.
+
 The coach ships turn-based in v1 (tap to answer, tap to stop, hear the next
 question). Full-duplex — barge-in, voice-activity detection, the interviewer and
 candidate able to talk over each other — needs a WebRTC layer (LiveKit or
