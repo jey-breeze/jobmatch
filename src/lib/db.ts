@@ -785,6 +785,16 @@ export type Database = {
         Args: { p_user_id: string; p_title_terms: string[]; p_limit: number };
         Returns: Database['public']['Tables']['jobs']['Row'][];
       };
+      unscored_jobs_matching_words: {
+        Args: {
+          p_user_id: string;
+          p_word_groups: string[];
+          p_rank_words: string[];
+          p_exclude: string[];
+          p_limit: number;
+        };
+        Returns: Database['public']['Tables']['jobs']['Row'][];
+      };
       delete_my_account: {
         Args: Record<string, never>;
         Returns: undefined;

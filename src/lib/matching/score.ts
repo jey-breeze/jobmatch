@@ -35,6 +35,7 @@ import { scoreJobWithLlm } from './llm';
 import { claimLlmCalls, LLM_SCORE_TOP_N } from './llmBudget';
 import { mergeSignal, readOverrides } from '@/lib/resume/signal-merge';
 import { placeFit } from '@/lib/location/place';
+import { titleTiers } from './title-tiers';
 
 export const MAX_LEARNED_BLEND = 0.8;
 /** Highest score a job in another country can show: below "Good" (60), so it reads as Low. */
@@ -473,6 +474,74 @@ export function pickByPlace<J extends { location: string | null; remote_mode: st
     .map((x) => x.job);
 }
 
+type PickedJob = Database['public']['Tables']['jobs']['Row'];
+
+/**
+ * Up to `want` open jobs this user has no match for, best fit for their target
+ * titles first (title-tiers.ts):
+ *
+ *   1. the exact title, newest first
+ *   2-4. the title's words, then pairs of field words, then a lone field word,
+ *        each only while there is room, and never a job already picked
+ *   5. the newest jobs, only when 1-4 found nothing at all, so no account is
+ *      left with nothing to score
+ *
+ * Before tiers 2 to 5, an account whose titles no job uses word for word was
+ * scored on nothing, every night, with no error.
+ */
+async function pickUnscoredJobs(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  targetTitles: string[],
+  want: number,
+): Promise<PickedJob[]> {
+  const picked: PickedJob[] = [];
+  const ids = new Set<string>();
+  const take = (rows: PickedJob[] | null) => {
+    for (const row of rows ?? []) {
+      if (picked.length >= want || ids.has(row.id)) continue;
+      ids.add(row.id);
+      picked.push(row);
+    }
+  };
+
+  const exact = titleTerms(targetTitles);
+  if (exact.length > 0) {
+    const { data, error } = await supabase.rpc('unscored_jobs_for_user', {
+      p_user_id: userId,
+      p_title_terms: exact,
+      p_limit: want,
+    });
+    if (error) throw new Error(`Failed to pick jobs to score: ${error.message}`);
+    take(data);
+  }
+
+  const plan = titleTiers(targetTitles);
+  for (const tier of plan.tiers) {
+    if (picked.length >= want) break;
+    const { data, error } = await supabase.rpc('unscored_jobs_matching_words', {
+      p_user_id: userId,
+      p_word_groups: tier.groups,
+      p_rank_words: plan.rankWords,
+      p_exclude: [...ids],
+      p_limit: want - picked.length,
+    });
+    if (error) throw new Error(`Failed to pick jobs to score (${tier.name}): ${error.message}`);
+    take(data);
+  }
+
+  if (picked.length === 0) {
+    const { data, error } = await supabase.rpc('unscored_jobs_for_user', {
+      p_user_id: userId,
+      p_title_terms: [],
+      p_limit: want,
+    });
+    if (error) throw new Error(`Failed to pick jobs to score: ${error.message}`);
+    take(data);
+  }
+  return picked;
+}
+
 /**
  * Score every job this user has no `job_matches` row for yet.
  * Uses the LLM for cold start when a key is configured, else the heuristic.
@@ -489,9 +558,8 @@ export async function scoreNewJobsForUser(
 
   const state = await loadScoringState(supabase, userId);
 
-  // The newest open jobs this user has no match for yet, preferring their
-  // target titles (newest regardless when they have none). Picked inside the
-  // database: reading the user's matches through PostgREST stopped at 1,000
+  // Open jobs this user has no match for yet, best fit for their target
+  // titles first (pickUnscoredJobs). Picked inside the database: reading the user's matches through PostgREST stopped at 1,000
   // rows, so past that the run re-scored jobs they already had and their feed
   // stopped filling. Captured jobs (CAPTURED_ORIGIN) are left out there too;
   // the capture route scores them for their owner alone.
@@ -499,13 +567,13 @@ export async function scoreNewJobsForUser(
   // With places chosen, it reads further ahead and scores jobs in those
   // places first (pickByPlace).
   const hasPlaces = matchProfile.profile.locations.length > 0;
-  const { data: picked, error: pickError } = await supabase.rpc('unscored_jobs_for_user', {
-    p_user_id: userId,
-    p_title_terms: titleTerms(matchProfile.profile.target_titles ?? []),
-    p_limit: hasPlaces ? Math.min(limit * PLACE_LOOKAHEAD, 1000) : limit,
-  });
-  if (pickError) throw new Error(`Failed to pick jobs to score: ${pickError.message}`);
-  if (!picked || picked.length === 0) return 0;
+  const picked = await pickUnscoredJobs(
+    supabase,
+    userId,
+    matchProfile.profile.target_titles ?? [],
+    hasPlaces ? Math.min(limit * PLACE_LOOKAHEAD, 1000) : limit,
+  );
+  if (picked.length === 0) return 0;
   const pending = hasPlaces ? pickByPlace(picked, matchProfile, limit) : picked;
 
   const verdicts = await loadVerdicts(
