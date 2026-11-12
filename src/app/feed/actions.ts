@@ -4,12 +4,12 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import type { PostingRequirement } from '@/lib/jobs/read-posting';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
-import { applyDecisionLearning } from '@/lib/matching/learning';
+import { applyDecisionLearning, applyDecisionsLearning } from '@/lib/matching/learning';
 import { scoreNewJobsForUser } from '@/lib/matching/score';
 import { seedTrackerForDecision } from '@/lib/tracker/seed';
 import { MAX_PENDING_APPLIES } from '@/lib/apply-check';
 import { pageTimer } from '@/lib/timing';
-import type { DecisionAction, MatchResult, RequirementVerdict } from '@/lib/types';
+import { isDenyReason, type DecisionAction, type MatchResult, type RequirementVerdict } from '@/lib/types';
 
 export interface RecordDecisionResult {
   error: string | null;
@@ -54,7 +54,7 @@ export async function recordDecision(
   }
 
   try {
-    await applyDecisionLearning(supabase, user.id, jobId, action);
+    await applyDecisionLearning(supabase, user.id, jobId, action, cleanTags.filter(isDenyReason));
   } catch (err) {
     return {
       error: err instanceof Error ? err.message : 'Failed to update the learning model.',
@@ -66,6 +66,62 @@ export async function recordDecision(
   revalidatePath('/feed');
   revalidatePath('/tracker');
   return { error: null };
+}
+
+export interface DenyJobsResult {
+  error: string | null;
+  /** How many jobs were denied. */
+  denied: number;
+}
+
+/** Most jobs one bulk deny takes: a page of the feed with its grouped listings. */
+const MAX_BULK_DENY = 200;
+const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Denies several jobs at once, with the same optional reasons for all of them.
+ *
+ * One `decisions` row per job (the log stays append-only), then one learning
+ * pass and one rescore for the lot, rather than a rescore of the whole feed
+ * per job. Reasons outside the deny vocabulary are dropped.
+ */
+export async function denyJobs(jobIds: string[], reasons: string[]): Promise<DenyJobsResult> {
+  const ids = [...new Set(jobIds.filter((id) => typeof id === 'string' && JOB_ID.test(id)))];
+  if (ids.length === 0) return { error: 'No jobs to deny.', denied: 0 };
+  if (ids.length > MAX_BULK_DENY) {
+    return { error: `Deny at most ${MAX_BULK_DENY} jobs at a time.`, denied: 0 };
+  }
+  const tags = [...new Set(reasons.filter(isDenyReason))];
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'You must be signed in to do that.', denied: 0 };
+
+  const { error: insertError } = await supabase.from('decisions').insert(
+    ids.map((jobId) => ({ user_id: user.id, job_id: jobId, action: 'deny' as const, reason_tags: tags, notes: null })),
+  );
+  if (insertError) return { error: `Failed to record decisions: ${insertError.message}`, denied: 0 };
+
+  try {
+    await applyDecisionsLearning(
+      supabase,
+      user.id,
+      ids.map((jobId) => ({ jobId, action: 'deny' as const, reasons: tags })),
+    );
+  } catch (err) {
+    // The denies are recorded; only the learning step failed.
+    revalidatePath('/feed');
+    return {
+      error: `Denied, but updating your matches failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+      denied: ids.length,
+    };
+  }
+
+  revalidatePath('/feed');
+  revalidatePath('/home');
+  return { error: null, denied: ids.length };
 }
 
 /**

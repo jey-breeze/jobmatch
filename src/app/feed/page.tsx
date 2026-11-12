@@ -257,7 +257,13 @@ export default async function FeedPage({
             }}
           />
           <WarmPostings jobIds={pageGroups.map((g) => g.job_id)} />
-          <FeedSplit groups={pageGroups} candidate={candidate} initialJobId={openGroupId} today={today} />
+          <FeedSplit
+            groups={pageGroups}
+            candidate={candidate}
+            initialJobId={openGroupId}
+            today={today}
+            selectable={query.tab === 'inbox' || query.tab === 'saved'}
+          />
         </>
           <Pagination query={{ ...query, page }} totalPages={totalPages} />
         </>

@@ -147,6 +147,29 @@ export const DEALBREAKER_LABELS: Record<Dealbreaker, string> = {
 export const DECISION_ACTIONS = ['save', 'applied', 'deny'] as const;
 export type DecisionAction = (typeof DECISION_ACTIONS)[number];
 
+/**
+ * Why a job was denied, when the user says. Stored in `decisions.reason_tags`
+ * and used by the learning layer to learn from the part of the job the reason
+ * names (src/lib/matching/learning.ts), instead of from everything about it.
+ * `too_junior`, `too_senior`, `comp_too_low`, `wrong_location` and
+ * `not_my_industry` are the keys the old reason form wrote, kept so earlier
+ * decisions still read the same.
+ */
+export const DENY_REASONS = [
+  'wrong_field',
+  'not_my_industry',
+  'wrong_company',
+  'too_senior',
+  'too_junior',
+  'comp_too_low',
+  'wrong_location',
+] as const;
+export type DenyReason = (typeof DENY_REASONS)[number];
+
+export function isDenyReason(value: string): value is DenyReason {
+  return (DENY_REASONS as readonly string[]).includes(value);
+}
+
 export type ScoreSource = 'llm' | 'heuristic' | 'learned';
 
 /** Derived feed status (see the `job_feed` view). */
