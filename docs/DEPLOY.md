@@ -1,5 +1,9 @@
 # Deploying JobMatch
 
+> This is the original one-time setup. For how changes reach live now
+> (PRs into `staging`, tested on the staging site, then one release PR into
+> `main`), see `docs/STAGING.md`.
+
 The app is build-verified (`npm run build` passes) and the Supabase project is already
 provisioned and migrated. What's left is pushing the code to Vercel and setting five
 environment variables.

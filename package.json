@@ -15,6 +15,7 @@
     "grant-plan": "tsx worker/grant-plan.ts",
     "seed": "tsx worker/seed.ts",
     "seed-list": "tsx worker/seed-list.ts",
+    "copy-to-staging": "tsx worker/copy-to-staging.ts",
     "import-resolved": "tsx worker/import-resolved.ts",
     "backfill-job-facts": "tsx worker/backfill-job-facts.ts",
     "backfill-salary": "tsx worker/backfill-salary.ts",
