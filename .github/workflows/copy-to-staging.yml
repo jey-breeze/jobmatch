@@ -7,6 +7,9 @@ name: Copy jobs to staging
 #
 # Needs two repository secrets besides the live pair: STAGING_SUPABASE_URL and
 # STAGING_SUPABASE_SERVICE_ROLE_KEY.
+#
+# Run it from Actions -> Copy jobs to staging -> Run workflow, or directly at
+# https://github.com/jey-breeze/jobmatch/actions/workflows/copy-to-staging.yml
 
 on:
   workflow_dispatch:
