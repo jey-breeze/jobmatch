@@ -6,7 +6,7 @@ The rebuild test below proved that on 2026-09-24.
 
 ## The rules
 
-1. **Change live only through a migration.** Run it with the Supabase MCP
+1. **Change a database only through a migration.** Run it with the Supabase MCP
    `apply_migration`, never as a bare `execute_sql`. A change run by hand is
    invisible to the history, and a database rebuilt without it silently
    differs. On 2026-09-24, six hand-run changes had to be recovered this way.
@@ -34,6 +34,28 @@ The rebuild test below proved that on 2026-09-24.
      `authenticated` grants in place. That exposed three `SECURITY DEFINER`
      functions to anyone with the public key: `claim_entitlement`,
      `delete_expired_events` and `reconcile_open_jobs_batch`.
+
+## Staging first, live at release
+
+There are two databases: **staging** (`lkjdtlcksdbtwfsphofm`, behind every PR
+preview and the staging site) and **live** (`zfqiaccclqtbfdupqmnn`). See
+`docs/STAGING.md` for the branch flow.
+
+1. **In the feature PR:** apply the migration to staging with
+   `apply_migration`, and commit the file named after the version staging
+   recorded. The PR merges into `staging` with the database already matching.
+2. **At release:** before merging the release PR, list what live is missing
+   (`list_migrations` on live, compared with `supabase/migrations/`), apply each
+   missing file to live in order with `apply_migration`, then rename each file
+   to the version live recorded, in the release PR. After that the files match
+   live again, which is the history this folder keeps.
+3. **Migrations must work with the code already live.** Live gets the schema a
+   few minutes before the new code deploys, so add before you remove: a column
+   the old code doesn't know about is fine; dropping one the old code reads is
+   a separate, later release.
+
+Staging's own history uses different version numbers. That's expected:
+staging is disposable and can be rebuilt from these files at any time.
 
 ## Rebuild test
 

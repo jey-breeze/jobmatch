@@ -1,0 +1,42 @@
+name: Copy jobs to staging
+
+# Fills the staging database with public listings from live: the global job
+# sources, companies, and the newest open jobs (worker/copy-to-staging.ts).
+# Never copies user data. Manual only; run it after staging is rebuilt or when
+# its listings feel stale (docs/STAGING.md).
+#
+# Needs two repository secrets besides the live pair: STAGING_SUPABASE_URL and
+# STAGING_SUPABASE_SERVICE_ROLE_KEY.
+#
+# Run it from Actions -> Copy jobs to staging -> Run workflow, or directly at
+# https://github.com/jey-breeze/jobmatch/actions/workflows/copy-to-staging.yml
+
+on:
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: 'How many open jobs to copy, newest first'
+        required: false
+        default: '5000'
+
+concurrency:
+  group: worker-copy-to-staging
+  cancel-in-progress: false
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run copy-to-staging -- --jobs "${{ github.event.inputs.jobs }}"
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STAGING_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}

@@ -117,12 +117,28 @@ src/
   change after. A new user-owned table references
   `auth.users` with `on delete cascade`, so Delete account keeps removing
   everything.
-- **Schema changes follow `docs/MIGRATIONS.md`:** live changes only through
-  `apply_migration`, the file named after the version live recorded, explicit
+- **Schema changes follow `docs/MIGRATIONS.md`:** changes only through
+  `apply_migration`, on staging first and live at release, the file named
+  after the version live recorded, explicit
   grants, and `revoke ... from public, anon, authenticated` for
   service-role-only functions.
 - Errors surface to the user; never swallow into an empty catch.
 - No `any`. No non-null assertions on values that can genuinely be null.
+
+## Branches, staging and releases
+
+Work reaches users in batches, through a staging site. Full process in
+`docs/STAGING.md`.
+
+- **Branch from `staging` and open PRs into `staging`**, not `main`. `main` is
+  what's live; it changes only through a release PR (`staging` into `main`).
+- Every PR preview and the staging site run against the **staging database**
+  (Supabase project `lkjdtlcksdbtwfsphofm`), never live. Test there.
+- **Migrations go to staging first.** Apply them to live only when the release
+  that needs them ships (`docs/MIGRATIONS.md`).
+- **Privacy changes are batched per release:** one policy update, one
+  `PRIVACY_UPDATED` date and one `PRIVACY_NOTICE`, and the notice reaches live
+  ahead of the release that makes the change.
 
 ## Adding a job source
 
