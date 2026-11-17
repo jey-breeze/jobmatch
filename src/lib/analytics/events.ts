@@ -157,7 +157,8 @@ export interface EventProps {
     session_id: string;
     // 'voice_unavailable' covers both the server reporting voice off (a key
     // pulled mid-session) and a browser that cannot record at all.
-    reason: 'mic_denied' | 'stt_failed' | 'tts_failed' | 'voice_unavailable' | 'user_choice';
+    // 'voice_limit' is the day's coach call cap, reached before transcribing.
+    reason: 'mic_denied' | 'stt_failed' | 'tts_failed' | 'voice_unavailable' | 'voice_limit' | 'user_choice';
   };
   coach_feedback_viewed: { session_id: string; dwell_ms: number };
   coach_retry_prompted: { session_id: string; question_id: string };

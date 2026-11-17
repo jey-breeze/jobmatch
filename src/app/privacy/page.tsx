@@ -217,8 +217,12 @@ export default function PrivacyPage() {
                 receives the text each task needs, such as your résumé and a job description.
               </li>
               <li>
-                <span className="font-semibold">Groq and Deepgram</span>: for spoken interview practice
-                only. They turn your recorded answers into text, and Deepgram reads questions aloud.
+                <span className="font-semibold">Groq</span>: for spoken interview practice only. It turns
+                your recorded answers into text.
+              </li>
+              <li>
+                <span className="font-semibold">Deepgram</span>: for spoken interview practice only. It
+                reads the interviewer&rsquo;s questions aloud and never receives your voice.
               </li>
               <li>
                 <span className="font-semibold">Google</span>: only if you sign in with Google.

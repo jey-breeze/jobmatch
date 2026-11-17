@@ -50,6 +50,12 @@ export type TtsProviderName = (typeof TTS_PROVIDER_NAMES)[number];
  * The active provider for each seam, read once. Changing STT from Groq Whisper
  * to Deepgram Nova (already implemented, just not wired) is this one line.
  */
+/**
+ * The privacy policy names Groq as the only service that hears a candidate's
+ * voice, and Deepgram as reading questions aloud only. Switching `stt` to
+ * 'deepgram-nova' (or any new provider) changes who receives recordings:
+ * update the policy and announce it with PRIVACY_NOTICE first (CLAUDE.md).
+ */
 export const VOICE_PROVIDERS: { stt: SttProviderName; tts: TtsProviderName } = {
   stt: 'groq-whisper',
   tts: 'deepgram-aura',
