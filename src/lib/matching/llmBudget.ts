@@ -70,6 +70,8 @@ export const OCR_DAILY_CALL_CAP = 8;
  *
  * Highest of the caps (see above): a session is about ten calls, so 20 above
  * the extension's line still covers two full sessions on the busiest day.
+ * A spoken answer also claims one call here before it is transcribed (Groq),
+ * so a voice session is about twice that.
  */
 export const COACH_DAILY_CALL_CAP = 200;
 
