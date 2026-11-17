@@ -23,7 +23,7 @@ import {
   type ScoringState,
   type TokenAffinities,
 } from '@/lib/types';
-import { extractFeatures, learningTokens, tokenize } from './features';
+import { extractFeatures, learningTokens, wantedTitleWords } from './features';
 import {
   DEFAULT_WEIGHTS,
   MAX_WEIGHT,
@@ -74,10 +74,7 @@ export interface DecisionContext {
   wantedTitleWords?: ReadonlySet<string>;
 }
 
-/** The title tokens (`title:<word>`) for the words in these target titles. */
-export function wantedTitleWords(targetTitles: readonly string[]): Set<string> {
-  return new Set(targetTitles.flatMap((t) => tokenize(t)).map((w) => `title:${w}`));
-}
+export { wantedTitleWords };
 
 /**
  * Online update. Pure — no I/O, fully unit-testable.
@@ -94,7 +91,7 @@ export function applyDecision(
 ): ScoringState {
   const { target, rate } = DECISION_SIGNALS[action];
 
-  const bonus = tokenBonusFor(tokens, state.token_affinities);
+  const bonus = tokenBonusFor(tokens, state.token_affinities, context.wantedTitleWords);
   const predicted = scoreWithWeights(features, state.weights, [], bonus).score / 100;
   const error = target - predicted;
 

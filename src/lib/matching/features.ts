@@ -677,6 +677,15 @@ export function extractFeatures(
  * Namespaced tokens the learning layer keeps per-token affinities for.
  * Namespacing prevents a company called "Staff" colliding with the title token.
  */
+/**
+ * The title tokens (`title:<word>`) for the words in these target titles: the
+ * words the user said they want. Learning never holds these against them
+ * (learning.ts, and tokenBonusFor in heuristic.ts).
+ */
+export function wantedTitleWords(targetTitles: readonly string[]): Set<string> {
+  return new Set(targetTitles.flatMap((t) => tokenize(t)).map((w) => `title:${w}`));
+}
+
 export function learningTokens(job: ScorableJob): string[] {
   const tokens = new Set<string>();
   for (const t of tokenize(job.title).slice(0, 8)) tokens.add(`title:${t}`);

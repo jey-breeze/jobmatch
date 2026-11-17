@@ -22,7 +22,7 @@ import {
   type ScoringState,
   type TokenAffinities,
 } from '@/lib/types';
-import { detectDealbreakers, extractFeatures, jobIsAbroad, jobQualificationRows, learningTokens } from './features';
+import { detectDealbreakers, extractFeatures, jobIsAbroad, jobQualificationRows, learningTokens, wantedTitleWords } from './features';
 import { metCount, MIN_ROWS_FOR_CEILING, requirementsCeiling, type RequirementRow } from './requirements';
 import {
   DEFAULT_WEIGHTS,
@@ -141,6 +141,20 @@ export function reusableColdStart(storedSignals: unknown, currentKey: string): C
   return { score: prior.llm_score, reasoning: '', key: currentKey };
 }
 
+/**
+ * The user's wanted title words, worked out once per profile: computeMatch
+ * runs for every job in a rescore, thousands at a time.
+ */
+const wantedWordsCache = new WeakMap<MatchProfile, Set<string>>();
+function wantedTitleWordsFor(matchProfile: MatchProfile): Set<string> {
+  let words = wantedWordsCache.get(matchProfile);
+  if (!words) {
+    words = wantedTitleWords(matchProfile.profile.target_titles ?? []);
+    wantedWordsCache.set(matchProfile, words);
+  }
+  return words;
+}
+
 /** Pure: everything needed to produce a match, with no I/O. */
 export function computeMatch(
   job: Parameters<typeof extractFeatures>[0],
@@ -154,7 +168,7 @@ export function computeMatch(
   const heuristic = scoreWithWeights(features, DEFAULT_WEIGHTS, dealbreakers);
 
   const tokens = learningTokens(job);
-  const bonus = tokenBonusFor(tokens, state.token_affinities);
+  const bonus = tokenBonusFor(tokens, state.token_affinities, wantedTitleWordsFor(matchProfile));
   const learned = scoreWithWeights(features, state.weights, dealbreakers, bonus);
 
   const blend = learnedBlend(state.decision_count);
