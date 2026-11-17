@@ -52,6 +52,15 @@ export function mapAuthError(raw: { message?: string; status?: number; code?: st
   if (text.includes('unable to validate email') || text.includes('invalid email')) {
     return { code: 'invalid_email', message: "That email doesn't look right — check it and retry." };
   }
+  // Supabase also rejects addresses it can't deliver to, such as made-up
+  // domains: 'Email address "a@test.com" is invalid' (email_address_invalid).
+  // Before this, that fell through to "Something went wrong on our end".
+  if (raw?.code === 'email_address_invalid' || /email address .* is invalid/.test(text)) {
+    return {
+      code: 'invalid_email',
+      message: "We can't send mail to that address. Check it, or use one you can open.",
+    };
+  }
   if (text.includes('password') && (text.includes('at least') || text.includes('should be'))) {
     return { code: 'weak_password', message: 'Use at least 8 characters.' };
   }
