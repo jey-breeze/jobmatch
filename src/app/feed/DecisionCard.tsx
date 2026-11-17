@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { MatchRing, cx } from '@/components/ui';
 import { CompanyMark } from '@/components/CompanyMark';
-import type { DecisionAction, FeedStatus } from '@/lib/types';
+import type { DecisionAction, DenyReason, FeedStatus } from '@/lib/types';
 import type { FeedGroup } from './group';
 import { getJobDetail, recordDecision, type JobDetail } from './actions';
 import {
@@ -22,6 +22,8 @@ import { DecisionCardSkeleton } from './DecisionCardSkeleton';
 import { WATCH_OUT_LABEL } from './watch-outs';
 import { useTrack } from '@/lib/analytics/useTrack';
 import { announceApplyOpened, onJobApplied } from '@/lib/apply-check';
+import { DenyReasonPrompt } from './DenyReasons';
+import { useDeferredDeny } from './useDeferredDeny';
 
 /**
  * The job decision card.
@@ -75,14 +77,30 @@ export function DecisionCard({
   // "Did you apply?" is answered outside this card; show the answer here.
   useEffect(() => onJobApplied(job.job_id, () => setStatus('applied')), [job.job_id]);
 
+  // The status before a deny, to go back to on Undo or a failed save.
+  const beforeDeny = useRef<FeedStatus>(job.status);
+  const deny = useDeferredDeny({
+    onFailed: (jobIds, message) => {
+      if (jobIds.length) setStatus(beforeDeny.current);
+      setError(message);
+    },
+  });
+
   function decide(action: DecisionAction, next: FeedStatus) {
     setError(null);
     const previous = status;
     setStatus(next); // optimistic; reverted below if the write fails
+    if (action === 'deny') {
+      // Saved after a few seconds, or at once when a reason is picked, so
+      // there's time to undo it or say why (useDeferredDeny).
+      beforeDeny.current = previous;
+      deny.start({ jobIds: [job.job_id], label: 'this job', reasons: [] });
+      onDecided?.(action);
+      return;
+    }
+    // Save or apply replaces a deny still waiting: it never gets written.
+    deny.undo();
     startTransition(async () => {
-      // No reason tags or notes from this card — the decision is the signal,
-      // and the old pane's reason form was one more thing to dismiss. The
-      // tagged path still exists for the list view.
       const res = await recordDecision(job.job_id, action, [], '');
       if (res?.error) {
         setStatus(previous);
@@ -103,6 +121,12 @@ export function DecisionCard({
       status={status}
       pending={isPending}
       error={error}
+      denyWaiting={deny.pending !== null}
+      onDenyReason={(reason) => deny.commit([reason])}
+      onUndoDeny={() => {
+        deny.undo();
+        setStatus(beforeDeny.current);
+      }}
       onDecide={decide}
       onApply={() => onDecided?.('applied')}
     />
@@ -124,6 +148,9 @@ export function DecisionCardView({
   status,
   pending,
   error,
+  denyWaiting = false,
+  onDenyReason,
+  onUndoDeny,
   onDecide,
   onApply,
 }: {
@@ -133,6 +160,10 @@ export function DecisionCardView({
   status: FeedStatus;
   pending: boolean;
   error: string | null;
+  /** A deny is waiting to be saved: show the reasons and Undo. */
+  denyWaiting?: boolean;
+  onDenyReason?: (reason: DenyReason) => void;
+  onUndoDeny?: () => void;
   onDecide: (action: DecisionAction, next: FeedStatus) => void;
   onApply: () => void;
 }) {
@@ -293,6 +324,9 @@ export function DecisionCardView({
       </p>
 
       <div className="fixed inset-x-0 bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-border bg-surface px-[18px] pb-[calc(10px+env(safe-area-inset-bottom))] pt-[10px] shadow-[0_-6px_20px_-12px_rgba(42,35,32,.3)] md:static md:mt-[22px] md:border-0 md:border-t md:px-0 md:pb-0 md:pt-[18px] md:shadow-none">
+        {denyWaiting && onDenyReason && onUndoDeny ? (
+          <DenyReasonPrompt onPick={onDenyReason} onUndo={onUndoDeny} />
+        ) : null}
         <a
           href={job.url}
           target="_blank"
@@ -326,11 +360,11 @@ export function DecisionCardView({
         </button>
         <button
           type="button"
-          disabled={pending}
+          disabled={pending || status === 'deny'}
           onClick={() => onDecide('deny', 'deny')}
           className="min-h-[44px] flex-1 rounded-xl border border-danger/35 bg-transparent px-4 py-[9px] text-[13.5px] font-semibold text-danger transition duration-120 hover:bg-bad-bg active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:opacity-50 md:min-h-0 md:flex-none"
         >
-          Deny
+          {status === 'deny' ? 'Denied' : 'Deny'}
         </button>
         <span className="ml-auto hidden text-[12px] text-muted md:inline">
           <PostingLink url={job.url} jobId={job.job_id} score={job.score ?? 0} />
