@@ -1,13 +1,19 @@
-# Interview coach voice and avatar — build plan
+# Interview coach voice: build plan
 
 Goal: a mock interview that feels like talking to a person. The candidate
-answers out loud, the interviewer answers back in a voice, and in the last
-phase the interviewer is a face on screen.
+answers out loud and the interviewer answers back in a voice, like a real
+interview. The coach ends up **voice only**: text mode was built to test that
+the back-and-forth works, and it retires once voice is solid (see "Decided").
 
 This plan builds on what exists rather than replacing it. Each phase ships on
 its own, goes to testers, and has to pass its gate before the next one starts.
 The phases are ordered so the cheapest, most certain improvement reaches
 testers first.
+
+**Changed 2026-11-17:** this plan is voice only. The old Phase 3 (a video
+avatar) is dropped, and everything to do with video, including optional camera
+coaching, now has its own plan: `docs/COACH-VIDEO-PLAN.md`. Nothing here waits
+on it.
 
 ## Where the coach is today
 
@@ -50,7 +56,7 @@ tuning, as the pilot doc says.
 
 ---
 
-## Phase 0 — Switch on the voice that exists
+## Phase 0: Switch on the voice that exists
 
 **Who it's for:** the second-year cohort this month.
 **Size:** small. Mostly settings, one fix and a test pass.
@@ -66,13 +72,15 @@ tuning, as the pilot doc says.
 4. **Device pass.** One full voice session each on desktop Chrome, desktop
    Safari, iPhone Safari and Android Chrome. Safari records `audio/mp4`, not
    webm, so check the transcription path handles it.
-5. **Measure.** After a week of testers, run `npm run coach-latency`.
+5. **Measure.** After a week of testers, run `npm run coach-latency`, and run
+   `npm run coach-metrics` for the first measured cost per voice session (see
+   "Costs" below; pricing is waiting on this number).
 
 **Gate:** the existing one. Perceived wait p50 at or under 3 s and p95 at or
 under 6 s, voice completion at or above 40%, and fewer than 1 in 10 voice
 sessions falling back to text for reasons other than the user's choice.
 
-## Phase 1 — Make turns feel live
+## Phase 1: Make turns feel live
 
 **Size:** medium. Same turn-based shape, much shorter waits.
 
@@ -97,7 +105,7 @@ starts. Each step waits for the one before. Phase 1 overlaps them.
 **Gate:** perceived wait p50 at or under 1.5 s, and testers rate "felt like a
 conversation" higher than in Phase 0.
 
-## Phase 2 — A real-time conversation
+## Phase 2: A real-time conversation
 
 **Size:** large. A new piece of infrastructure.
 
@@ -108,12 +116,12 @@ Vercel functions are not built for.
 
 1. **Choose the framework.** The leading option is **LiveKit Agents**: open
    source, a hosted cloud option, speech-to-text and text-to-speech plugins
-   (Deepgram among them), built-in turn detection, and avatar plugins for Phase 3.
-   **Pipecat** is the main alternative. Confirm in a spike how Claude plugs in.
+   (Deepgram among them) and built-in turn detection. **Pipecat** is the main
+   alternative. Confirm in a spike how Claude plugs in.
 2. **Keep the brain where it is.** The interview plan, answer classifier, scoring
    and feedback stay in our code and our prompts. The new agent process only
    handles audio and timing, and calls the same coach logic. Text mode keeps
-   working exactly as now.
+   working until it retires (see "Decided").
 3. **Host the agent.** LiveKit Cloud's agent hosting, or a small always-on
    service (Fly.io, Render). Decide in the spike on cost and cold-start time.
 4. **Interruptions.** The candidate can talk over the interviewer, and it stops
@@ -124,42 +132,71 @@ Vercel functions are not built for.
 **Gate:** end-to-end response under about 1 s at p50 in real use, no
 increase in abandoned sessions, and a clear tester preference over Phase 1.
 
-## Phase 3 — The interviewer on video
-
-**Size:** medium on top of Phase 2. A plugin plus product decisions.
-
-1. **Avatar vendor trial.** Wire two vendors through the LiveKit avatar plugin
-   and let testers compare blind. Candidates named in LiveKit's docs include
-   **Anam** and **Beyond Presence**; **Tavus**, **Simli** and **HeyGen
-   LiveAvatar** are also in the market. Judge lip-sync, how natural the face is
-   while listening, start-up time and price.
-2. **What the avatar receives.** Only the interviewer's text or audio. The
-   candidate's camera stays off: the site's `Permissions-Policy` keeps
-   `camera=()`, and nothing of the candidate's face is captured or sent.
-3. **Who gets it.** Video costs far more per minute than voice (see costs), so
-   it starts as a Pro feature or a limited number of sessions a month.
-4. **Fallbacks.** If video fails to start or the connection is weak, the session
-   continues as voice, then as text.
-
-**Gate:** testers who try video choose it again over voice-only, at a cost per
-session the plan can carry.
-
 ---
 
 ## Costs per 15-minute session (rough)
 
-Vendor prices move and published figures disagree, so check each vendor's
-pricing page before deciding. Claude's calls are the same in every phase.
+Estimated 2026-11-17 from list prices and an assumed session shape: the
+candidate speaks about 9 minutes, the interviewer about 3 minutes (roughly
+3,000 characters), about 12 short Claude turn calls and one scoring call.
+Vendor prices move, so check each vendor's pricing page before deciding, and
+replace these with `coach-metrics` numbers once Phase 0 has real sessions.
 
-| Phase | Added cost | Per session |
+| Phase | What's added | Per session |
 |---|---|---|
-| 0 | Groq transcription and Deepgram speech for each turn | cents |
-| 1 | Streaming transcription, about $0.005 to $0.009 a minute | about $0.10 more |
-| 2 | Agent hosting and the real-time connection | depends on host; measure in the spike |
-| 3 | Video avatar, about $0.01 to $0.37 a minute by vendor and tier | about $0.15 to $5.50 more |
+| 0 | Groq Whisper Turbo ($0.04/hr) about $0.006, Deepgram Aura-2 ($0.030 per 1k characters) about $0.09, Claude about $0.13 | **about $0.23** |
+| 1 | Deepgram streaming transcription ($0.0048 to $0.0077 a minute) replaces Groq | **$0.26 to $0.29** |
+| 2 | LiveKit agent minutes ($0.01 a minute) plus always-on listening and more Claude calls | **about $0.55** |
 
-The avatar is the cost that matters. It decides whether video is free, Pro or
-capped.
+Claude is the largest line. The coach calls **Haiku 4.5** for turns (plan and
+answer classifier) and **Sonnet 4.6** for scoring (`src/lib/llm.ts`), and the
+$0.13 is the flat per-session figure `coach-metrics` already uses for those
+two models. Neither the coach nor `coach-metrics` records real token counts
+yet, so this line is the least certain one.
+
+Pricing consequence: at Pro's $19 a month, 8 sessions with every one used cost
+about $1.84 in Phase 0 and about $4.40 in Phase 2, so the coach keeps Pro's
+margin above 75% even at full use. Voice does not need to be metered harder
+than the session count.
+
+## Pricing and entitlements
+
+Source of truth: the locked monetization doc (Weave project,
+`monetization-locked-v1`, 2026-11-17). This section is the coach's slice of it,
+so the build enforces the same numbers. If the two disagree, the locked doc
+wins and this section gets fixed.
+
+| Plan | Coach sessions | Notes |
+|---|---|---|
+| Free | **1 session, earned** by recording an outcome (callback, interview, offer, rejection) on a tracked job | Not granted at signup. Turns the coach into the reward for the behavior the matching data depends on |
+| Pro, $19/mo or $45/quarter | **8 sessions a month** | Resets each billing month, no rollover |
+| Student, $9/mo (.edu) | **8 sessions a month** | Same as Pro |
+| Lifetime, $149 one-time | **None included** | Coach only through packs, so lifetime cost stays bounded |
+| Coach pack, $9 one-time | **5 sessions** ($1.80 each) | Any plan, including Free and Lifetime. Pack sessions don't expire and are used after the monthly allowance runs out |
+| Graduate program (Plus or Insights) | Students get Pro, so 8 a month | Core tier does not include the coach |
+
+**During the beta.** Everything is free, and every account keeps the current
+**20 sessions a month** (`src/lib/entitlements/limits.ts`) so testers produce
+more sessions to learn from. The table above takes effect when paid plans
+launch; the code changes then, not before.
+
+**What counts as a session.** One mock interview started, voice or real-time
+(and text, while it still exists). Mode doesn't change the price, because the
+cost difference between them is cents. A session that fails to start, or that
+falls back to text in its first minute for a technical reason, is refunded to
+the allowance automatically.
+
+**Enforcement.** Each session is claimed against the user's allowance before
+any paid call runs (`docs/SECURITY.md`), using the entitlement system: the
+monthly count, the earned free session and pack balances are named
+entitlements with numeric limits, so changing a number is configuration, not
+code. Real-time sessions (Phase 2) also keep the 20-minute hard cap.
+
+**When to revisit.** Change the 8-session cap or the pack price only if
+`coach-metrics` shows a real session costing more than about $1.80 (the pack's
+per-session price), or if usage data shows most payers hitting the cap. A
+second paid tier with more coaching (the old Pro+ idea) waits for that same
+usage data, around June 2027.
 
 ## Privacy, by phase
 
@@ -169,16 +206,29 @@ capped.
   a different vendor from today. Policy update and `PRIVACY_NOTICE` first.
 - **Phase 2:** the real-time service and agent host carry the candidate's audio.
   Same process. Confirm neither records or trains on it.
-- **Phase 3:** the avatar vendor receives only the interviewer's side. Name it
-  in the policy anyway.
 
 ## Decisions for the team
 
 1. Ship Phase 0 to the second-year cohort now, before Phase 1 exists?
-   **Recommended: yes.** It's built, and testers' latency numbers decide
-   whether Phase 1 is urgent.
+   **Recommended: yes.** It's built, and testers' latency and cost numbers
+   decide whether Phase 1 is urgent and confirm pricing.
 2. LiveKit Agents or Pipecat for Phase 2? **Recommended: decide after a two-day
-   spike of LiveKit**, since its avatar plugins also cover Phase 3.
-3. Is video a Pro feature, a monthly allowance, or free during the beta?
-4. Which avatar vendors go into the blind trial?
-5. Who signs off on each phase's gate?
+   spike of LiveKit.**
+3. When does text mode retire, and what does someone without a working
+   microphone get then? Today a denied microphone or a failed transcription
+   drops the session to text. **Recommended:** retire text once voice passes
+   the Phase 1 gate, and replace the fallback with a clear "check your
+   microphone" screen plus a refunded session.
+4. Who signs off on each phase's gate?
+
+## Decided
+
+**Voice only (2026-11-17).** The coach is a spoken interview, like a real one.
+Text mode was there to test that the back-and-forth works; it stays as a
+fallback until it retires (decision 3), and no new work goes into it.
+
+**Beta keeps 20 sessions a month (2026-11-17).** More sessions mean more data
+to improve the coach. Paid plans get 8 when billing launches.
+
+**Video is a separate plan (2026-11-17).** The video avatar is dropped and
+camera coaching is deferred; both are in `docs/COACH-VIDEO-PLAN.md`.

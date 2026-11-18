@@ -72,13 +72,14 @@ a throwaway branch matched live. Keep it that way with the rules in
 
 ### Full-duplex voice for the interview coach
 
-**Now planned:** `docs/COACH-VOICE-PLAN.md` (2026-11-04) phases this work.
-Phase 0 switches on the turn-based voice described below, Phase 1 is the
-streaming step, Phase 2 the full-duplex layer, and Phase 3 adds a video avatar.
+**Now planned:** `docs/COACH-VOICE-PLAN.md` (2026-11-04, revised 2026-11-17)
+phases this work. Phase 0 switches on the turn-based voice described below,
+Phase 1 is the streaming step, and Phase 2 the full-duplex layer. The coach is
+voice only from here; text mode retires once voice is solid.
 
 The coach ships turn-based in v1 (tap to answer, tap to stop, hear the next
-question). Full-duplex — barge-in, voice-activity detection, the interviewer and
-candidate able to talk over each other — needs a WebRTC layer (LiveKit or
+question). Full-duplex (barge-in, voice-activity detection, the interviewer and
+candidate able to talk over each other) needs a WebRTC layer (LiveKit or
 Pipecat) and a persistent worker, which is a materially larger surface with more
 failure modes.
 
@@ -86,8 +87,18 @@ failure modes.
 optimizations (measure with `npm run coach-latency`), or user feedback that the
 turn-taking feels mechanical. The cheaper intermediate step to try first is
 **streaming STT during the answer** (transcribe as they speak rather than after
-they stop) — it cuts 1 to 2 seconds off the perceived wait but needs a
+they stop). It cuts 1 to 2 seconds off the perceived wait but needs a
 temp-token endpoint and a vendor origin added to `connect-src` in the CSP.
+
+### Video in the interview coach
+
+**Planned separately:** `docs/COACH-VIDEO-PLAN.md` (2026-11-17). Optional
+on-device camera coaching (where the candidate looks and how much they move,
+tied to moments in their answers). The video avatar was considered and
+dropped; that plan's "Decided" section says why and when to revisit.
+
+**Trigger to build it:** the voice coach passes its Phase 1 gate and the team
+picks video as the next coach work.
 
 ### Batch retrain from decision history (`replayLearning`)
 
