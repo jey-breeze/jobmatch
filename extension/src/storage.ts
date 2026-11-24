@@ -4,7 +4,8 @@
  * revoking one browser never disconnects another.
  */
 
-const KEY = 'weaveToken';
+export const TOKEN_KEY = 'weaveToken';
+const KEY = TOKEN_KEY;
 
 export async function getToken(): Promise<string | null> {
   const stored = await chrome.storage.local.get(KEY);

@@ -25,6 +25,15 @@ preview URL. The build writes a ready-to-load extension to `extension/dist/`.
 After rebuilding, click the reload arrow on the Weavio card in
 `chrome://extensions`.
 
+**The side panel.** In Chrome and Edge the toolbar icon opens Weavio in the
+browser's side panel rather than a popup (`background.ts` sets that). The panel
+stays open across tabs and reads the page in front of you when the tab changes
+or navigates: on the job sites in `src/sites.ts` from install, and on any other
+site after **Let Weavio read job pages on any site** in the panel (an optional
+permission; **Stop reading other sites** in its footer takes it back). Reading
+stays in the browser until you press Save. Firefox keeps the popup. Where this
+README says "the popup", the panel behaves the same way unless noted.
+
 ## Load it in Edge or Firefox
 
 **Edge** runs the Chrome build as is: `edge://extensions`, turn on
@@ -168,7 +177,7 @@ reading or sending something new.
   tracker changes, 600 reads (`src/lib/ext/route.ts`). Over the limit, Weavio
   answers 429 with a message saying when to try again, which the popup shows.
 
-## Preview the popup without Chrome
+## Preview the popup and panel without Chrome
 
 ```bash
 npm run build:dev
@@ -193,6 +202,11 @@ With `s=connected`, two more parameters pick the rest of the flow:
   for **Fill in my details** (the last three must stay empty, and so must the
   email that's already typed in).
 - `profile=set | none`: whether the user has saved application details.
+- `panel=1`: show it edge to edge, as the side panel. Then `page=blocked` is a
+  site the panel may not read yet (its access card), `grant=no` turns down the
+  permission request, and `anysite=1` starts with it already granted. Tab
+  events can be played from the console with `__tabActivated({ windowId: 1 })`
+  and `__tabUpdated(1, { url }, { active: true, windowId: 1, url })`.
 
 ## Publishing
 

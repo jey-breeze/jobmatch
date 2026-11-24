@@ -11,11 +11,21 @@ import { MSG_TAILOR_START, runTailor, tailorKey, type TailorJob, type TailorStar
  *   token here (the popup is closed by then, so it can't receive it). Chrome
  *   only delivers messages from origins listed in the manifest's
  *   `externally_connectable`, and handleExternalMessage checks the origin again.
- * - Tailoring: the popup asks for a tailored résumé and the worker runs it, so
- *   the minute it takes survives the popup closing (tailor-jobs.ts).
+ * - Tailoring: the panel asks for a tailored résumé and the worker runs it, so
+ *   the minute it takes survives the panel closing (tailor-jobs.ts).
  */
 
 const ORIGIN = new URL(API_BASE).origin;
+
+// Chrome and Edge: the toolbar icon opens the side panel, which stays open as
+// the user moves between tabs. Set on every worker start, since Chrome keeps
+// it but a fresh install needs it once. Firefox has no sidePanel and keeps its
+// popup.
+if (chrome.sidePanel?.setPanelBehavior) {
+  chrome.sidePanel
+    .setPanelBehavior({ openPanelOnActionClick: true })
+    .catch((error: unknown) => console.error('[weave] side panel behavior', error));
+}
 
 chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => {
   const senderOrigin = sender.origin ?? (sender.url ? new URL(sender.url).origin : undefined);
@@ -61,7 +71,7 @@ function isTailorStart(message: unknown): message is TailorStartMessage {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  // Only this extension's own pages (the popup) may start a tailor.
+  // Only this extension's own pages (the panel or popup) may start a tailor.
   if (sender.id !== chrome.runtime.id || !isTailorStart(message)) return false;
 
   const { jobId, format, mode } = message;

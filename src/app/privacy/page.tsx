@@ -140,9 +140,14 @@ export default function PrivacyPage() {
 
           <Section id="extension" title="The browser extension">
             <p>
-              The extension does nothing on a page until you click its icon there. It can&rsquo;t see
-              your browsing history or other tabs, and it doesn&rsquo;t run in the background on the
-              sites you visit.
+              In Chrome and Edge, the extension opens in your browser&rsquo;s side panel, which stays open
+              as you move between tabs. While the panel is open, it reads the job page in front of you so
+              it can show you the job: on job sites such as Greenhouse, Lever, Ashby, Workday, LinkedIn and
+              Indeed, and on other sites only if you allow that from the panel, where you can also turn it
+              off. That reading happens in your browser. Nothing from a page is sent to Weavio until you
+              press Save, and the extension keeps no record of the pages you look at. With the panel
+              closed, it does nothing. In Firefox, the extension does nothing on a page until you click its
+              icon there. It can&rsquo;t see your browsing history.
             </p>
             <List>
               <li>

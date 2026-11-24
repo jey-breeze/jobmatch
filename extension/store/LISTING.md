@@ -56,7 +56,7 @@ reuse the same text, answers and images; what differs for each is at the end
 > Weavio brings your whole job search into one place, and this extension brings Weavio to every career site.
 >
 > SAVE ANY JOB
-> On a job posting, from Greenhouse, Lever, Ashby, Workday or an employer's own careers page, click Weavio. It reads the job, adds it to your Weavio feed with a match score against your résumé, and can put it on your application tracker as Saved or Applied.
+> Click Weavio and it opens beside the page in your browser's side panel, and stays open as you move between postings. On Greenhouse, Lever, Ashby, Workday, LinkedIn, Indeed and other job sites it shows the job you're looking at; on an employer's own careers page, allow it once. Save adds the job to your Weavio feed with a match score against your résumé, and can put it on your application tracker as Saved or Applied.
 >
 > A RÉSUMÉ FOR THIS JOB (Weavio Pro)
 > Weavio rewrites your résumé for the role, as a PDF or a Word file, with a light polish or a full rewrite. Attach it to the application in one click, drag it onto the upload box, or download it.
@@ -65,7 +65,7 @@ reuse the same text, answers and images; what differs for each is at the end
 > Save your application details in Weavio once: name, contact details, where you live, your links and your work eligibility answers. On an application form, click Fill in my details and Weavio fills in the fields it's sure of, then shows you what it filled. It never fills passwords, payment details or ID numbers, and it never submits a form: you check it and click submit.
 >
 > PRIVATE BY DESIGN
-> The extension does nothing on a page until you click its icon there. It can't see your browsing history or other tabs. What it sends to Weavio, and why, is in our privacy policy.
+> The panel reads the job page in front of you only while it's open, and only on job sites unless you allow more. Reading happens in your browser: nothing from a page reaches Weavio until you press Save. It can't see your browsing history. What it sends to Weavio, and why, is in our privacy policy.
 >
 > You'll need a Weavio account (free while in beta). Connect the extension from Weavio's settings in one click.
 
@@ -94,10 +94,13 @@ reuse the same text, answers and images; what differs for each is at the end
 
 | Permission | Justification |
 |---|---|
-| `activeTab` | Reads the job posting on the tab where the user clicked the extension's icon, and puts their tailored résumé or saved application details on that page, only after that click. |
-| `scripting` | Runs the extension's own bundled scripts (page reader, résumé card, form filler) in the tab the user clicked the icon on. |
+| `sidePanel` | Weavio's interface is the browser side panel, which the user opens from the toolbar icon. It stays open beside the job posting while they save it, tailor a résumé and fill in the application, which can span several pages and tabs. |
+| `activeTab` | Reads the job posting on the tab where the user clicked the extension's icon, so the panel works on that page even when the site isn't one of the listed job sites. |
+| `scripting` | Runs the extension's own bundled scripts (page reader, résumé card, form filler) in the job page shown beside the panel. The reader only collects the page's title, job data and visible text, in the browser. |
 | `storage` | Keeps the user's connection token, and until the browser closes, their tailored résumé file and the jobs they saved this session. |
 | Host permission (the Weavio site) | Sends the job the user saves to their Weavio account, and gets their tailored résumé and application details from it. |
+| Host permissions (job sites: Greenhouse, Lever, Ashby, Workday career sites, SmartRecruiters, iCIMS, LinkedIn, Indeed and the others in the manifest) | While the side panel is open, it reads the job posting in front of the user on these job sites so it can show the job without another click as they move between postings. Recruiting hosts only: never an HR suite's employee or payroll pages. Nothing is sent to Weavio until the user presses Save. |
+| Optional host permission (`https://*/*`) | Requested from the panel only when the user asks Weavio to work on a site that isn't a listed job site, such as an employer's own careers page. Same use as above; the user can turn it off from the panel. |
 
 **Are you using remote code?** No. Every script the extension runs is in the
 package.
@@ -112,7 +115,8 @@ package.
 - **Location**: yes. The city, region and postal code in their application
   details.
 - **Website content**: yes. The text and job data of a page the user chooses
-  to save.
+  to save. The panel reads the page in front of the user in the browser to
+  show the job; only a page they save is sent to Weavio.
 - Not collected: health, financial and payment, personal communications, web
   history, user activity.
 

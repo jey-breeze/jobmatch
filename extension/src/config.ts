@@ -12,6 +12,13 @@ export const API_BASE: string = __WEAVE_API_BASE__;
  */
 export const ONE_CLICK_CONNECT: boolean = __WEAVE_BROWSER__ !== 'firefox';
 
+/**
+ * Chrome and Edge show Weavio in the side panel, which stays open across tabs
+ * and follows the page in front of the user. Firefox keeps the toolbar popup,
+ * which reads the page once, when it opens.
+ */
+export const IN_SIDE_PANEL: boolean = __WEAVE_BROWSER__ !== 'firefox';
+
 /** The privacy policy, which covers the extension. */
 export const PRIVACY_URL = `${API_BASE}/privacy`;
 

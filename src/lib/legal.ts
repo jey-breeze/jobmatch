@@ -34,7 +34,7 @@ export function noticeToShow(notice: PrivacyNotice | null, seenId: string | null
 export const OPERATORS = 'Jesse Briggs and James Boatman';
 
 /** When the policy last changed; update it with any change to the page. */
-export const PRIVACY_UPDATED = 'November 16, 2026';
+export const PRIVACY_UPDATED = 'November 24, 2026';
 
 /**
  * Where privacy requests go: the `PRIVACY_CONTACT_EMAIL` environment variable,
