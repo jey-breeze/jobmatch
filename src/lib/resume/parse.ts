@@ -5,6 +5,7 @@ import { EDUCATION_LEVELS } from '@/lib/education';
 import { EXPERIENCE_AREAS } from '@/lib/experience-areas';
 import { heuristicParseResume } from './heuristic';
 import { locationFromHeader } from './header-location';
+import { cleanResumeTitles } from './titles';
 
 /**
  * Exported so the OCR path (resume/ocr.ts) extracts into the exact same shape
@@ -64,6 +65,9 @@ city. Many résumés give no location at all; when the contact block does not st
 Returning null is always correct there — a guessed city silently filters the user's job search to the
 wrong part of the country.
 
+"titles" are job titles only, exactly as a job posting would name the role: no dates, no employer
+names, and never a certificate, course, degree or award.
+
 Return at most 15 skills, 8 titles and 8 industries — the most significant ones, strongest first.
 Nothing downstream reads past those, so extra entries only cost the user waiting time. If the résumé
 gives no signal for a field, return an empty array (or null for years_experience/seniority/location).`;
@@ -115,7 +119,7 @@ export function normalizeSignal(parsed: z.infer<typeof resumeSignalSchema>): Res
   return {
     skills: parsed.skills.slice(0, 15),
     years_experience: parsed.years_experience,
-    titles: parsed.titles.slice(0, 8),
+    titles: cleanResumeTitles(parsed.titles).slice(0, 8),
     industries: parsed.industries.slice(0, 8),
     seniority: parsed.seniority,
     education_level: parsed.education_level,
