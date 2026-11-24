@@ -1,6 +1,7 @@
 import { EMPTY_RESUME_SIGNAL, SENIORITY_RANK, type ResumeSignal, type SeniorityLevel } from '@/lib/types';
 import { highestDegreeMentioned } from '@/lib/education';
 import { KNOWN_SKILLS, COMMON_INDUSTRIES } from './skills';
+import { cleanResumeTitles } from './titles';
 
 /**
  * Deterministic, dependency-free resume parser used when the LLM is
@@ -17,7 +18,7 @@ export function heuristicParseResume(text: string): ResumeSignal {
     const skills = KNOWN_SKILLS.filter((skill) => matchesSkill(safeText, skill));
     const industries = COMMON_INDUSTRIES.filter((industry) => matchesIndustry(safeText, industry));
     const years_experience = extractYearsExperience(safeText);
-    const titles = extractTitles(safeText);
+    const titles = cleanResumeTitles(extractTitles(safeText));
     const seniority = inferSeniority(safeText, titles);
     const location = extractLocation(safeText);
     // A résumé states what the person HAS, so the highest degree present is the
