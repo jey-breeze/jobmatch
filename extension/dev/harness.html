@@ -2,11 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Weavio popup harness</title>
     <link rel="stylesheet" href="popup.css" />
     <style>
       html { background: #ddd; }
       body { margin: 24px; box-shadow: 0 4px 20px rgba(0,0,0,.18); }
+      /* ?panel=1 previews the side panel: edge to edge, the window's height. */
+      html.harness-panel body { margin: 0; box-shadow: none; }
     </style>
   </head>
   <body>
@@ -116,6 +119,7 @@
       // chrome and uses a demo identity; ?target=parent runs page scripts in the
       // embedding page, as Chrome runs them in the job site's tab.
       const params = new URLSearchParams(location.search);
+      if (params.get('panel') === '1') document.documentElement.classList.add('harness-panel');
       const framed = params.get('frame') === '1';
       if (framed) {
         const style = document.createElement('style');
@@ -131,11 +135,17 @@
       if (s !== 'empty') store.weaveToken = 'wv_ext_' + 'a'.repeat(43);
       const session = {};
       const listeners = [];
+      let anySite = new URLSearchParams(location.search).get('anysite') === '1';
+      const permissionListeners = { added: [], removed: [] };
       window.chrome = {
         storage: {
           local: {
             get: async (k) => ({ [k]: store[k] }),
-            set: async (o) => { Object.assign(store, o); },
+            set: async (o) => {
+              const changes = Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { oldValue: store[k], newValue: v }]));
+              Object.assign(store, o);
+              listeners.forEach((fn) => fn(changes, 'local'));
+            },
             remove: async (k) => { delete store[k]; },
           },
           session: {
@@ -148,9 +158,36 @@
           },
           onChanged: { addListener: (fn) => listeners.push(fn) },
         },
+        // ?page=blocked: a site the side panel hasn't been allowed to read: Chrome
+        // withholds the tab's address. ?anysite=1: the user already allowed any site.
         tabs: {
           create: async (o) => { window.__opened = o.url; },
-          query: async () => [{ id: 1 }],
+          query: async () => {
+            const p = new URLSearchParams(location.search).get('page') || 'job';
+            const allowed = p !== 'blocked' || anySite;
+            return [{ id: 1, url: allowed ? 'https://boards.greenhouse.io/acme/jobs/123' : undefined }];
+          },
+          onActivated: { addListener: (fn) => { window.__tabActivated = fn; } },
+          onUpdated: { addListener: (fn) => { window.__tabUpdated = fn; } },
+        },
+        windows: { getCurrent: async () => ({ id: 1 }) },
+        // The "any site" permission the panel asks for. ?grant=no turns the request down.
+        permissions: {
+          contains: async () => anySite,
+          request: async () => {
+            window.__permissionRequested = true;
+            if (new URLSearchParams(location.search).get('grant') === 'no') return false;
+            anySite = true;
+            permissionListeners.added.forEach((fn) => fn({ origins: ['https://*/*'] }));
+            return true;
+          },
+          remove: async () => {
+            anySite = false;
+            permissionListeners.removed.forEach((fn) => fn({ origins: ['https://*/*'] }));
+            return true;
+          },
+          onAdded: { addListener: (fn) => permissionListeners.added.push(fn) },
+          onRemoved: { addListener: (fn) => permissionListeners.removed.push(fn) },
         },
         runtime: {
           id: 'eogdgcmkkomgjglhmokcpgiibocnooke',
@@ -204,7 +241,8 @@
               text: { ...base, ogTitle: 'Strategy & Operations Associate', ogSiteName: 'Globex Careers', mainText: 'About the role: join our strategy team. Responsibilities include market sizing and board prep. Qualifications: 2+ years of experience in consulting. Benefits and a competitive salary. Apply today.' },
               notjob: { ...base, docTitle: 'The Globex Blog — Quarterly update', mainText: 'Our quarterly newsletter with product updates and a favorite recipe from the team.' },
             };
-            return [{ result: pages[p] }];
+            // A blocked site, once the user allows any site, reads like the job.
+            return [{ result: pages[p === 'blocked' ? 'job' : p] }];
           },
         },
       };
