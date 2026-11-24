@@ -5,7 +5,7 @@ import { ZoneBubble, ZoneCount } from '@/components/ZoneBubble';
 import { cx } from '@/components/ui';
 import { APPLICATION_STAGES, type ApplicationStage } from '@/lib/types';
 import { updateApplicationStage } from './actions';
-import { STAGE_LABELS, type ApplicationCard } from './board';
+import { COLUMN_PREVIEW, orderColumn, STAGE_LABELS, type ApplicationCard } from './board';
 import { TrackerCard } from './TrackerCard';
 
 /**
@@ -18,7 +18,13 @@ import { TrackerCard } from './TrackerCard';
  *
  * `useOptimistic` moves the card the instant it lands, then settles to server
  * truth when the action revalidates. Without it the card sits in its old
- * column for a round trip, which reads as a failed drop.
+ * column for a round trip, which reads as a failed drop. A moved card is
+ * stamped as entering its new stage now, so it lands at the top of that
+ * column rather than below the fold of a collapsed one.
+ *
+ * Long columns show their first few cards (COLUMN_PREVIEW) with "Show more";
+ * dropping onto a collapsed column still works, since the whole bubble is the
+ * drop zone.
  */
 
 /** Copy for an empty column, specific to what lands there. */
@@ -35,10 +41,13 @@ export function TrackerBoard({ cards, today }: { cards: ApplicationCard[]; today
   const [optimisticCards, applyMove] = useOptimistic(
     cards,
     (state: ApplicationCard[], move: { id: string; stage: ApplicationStage }) =>
-      state.map((c) => (c.id === move.id ? { ...c, stage: move.stage } : c)),
+      state.map((c) =>
+        c.id === move.id ? { ...c, stage: move.stage, stageEnteredAt: new Date().toISOString() } : c,
+      ),
   );
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<ApplicationStage | null>(null);
+  const [expanded, setExpanded] = useState<ReadonlySet<ApplicationStage>>(new Set());
   // Moves are announced rather than shown, because the card leaves the
   // keyboard user's focus context when it changes column.
   const [announcement, setAnnouncement] = useState('');
@@ -79,7 +88,13 @@ export function TrackerBoard({ cards, today }: { cards: ApplicationCard[]; today
     <>
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {APPLICATION_STAGES.map((stage) => {
-          const columnCards = optimisticCards.filter((c) => c.stage === stage);
+          const columnCards = orderColumn(
+            optimisticCards.filter((c) => c.stage === stage),
+            today,
+          );
+          const isExpanded = expanded.has(stage);
+          const shownCards = isExpanded ? columnCards : columnCards.slice(0, COLUMN_PREVIEW[stage]);
+          const hiddenCount = columnCards.length - shownCards.length;
           const isTarget = dropTarget === stage;
           const [line1, line2] = EMPTY_COPY[stage];
 
@@ -124,7 +139,7 @@ export function TrackerBoard({ cards, today }: { cards: ApplicationCard[]; today
                   </>
                 ) : null}
 
-                {columnCards.map((card) => (
+                {shownCards.map((card) => (
                   // The dragged card stays mounted and is styled as lifted,
                   // rather than being swapped for a placeholder. Replacing it
                   // removed the drag source from the DOM the instant the drag
@@ -153,6 +168,24 @@ export function TrackerBoard({ cards, today }: { cards: ApplicationCard[]; today
                     className="cursor-grab active:cursor-grabbing"
                   />
                 ))}
+
+                {hiddenCount > 0 || (isExpanded && columnCards.length > COLUMN_PREVIEW[stage]) ? (
+                  <button
+                    type="button"
+                    aria-expanded={isExpanded}
+                    onClick={() =>
+                      setExpanded((current) => {
+                        const next = new Set(current);
+                        if (next.has(stage)) next.delete(stage);
+                        else next.add(stage);
+                        return next;
+                      })
+                    }
+                    className="rounded-[10px] border border-border bg-surface/60 px-3 py-2 text-[12.5px] font-semibold text-muted transition-colors hover:border-accent hover:text-accent-dark"
+                  >
+                    {isExpanded ? 'Show fewer' : `Show ${hiddenCount} more`}
+                  </button>
+                ) : null}
 
                 {columnCards.length === 0 && !isTarget ? (
                   <div className="rounded-[10px] border border-dashed border-border bg-surface/40 px-3 py-5 text-center text-[12px] leading-[1.45] text-muted">

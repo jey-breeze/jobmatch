@@ -4,6 +4,7 @@ import {
   formatActionDate,
   groupByStage,
   normalizeActionInput,
+  orderColumn,
   readinessNote,
   summarizeCoachSessions,
   type ApplicationCard,
@@ -164,5 +165,38 @@ describe('readinessNote', () => {
     expect(readinessNote({ sessions: 1, lastContentScore: null, lastPracticedAt: 'x' })).toBe(
       'Practiced once',
     );
+  });
+});
+
+describe('orderColumn', () => {
+  const today = '2026-11-24';
+  const ids = (cards: ApplicationCard[]) => cards.map((c) => c.id);
+
+  it('puts due and overdue follow-ups first, soonest first', () => {
+    const cards = [
+      card({ id: 'recent', stageEnteredAt: '2026-11-23T10:00:00Z' }),
+      card({ id: 'due-today', nextActionDate: '2026-11-24' }),
+      card({ id: 'overdue', nextActionDate: '2026-11-20' }),
+      card({ id: 'later', nextActionDate: '2026-12-01', stageEnteredAt: '2026-11-01T10:00:00Z' }),
+    ];
+    expect(ids(orderColumn(cards, today))).toEqual(['overdue', 'due-today', 'recent', 'later']);
+  });
+
+  it('then the most recently moved, with unrecorded moves last in their incoming order', () => {
+    const cards = [
+      card({ id: 'old-1' }),
+      card({ id: 'moved-early', stageEnteredAt: '2026-11-01T10:00:00Z' }),
+      card({ id: 'old-2' }),
+      card({ id: 'moved-late', stageEnteredAt: '2026-11-20T10:00:00Z' }),
+    ];
+    expect(ids(orderColumn(cards, today))).toEqual(['moved-late', 'moved-early', 'old-1', 'old-2']);
+  });
+
+  it('ignores follow-up dates on closed cards', () => {
+    const cards = [
+      card({ id: 'a', stage: 'closed', stageEnteredAt: '2026-11-22T10:00:00Z' }),
+      card({ id: 'b', stage: 'closed', nextActionDate: '2026-11-01', stageEnteredAt: '2026-11-02T10:00:00Z' }),
+    ];
+    expect(ids(orderColumn(cards, today))).toEqual(['a', 'b']);
   });
 });

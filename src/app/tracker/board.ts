@@ -104,6 +104,48 @@ export function groupByStage(cards: ApplicationCard[]): StageColumn[] {
 }
 
 /**
+ * How many cards a column shows before "Show more". Columns filled up fast
+ * (feedback 1f): Saved collects every role a user saves, and Closed only
+ * grows. Closed shows fewer because its cards need nothing more.
+ */
+export const COLUMN_PREVIEW: Record<ApplicationStage, number> = {
+  saved: 6,
+  applied: 6,
+  interview: 6,
+  offer: 6,
+  closed: 3,
+};
+
+/**
+ * A column's cards in the order worth reading them: follow-ups due today or
+ * overdue first (soonest first), then the cards that moved into this stage
+ * most recently. Cards with no recorded move keep their incoming order (newest
+ * application first) after those. `today` is an ISO date (YYYY-MM-DD).
+ */
+export function orderColumn(cards: ApplicationCard[], today: string): ApplicationCard[] {
+  const due = (c: ApplicationCard) =>
+    c.stage !== 'closed' && c.nextActionDate !== null && c.nextActionDate <= today ? c.nextActionDate : null;
+  return cards
+    .map((card, index) => ({ card, index, due: due(card) }))
+    .sort((a, b) => {
+      if (a.due !== null || b.due !== null) {
+        if (a.due === null) return 1;
+        if (b.due === null) return -1;
+        if (a.due !== b.due) return a.due < b.due ? -1 : 1;
+      }
+      const ea = a.card.stageEnteredAt;
+      const eb = b.card.stageEnteredAt;
+      if (ea !== eb) {
+        if (ea === null) return 1;
+        if (eb === null) return -1;
+        return ea > eb ? -1 : 1;
+      }
+      return a.index - b.index;
+    })
+    .map((x) => x.card);
+}
+
+/**
  * How many cards have a next action due on or before `today` — the behavior
  * driver surfaced in the summary bar. Closed cards are excluded: a rejected or
  * accepted application needs no follow-up. `today` is an ISO date (YYYY-MM-DD).
