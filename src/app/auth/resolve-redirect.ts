@@ -32,12 +32,25 @@ export async function resolvePostAuthRedirect(
 }
 
 /**
- * Only allow same-site, single-leading-slash paths, never an open redirect.
- * Browsers read `/\host` like `//host`, so a backslash after the slash is
- * refused too.
+ * Only allow a path on this site, never an open redirect.
+ *
+ * Checking the string alone isn't enough: browsers drop tabs and newlines
+ * from URLs, so `/<tab>/evil.example` passes a "starts with one slash" test
+ * and then resolves to `https://evil.example`. So the value is resolved the
+ * way the browser and `new URL` will resolve it, and kept only if it stays on
+ * the base origin. What comes back is the normalized path, query and hash,
+ * never the raw input.
  */
+const PROBE_ORIGIN = 'https://weavio.invalid';
+
 export function sanitizeNext(next?: string | null): string | null {
-  if (!next) return null;
-  if (!next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return null;
-  return next;
+  if (!next || !next.startsWith('/')) return null;
+  let url: URL;
+  try {
+    url = new URL(next, PROBE_ORIGIN);
+  } catch {
+    return null;
+  }
+  if (url.origin !== PROBE_ORIGIN) return null;
+  return `${url.pathname}${url.search}${url.hash}`;
 }
