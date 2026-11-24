@@ -28,7 +28,7 @@ const dev = process.argv.includes('--dev');
 const store = process.argv.includes('--store');
 const firefox = process.argv.includes('--firefox');
 if (dev && store) throw new Error('A store package is a production build; drop --dev.');
-const PROD_BASE = 'https://jobmatch-phi-azure.vercel.app';
+const PROD_BASE = 'https://weavio.app';
 const apiBase = (process.env.WEAVE_API_BASE ?? (dev ? 'http://localhost:3000' : PROD_BASE)).replace(/\/+$/, '');
 const origin = new URL(apiBase).origin;
 

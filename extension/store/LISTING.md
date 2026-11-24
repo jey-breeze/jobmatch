@@ -9,13 +9,11 @@ reuse the same text, answers and images; what differs for each is at the end
 
 ## Before the first submission
 
-1. **Decide the domain.** The Weavio address is built into the extension (its
-   API calls and its one host permission). The first package points at
-   `https://jobmatch-phi-azure.vercel.app`. Moving to a custom domain later
-   means a new version, which Chrome installs for users automatically but
-   which needs the old address to keep working until everyone has updated.
-   To ship on the final domain instead, change `PROD_BASE` in
-   `extension/build.mjs` first.
+1. **The domain: done.** Builds point at `https://weavio.app` (its API
+   calls, its one host permission, and the only site allowed to connect to
+   it). Changing it later means a new version, and Chrome only installs that
+   once the new address works and the old one keeps working until everyone
+   has updated. It lives in `PROD_BASE` in `extension/build.mjs`.
 2. **Set `PRIVACY_CONTACT_EMAIL` in Vercel** and redeploy, so `/privacy` lists a
    contact. The store requires a way to reach you.
 3. **Create the developer account** at
@@ -122,7 +120,7 @@ package.
 parties; isn't used or transferred for purposes unrelated to the single
 purpose; isn't used to determine creditworthiness or for lending.
 
-**Privacy policy URL:** `https://<the Weavio domain>/privacy`
+**Privacy policy URL:** `https://weavio.app/privacy`
 
 ## Distribution tab
 

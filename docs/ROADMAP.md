@@ -26,9 +26,8 @@ application, autofill (Greenhouse, Lever, Ashby), rate limits and request ids,
 the privacy policy and Delete account, and the store package, listing and
 images. Not yet run in real Chrome. **Publishing is the owners' part now**:
 the steps are on the launch list, in order, with the details in
-`extension/store/LISTING.md`. The domain comes first: the API origin is baked
-into every build, so publishing on `jobmatch-phi-azure.vercel.app` and moving
-later forces an update. After the unlisted Chrome listing: public, then Edge,
+`extension/store/LISTING.md`. The domain is settled: builds point at
+`https://weavio.app` (2026-11-24), the API origin baked into every build. After the unlisted Chrome listing: public, then Edge,
 Firefox and Safari. Still to build: Workday autofill (lead with Workday's own
 Autofill with Resume).
 
