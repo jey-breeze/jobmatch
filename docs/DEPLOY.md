@@ -92,3 +92,9 @@ Without this, magic links and email confirmations bounce back to `localhost`.
   external origin is added to `connect-src` — the coach's voice round-trips go
   through this app's own Server Actions. Nothing to configure at deploy time; it
   is in the committed config.
+- **Function region**: `vercel.json` pins functions to `iad1` (Washington, D.C.),
+  next to the Supabase database in `us-east-1`. Without it, production ran pages
+  near each visitor (San Francisco, Singapore, Paris), and every database call on a
+  page crossed a continent or an ocean: the signed-in check alone took 250 to 370 ms
+  in production against about 50 ms on staging, which already ran in `iad1`
+  (2026-11-24). If the database ever moves, move this with it.
