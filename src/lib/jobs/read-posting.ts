@@ -26,8 +26,17 @@ export const postingRequirementSchema = z.object({
   /** The ask, in the posting's own terms, trimmed to something readable. */
   label: z.string(),
   kind: z.enum(REQUIREMENT_KINDS),
-  /** For credentials and domains: which area of work it concerns. */
-  area: z.enum(EXPERIENCE_AREAS).nullable().default(null),
+  /**
+   * For credentials and domains: which area of work it concerns.
+   *
+   * `catch`, not `default`: the SDK sends the list to the model as a hint in
+   * the field's description rather than a hard constraint, so the model
+   * sometimes names an area that isn't on it. That used to fail the whole
+   * read (95 times in the 3 days to 2026-11-24, mostly in the nightly run),
+   * throwing away a paid call and every other requirement with it. An unknown
+   * area now reads as "any experience counts", which is what null means.
+   */
+  area: z.enum(EXPERIENCE_AREAS).nullable().catch(null),
   /** For a years-of-experience credential: the number asked for. */
   years: z.number().nullable().default(null),
 });
