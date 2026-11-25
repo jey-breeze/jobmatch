@@ -25,6 +25,7 @@ import { getLocalToday } from '@/lib/timezone';
 import { pageTimer } from '@/lib/timing';
 import { formatAgeShort, formatSalary, isNewToday } from './format';
 import { RefreshFeedButton } from './RefreshFeedButton';
+import { AddResumeCard } from '@/components/AddResumeCard';
 
 /** Grouped job cards per feed page. */
 /**
@@ -210,6 +211,8 @@ export default async function FeedPage({
         </div>
         <RefreshFeedButton />
       </div>
+
+      {resume ? null : <AddResumeCard variant="line" className="mb-3" />}
 
       <FeedTabs query={query} counts={tabCounts} />
 

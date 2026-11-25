@@ -3,6 +3,7 @@ import { Alert } from '@/components/ui';
 import { loadHome } from './load';
 import { NeedsYou, StartReviewingBar, TodaysQueue, WhatHappensNext, YourSearch, YourToolkit } from './HomeZones';
 import { TrackView } from '@/lib/analytics/TrackView';
+import { AddResumeCard } from '@/components/AddResumeCard';
 
 /**
  * Home — the screen after login.
@@ -32,7 +33,9 @@ export default async function HomePage() {
       }).format(new Date(`${data.today}T12:00:00Z`));
 
   const sub = dayOne
-    ? "Your résumé's parsed and we've scored your first roles. Here's where to start."
+    ? data.hasResume
+      ? "Your résumé's parsed and we've scored your first roles. Here's where to start."
+      : "We've scored your first roles from your answers. Here's where to start."
     : data.needsYou.length > 0
       ? `${data.needsYou.length === 1 ? 'One thing needs' : `${data.needsYou.length} things need`} you, then today's queue.`
       : "Nothing's waiting on you. Here's today's queue.";
@@ -45,6 +48,8 @@ export default async function HomePage() {
       />
       <h1 className="m-0 mb-[3px] text-[22px] font-bold tracking-[-0.015em]">{heading}</h1>
       <p className="m-0 mb-5 text-[13.5px] text-muted">{sub}</p>
+
+      {data.hasResume ? null : <AddResumeCard className="mb-3.5" />}
 
       {data.queueCount === 0 && data.needsYou.length === 0 ? (
         <div className="flex flex-col gap-3.5">

@@ -46,6 +46,8 @@ export interface HomeData {
   reviewedTotal: number;
   activeDates: Set<string>;
   counts: { saved: number; applied: number; interviews: number; reviewed: number };
+  /** A résumé Weavio could read. Without one, Home asks for it (AddResumeCard). */
+  hasResume: boolean;
 }
 
 /** Whole days between an ISO timestamp and a local calendar date. */
@@ -75,6 +77,7 @@ export async function loadHome(): Promise<HomeData | null> {
     { data: decisions },
     { data: apps },
     { data: contacts },
+    { data: resumes },
   ] = await Promise.all([
     supabase
       .from('profiles')
@@ -110,6 +113,13 @@ export async function loadHome(): Promise<HomeData | null> {
       .select('id, name, company, follow_up_date')
       .eq('user_id', user.id)
       .not('follow_up_date', 'is', null),
+    supabase
+      .from('resumes')
+      .select('id')
+      .eq('user_id', user.id)
+      .eq('is_active', true)
+      .eq('parse_status', 'parsed')
+      .limit(1),
   ]);
   timer.step('queries');
 
@@ -275,5 +285,6 @@ export async function loadHome(): Promise<HomeData | null> {
       interviews: applications.filter((a) => a.stage === 'interview').length,
       reviewed: reviewedTotal,
     },
+    hasResume: (resumes ?? []).length > 0,
   };
 }
