@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState, useTransition } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import type { ResumeSignal } from '@/lib/types';
 import { saveResumeText, uploadResume } from './actions';
 import { StartScreen } from './steps/StartScreen';
@@ -15,6 +15,8 @@ import { INTENTS } from './steps/IntentScreen';
 import { DEFAULT_REFINE, type RefineState } from '@/lib/onboarding/refine';
 import { saveAnswers } from './flow-actions';
 import type { MatchCounts } from '@/lib/onboarding/counts';
+import { finishedStep, SCREEN_STEP, type OnboardingScreen } from '@/lib/onboarding/tracking';
+import { useTrack } from '@/lib/analytics/useTrack';
 
 /**
  * The wizard shell. Owns which screen is showing and the answers collected so
@@ -24,7 +26,7 @@ import type { MatchCounts } from '@/lib/onboarding/counts';
  * `State` block so they slot in without reshaping it.
  */
 
-type Screen = 'start' | 'parsing' | 'parse-failed' | 'confirm' | 'intent' | 'taste' | 'refine' | 'ready';
+type Screen = OnboardingScreen;
 
 export interface FlowState {
   resumeFile: File | null;
@@ -58,6 +60,26 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
   const [failure, setFailure] = useState<string | null>(null);
   const [counts, setCounts] = useState<MatchCounts | null>(null);
   const [, startTransition] = useTransition();
+  const track = useTrack();
+
+  // Record each screen as it's reached, the one left behind when the person
+  // moves forward, and the whole flow's length on reaching Ready (see
+  // src/lib/onboarding/tracking.ts). The ref keeps React's dev-mode double
+  // effects from recording a screen twice.
+  const lastTracked = useRef<Screen | null>(null);
+  const startedAt = useRef<number | null>(null);
+  useEffect(() => {
+    const previous = lastTracked.current;
+    if (previous === screen) return;
+    lastTracked.current = screen;
+    startedAt.current ??= Date.now();
+    if (previous) {
+      const finished = finishedStep(previous, screen);
+      if (finished) track('onboarding_step_completed', { step: finished });
+    }
+    track('onboarding_step_viewed', { step: SCREEN_STEP[screen] });
+    if (screen === 'ready') track('onboarding_completed', { duration_ms: Date.now() - startedAt.current });
+  }, [screen, track]);
 
   /**
    * Everything the résumé gave us, as flat chip values. Screen 03 marks these
@@ -90,12 +112,16 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
       }
 
       if (!result.ok) {
+        // The reason is a fixed code, never the message: messages can carry
+        // a file name.
+        track('resume_parse_failed', { reason: file ? 'upload_error' : 'paste_error' });
         setFailure(result.error);
         setScreen('parse-failed');
         return;
       }
 
       if (!result.signal) {
+        track('resume_parse_failed', { reason: 'no_text' });
         setFailure(
           result.warning ??
             "It looks like a scan, so there's no text for us to read.",
