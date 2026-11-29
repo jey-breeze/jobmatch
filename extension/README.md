@@ -57,13 +57,14 @@ opening Settings → Extension in Weavio.
 **One click (Chrome, Edge, Brave):** click the Weavio toolbar icon, then
 **Connect with Weavio**. A Weavio tab opens; if you're signed in, click
 **Connect this browser**. Weavio creates a token and hands it straight to the
-extension — nothing to copy.
+extension, so there is nothing to copy.
 
-**Paste a token (any browser, including Firefox):** in Weavio go to
-**Settings → Extension**, create a token, copy it, then in the popup choose
-**Paste a token instead**.
+**Paste a token (Firefox only):** in Weavio go to **Settings → Extension**,
+create a token, copy it, and paste it into the popup. Chrome and Edge don't
+offer this: one click covers them, and "token" means nothing to someone who
+just wants to save jobs.
 
-Either way the popup then says **Connected** with your email. Revoking the
+Either way the panel then says **Connected** with your email. Revoking the
 token in Settings disconnects that browser the next time the popup opens.
 
 ### How one-click connect stays safe
