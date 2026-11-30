@@ -24,12 +24,26 @@ list points back here for the reasoning.
 and tracker, a tailored résumé (Pro/lifetime, PDF or DOCX) put onto the
 application, autofill (Greenhouse, Lever, Ashby), rate limits and request ids,
 the privacy policy and Delete account, and the store package, listing and
-images. Not yet run in real Chrome. **Publishing is the owners' part now**:
+images. Chrome now opens it as a docked side panel, and it was first run in
+real Chrome on 2026-11-29 (connect works; Chrome and Edge no longer mention
+tokens anywhere). **Publishing is the owners' part now**:
 the steps are on the launch list, in order, with the details in
 `extension/store/LISTING.md`. The domain is settled: builds point at
 `https://weavio.app` (2026-11-24), the API origin baked into every build. After the unlisted Chrome listing: public, then Edge,
 Firefox and Safari. Still to build: Workday autofill (lead with Workday's own
 Autofill with Resume).
+
+**One-click connect for Firefox, before the Firefox listing** (decided
+2026-11-29). Firefox can't take a message from a web page, so today it
+connects by pasting a token, the only place tokens still show (the panel's
+paste form and Create token in Settings → Extension, shown only in Firefox).
+Plan: the Firefox panel's Connect with Weavio opens
+`browser.identity.launchWebAuthFlow` on the connect page; the user clicks
+Connect this browser; Weavio redirects to the extension's own
+`identity.getRedirectURL()` address with the token, which only that extension
+can receive. The server allowlists that redirect address the way
+`WEAVE_EXTENSION_IDS` allowlists Chrome IDs. No schema change and nothing new
+collected. Once it works, remove the paste form and Create token.
 
 The résumé and cover letter builder (`/studio/resume`, `/studio/cover-letter`)
 and the interview coach (`/studio/coach`) are built.
