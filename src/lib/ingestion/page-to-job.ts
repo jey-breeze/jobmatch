@@ -51,7 +51,8 @@ export const rawPageSchema = z.object({
  * Query parameters that only say how the visitor arrived. Dropped so the same
  * posting reached from an email, a search result, and a bookmark has one URL.
  * Parameters that identify the job (Greenhouse `gh_jid`, Ashby `ashby_jid`,
- * LinkedIn `currentJobId`) are deliberately not on this list.
+ * LinkedIn `currentJobId`, which becomes the posting's own link below) are
+ * deliberately not on this list.
  */
 const TRACKING_PARAM =
   /^(utm_[a-z_]+|gh_src|lever-source|lever-origin|ref|refid|trk|trackingid|fbclid|gclid|msclkid|mc_cid|mc_eid|_hsenc|_hsmi)$/i;
@@ -71,6 +72,15 @@ export function canonicalJobUrl(input: string): string | null {
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
 
   url.hash = '';
+
+  // LinkedIn shows one posting under many addresses: its own page and every
+  // search or recommendation list it appears in (`currentJobId`). All of them
+  // become the posting's own page, so it's saved once and its link opens it.
+  if (/(^|\.)linkedin\.com$/.test(url.hostname) && url.pathname.startsWith('/jobs/')) {
+    const id = /^\/jobs\/view\/(?:[^/]*-)?(\d+)/.exec(url.pathname)?.[1] ?? url.searchParams.get('currentJobId');
+    if (id && /^\d+$/.test(id)) return `https://www.linkedin.com/jobs/view/${id}`;
+  }
+
   for (const key of [...url.searchParams.keys()]) {
     if (TRACKING_PARAM.test(key)) url.searchParams.delete(key);
   }
