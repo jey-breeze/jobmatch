@@ -274,6 +274,108 @@ export function onPage(title: string, raw: RawPage): boolean {
   return heading.split(' ').length >= 2 && wanted.includes(heading);
 }
 
+// ---------------------------------------------------------------- LinkedIn
+
+/**
+ * LinkedIn, signed in, embeds no JobPosting data, and its search and
+ * recommendation pages show the posting in a side pane beside the results
+ * list. Read as a plain page, the list came first: the description started
+ * "Jobs based on your preferences… 99+ results" and the title was the whole
+ * tab name, "Client Success Manager- Mid Market | Hinge Health | LinkedIn".
+ *
+ * So on LinkedIn the posting is found by the words the pane shows, which hold
+ * steadier than LinkedIn's generated class names: the tab title is "Title |
+ * Company | LinkedIn", the description sits between "About the job" and the
+ * first of the blocks LinkedIn puts after it, and the line under the title
+ * starts with the location. Signed out, LinkedIn does embed JobPosting data,
+ * which the structured path reads first.
+ */
+const LINKEDIN_HOST = /(^|\.)linkedin\.com$/i;
+
+const LINKEDIN_POSTING_START = /(?:^|\n)About the job[ \t]*\n/;
+
+/** The blocks LinkedIn shows after a posting's own text. */
+const LINKEDIN_POSTING_END =
+  /\n(?:Benefits found in job post|Job search faster with Premium|About the company|Set alert for similar jobs|People also viewed|Similar jobs|More jobs for you|Looking for talent\?)/;
+
+function hostname(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Title and employer from a LinkedIn tab title: "(3) Client Success Manager |
+ * Hinge Health | LinkedIn". The "(3)" is LinkedIn's unread count. A title with
+ * a bar of its own keeps it; the employer is the last part before "LinkedIn".
+ * Null for tabs that name no job ("Jobs | LinkedIn").
+ */
+export function linkedInTitle(docTitle: string): { title: string; company: string } | null {
+  const parts = clean(docTitle)
+    .replace(/^\(\d+\+?\)\s*/, '')
+    .split(/\s\|\s/)
+    .map(clean)
+    .filter(Boolean);
+  if (parts.length && /^linkedin$/i.test(parts[parts.length - 1])) parts.pop();
+  if (parts.length < 2) return null;
+  return { title: parts.slice(0, -1).join(' | '), company: parts[parts.length - 1] };
+}
+
+/** The posting's own text: after "About the job", before LinkedIn's own blocks. */
+export function linkedInDescription(text: string): string | null {
+  const start = LINKEDIN_POSTING_START.exec(text);
+  if (!start) return null;
+  let s = text.slice(start.index + start[0].length);
+  const end = LINKEDIN_POSTING_END.exec(s);
+  if (end) s = s.slice(0, end.index);
+  // A collapsed description ends in LinkedIn's "… more" toggle.
+  s = s.replace(/\s*…\s*(?:see )?more\s*$/i, '').trim();
+  return s || null;
+}
+
+/**
+ * The line under the title reads "United States · Reposted 4 days ago · Over
+ * 100 people clicked apply"; its first part is the location. A "Remote" or
+ * "Hybrid" chip in the header is added in front, as the structured path does.
+ */
+export function linkedInLocation(text: string, title: string): string | null {
+  const start = LINKEDIN_POSTING_START.exec(text);
+  const head = start ? text.slice(0, start.index) : text;
+  const at = head.lastIndexOf(title);
+  if (at < 0) return null;
+  const lines = head
+    .slice(at + title.length)
+    .split('\n')
+    .map(clean)
+    .filter(Boolean);
+  const first = lines[0]?.split(' · ')[0];
+  const place = first && !/\b(ago|applicants?|clicked|people|promoted)\b/i.test(first) && first.length <= 80 ? first : null;
+  const workplace = lines.find((line) => /^(Remote|Hybrid|On-site)$/i.test(line)) ?? null;
+  if (workplace && place) return `${workplace} · ${place}`;
+  return place ?? workplace;
+}
+
+function readLinkedIn(raw: RawPage): PageJob | null {
+  const named = linkedInTitle(raw.docTitle);
+  const description = linkedInDescription(raw.mainText);
+  if (!named || !description) return null;
+  return {
+    url: raw.url,
+    title: named.title,
+    company: named.company,
+    location: linkedInLocation(raw.mainText, named.title),
+    description: cap(description, MAX_DESCRIPTION_CHARS),
+    datePosted: null,
+    employmentType: null,
+    source: 'page',
+    looksLikeJob: true,
+  };
+}
+
+// ---------------------------------------------------------------- interpret
+
 export function interpretPage(raw: RawPage): PageJob {
   // A structured title the page doesn't show: the head is left over from the
   // posting before this one, and its og:title with it.
@@ -318,6 +420,11 @@ export function interpretPage(raw: RawPage): PageJob {
       source: 'structured',
       looksLikeJob: true,
     };
+  }
+
+  if (LINKEDIN_HOST.test(hostname(raw.url))) {
+    const linkedIn = readLinkedIn(raw);
+    if (linkedIn) return linkedIn;
   }
 
   const text = raw.mainText.trim();

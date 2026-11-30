@@ -50,8 +50,9 @@ describe('canonicalJobUrl', () => {
     expect(canonicalJobUrl('https://acme.com/careers?gh_jid=42&utm_medium=email')).toBe(
       'https://acme.com/careers?gh_jid=42',
     );
+    // LinkedIn's id goes further: the link becomes the posting's own page.
     expect(canonicalJobUrl('https://www.linkedin.com/jobs/search/?currentJobId=99&trk=abc')).toBe(
-      'https://www.linkedin.com/jobs/search?currentJobId=99',
+      'https://www.linkedin.com/jobs/view/99',
     );
   });
 
