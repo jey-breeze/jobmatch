@@ -44,7 +44,9 @@ export function TodaysQueue({
   data: HomeData;
   lifecycle: Lifecycle;
 }) {
-  const top = data.queue[0]?.score ?? null;
+  // The best score in the queue: dream companies that fit go first, so the
+  // first row isn't always the highest.
+  const top = data.topQueuedScore;
   const copy = queueCopy(lifecycle, data.queueCount, top, data.reviewedTotal);
   const more = moreLine(data.queueCount, data.lowestQueuedScore);
   const bars = streakBars(data.activeDates, data.today);

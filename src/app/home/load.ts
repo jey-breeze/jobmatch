@@ -48,6 +48,8 @@ export interface HomeData {
   queue: QueueRole[];
   queueCount: number;
   lowestQueuedScore: number | null;
+  /** The best score in the whole queue, for the headline. Not always the first row: dream companies lead. */
+  topQueuedScore: number | null;
   reviewedTotal: number;
   activeDates: Set<string>;
   counts: { saved: number; applied: number; interviews: number; reviewed: number };
@@ -314,7 +316,9 @@ export async function loadHome(): Promise<HomeData | null> {
     needsYou: sortNeedsYou(needsYou),
     queue: queue.slice(0, PREVIEW_ROWS),
     queueCount: queue.length,
-    lowestQueuedScore: queue.length > 0 ? queue[queue.length - 1].score : null,
+    // Dream companies can lead the queue, so the ends are found, not assumed.
+    lowestQueuedScore: queue.length > 0 ? Math.min(...queue.map((r) => r.score)) : null,
+    topQueuedScore: queue.length > 0 ? Math.max(...queue.map((r) => r.score)) : null,
     reviewedTotal,
     activeDates,
     counts: {
