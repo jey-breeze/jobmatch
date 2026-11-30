@@ -22,7 +22,7 @@ import { DecisionCardSkeleton } from './DecisionCardSkeleton';
 import { WATCH_OUT_LABEL } from './watch-outs';
 import { useTrack } from '@/lib/analytics/useTrack';
 import { announceApplyOpened, onJobApplied } from '@/lib/apply-check';
-import { DenyReasonPrompt } from './DenyReasons';
+import { DenyReasonAsk, DenyUndo } from './DenyReasons';
 import { useDeferredDeny } from './useDeferredDeny';
 
 /**
@@ -79,6 +79,9 @@ export function DecisionCard({
 
   // The status before a deny, to go back to on Undo or a failed save.
   const beforeDeny = useRef<FeedStatus>(job.status);
+  // Deny asks why first; nothing is denied while the question is open.
+  const [asking, setAsking] = useState(false);
+  const [deniedFor, setDeniedFor] = useState<DenyReason | null>(null);
   const deny = useDeferredDeny({
     onFailed: (jobIds, message) => {
       if (jobIds.length) setStatus(beforeDeny.current);
@@ -86,18 +89,27 @@ export function DecisionCard({
     },
   });
 
+  /** The answer to "Why deny this job?": a reason, or none. */
+  function confirmDeny(reason: DenyReason | null) {
+    setAsking(false);
+    setError(null);
+    beforeDeny.current = status;
+    setStatus('deny');
+    setDeniedFor(reason);
+    // Saved after a few seconds, so there's time to undo it (useDeferredDeny).
+    deny.start({ jobIds: [job.job_id], label: 'this job', reasons: reason ? [reason] : [] });
+    onDecided?.('deny');
+  }
+
   function decide(action: DecisionAction, next: FeedStatus) {
     setError(null);
-    const previous = status;
-    setStatus(next); // optimistic; reverted below if the write fails
     if (action === 'deny') {
-      // Saved after a few seconds, or at once when a reason is picked, so
-      // there's time to undo it or say why (useDeferredDeny).
-      beforeDeny.current = previous;
-      deny.start({ jobIds: [job.job_id], label: 'this job', reasons: [] });
-      onDecided?.(action);
+      setAsking((open) => !open);
       return;
     }
+    setAsking(false);
+    const previous = status;
+    setStatus(next); // optimistic; reverted below if the write fails
     // Save or apply replaces a deny still waiting: it never gets written.
     deny.undo();
     startTransition(async () => {
@@ -121,8 +133,11 @@ export function DecisionCard({
       status={status}
       pending={isPending}
       error={error}
+      askingWhy={asking}
+      onDenyReason={confirmDeny}
+      onCancelDeny={() => setAsking(false)}
       denyWaiting={deny.pending !== null}
-      onDenyReason={(reason) => deny.commit([reason])}
+      deniedFor={deniedFor}
       onUndoDeny={() => {
         deny.undo();
         setStatus(beforeDeny.current);
@@ -148,8 +163,11 @@ export function DecisionCardView({
   status,
   pending,
   error,
-  denyWaiting = false,
+  askingWhy = false,
   onDenyReason,
+  onCancelDeny,
+  denyWaiting = false,
+  deniedFor = null,
   onUndoDeny,
   onDecide,
   onApply,
@@ -160,9 +178,14 @@ export function DecisionCardView({
   status: FeedStatus;
   pending: boolean;
   error: string | null;
-  /** A deny is waiting to be saved: show the reasons and Undo. */
+  /** Deny was clicked: ask why before denying. */
+  askingWhy?: boolean;
+  /** Deny with this reason, or with none. */
+  onDenyReason?: (reason: DenyReason | null) => void;
+  onCancelDeny?: () => void;
+  /** A deny is waiting to be saved: show what was recorded, and Undo. */
   denyWaiting?: boolean;
-  onDenyReason?: (reason: DenyReason) => void;
+  deniedFor?: DenyReason | null;
   onUndoDeny?: () => void;
   onDecide: (action: DecisionAction, next: FeedStatus) => void;
   onApply: () => void;
@@ -324,9 +347,10 @@ export function DecisionCardView({
       </p>
 
       <div className="fixed inset-x-0 bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-border bg-surface px-[18px] pb-[calc(10px+env(safe-area-inset-bottom))] pt-[10px] shadow-[0_-6px_20px_-12px_rgba(42,35,32,.3)] md:static md:mt-[22px] md:border-0 md:border-t md:px-0 md:pb-0 md:pt-[18px] md:shadow-none">
-        {denyWaiting && onDenyReason && onUndoDeny ? (
-          <DenyReasonPrompt onPick={onDenyReason} onUndo={onUndoDeny} />
+        {askingWhy && onDenyReason && onCancelDeny ? (
+          <DenyReasonAsk onPick={onDenyReason} onSkip={() => onDenyReason(null)} onCancel={onCancelDeny} />
         ) : null}
+        {denyWaiting && onUndoDeny ? <DenyUndo reason={deniedFor} onUndo={onUndoDeny} /> : null}
         <a
           href={job.url}
           target="_blank"
@@ -361,6 +385,7 @@ export function DecisionCardView({
         <button
           type="button"
           disabled={pending || status === 'deny'}
+          aria-expanded={askingWhy}
           onClick={() => onDecide('deny', 'deny')}
           className="min-h-[44px] flex-1 rounded-xl border border-danger/35 bg-transparent px-4 py-[9px] text-[13.5px] font-semibold text-danger transition duration-120 hover:bg-bad-bg active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:opacity-50 md:min-h-0 md:flex-none"
         >

@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { cx } from '@/components/ui';
 import type { DenyReason } from '@/lib/types';
 import { DENY_REASON_LABELS } from './reason-tags';
@@ -7,7 +8,7 @@ import { DENY_REASON_LABELS } from './reason-tags';
 /**
  * The deny reasons as a row of chips. Each is a toggle (aria-pressed), so the
  * same row serves the bulk bar, where several can be picked before denying,
- * and the card, where one tap saves the deny with that reason.
+ * and the card, where one tap denies with that reason.
  */
 export function DenyReasonChips({
   selected,
@@ -46,30 +47,77 @@ export function DenyReasonChips({
 }
 
 /**
- * Shown on the card for the few seconds a deny waits before it's saved: say
- * why (optional, one tap saves it) or undo it.
+ * The card's Deny asks first: pick a reason and the job is denied with it, or
+ * deny without one. Nothing is denied until then, and nothing times out, so
+ * the question can't vanish before it's answered (it used to show for six
+ * seconds after the deny and was easy to miss). Escape or Cancel closes it.
  */
-export function DenyReasonPrompt({
+export function DenyReasonAsk({
   onPick,
-  onUndo,
+  onSkip,
+  onCancel,
 }: {
   onPick: (reason: DenyReason) => void;
-  onUndo: () => void;
+  onSkip: () => void;
+  onCancel: () => void;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.querySelector<HTMLButtonElement>('button[aria-pressed]')?.focus();
+  }, []);
+
   return (
-    <div role="status" className="w-full rounded-xl border border-bad-line bg-bad-bg px-3 py-2.5">
-      <div className="mb-2 flex items-baseline gap-2">
-        <p className="m-0 text-[13px] font-bold text-bad-ink">Denied.</p>
-        <p className="m-0 text-[12.5px] text-ink-2">Why? Optional, and it helps Weavio skip jobs like this.</p>
+    <div
+      ref={box}
+      role="group"
+      aria-labelledby="deny-ask-title"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onCancel();
+      }}
+      className="w-full rounded-xl border border-bad-line bg-bad-bg px-3 py-2.5"
+    >
+      {/* On a phone the helper drops to its own line, under the title and Cancel. */}
+      <div className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <p id="deny-ask-title" className="m-0 whitespace-nowrap text-[13px] font-bold text-bad-ink">
+          Why deny this job?
+        </p>
+        <p className="order-last m-0 basis-full text-[12.5px] text-ink-2 sm:order-none sm:basis-auto">
+          It helps Weavio skip jobs like this.
+        </p>
         <button
           type="button"
-          onClick={onUndo}
-          className="ml-auto rounded-[3px] text-[12.5px] font-bold text-bad-ink underline underline-offset-2 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+          onClick={onCancel}
+          className="ml-auto rounded-[3px] text-[12.5px] font-bold text-ink-2 underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
         >
-          Undo
+          Cancel
         </button>
       </div>
       <DenyReasonChips selected={new Set()} onToggle={onPick} />
+      <button
+        type="button"
+        onClick={onSkip}
+        className="mt-2 rounded-[3px] text-[12.5px] font-semibold text-bad-ink underline underline-offset-2 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+      >
+        Deny without a reason
+      </button>
+    </div>
+  );
+}
+
+/** After the deny, for the few seconds before it's saved: what was recorded, and Undo. */
+export function DenyUndo({ reason, onUndo }: { reason: DenyReason | null; onUndo: () => void }) {
+  const label = reason ? DENY_REASON_LABELS.find((r) => r.key === reason)?.label : null;
+  return (
+    <div role="status" className="flex w-full items-baseline gap-2 rounded-xl border border-bad-line bg-bad-bg px-3 py-2.5">
+      <p className="m-0 text-[13px] font-bold text-bad-ink">Denied.</p>
+      {label ? <p className="m-0 text-[12.5px] text-ink-2">{label}</p> : null}
+      <button
+        type="button"
+        onClick={onUndo}
+        className="ml-auto rounded-[3px] text-[12.5px] font-bold text-bad-ink underline underline-offset-2 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+      >
+        Undo
+      </button>
     </div>
   );
 }
