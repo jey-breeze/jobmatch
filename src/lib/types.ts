@@ -613,6 +613,46 @@ export interface FeedItem {
   status: FeedStatus;
   /** Set by the feed page from the user's places; absent where not computed. */
   place_fit?: PlaceFit;
+  /** The employer's company record; null for the few jobs not linked to one. Absent where not loaded. */
+  company_id?: string | null;
+}
+
+// ---------------------------------------------------------------- dream companies
+
+/**
+ * Companies a person really wants to work for (docs/DREAM-COMPANIES-PLAN.md).
+ * The cap is also enforced by the database trigger `dream_companies_cap`;
+ * change both together.
+ */
+export const DREAM_COMPANY_CAP = 10;
+
+/**
+ * A dream company's job moves to the top of Best match only at or above this
+ * score, so a dream company can't fill the feed with roles in the wrong field.
+ * The score itself is never changed.
+ */
+export const DREAM_FIT_FLOOR = 50;
+
+/** One entry in a person's list: a tracked company, or a request for one Weavio doesn't track yet. */
+export interface DreamCompany {
+  id: string;
+  /** Null while it's a request. */
+  companyId: string | null;
+  name: string;
+  /** Set when this is a request for a company Weavio doesn't track yet. */
+  requestedName: string | null;
+  openJobs: number;
+  /** Weavio fetches this company's own job board. */
+  hasBoard: boolean;
+  createdAt: string;
+}
+
+/** A company search result. */
+export interface CompanyHit {
+  id: string;
+  name: string;
+  openJobs: number;
+  hasBoard: boolean;
 }
 
 // ---------------------------------------------------------------- interview coach

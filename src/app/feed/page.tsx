@@ -26,6 +26,8 @@ import { pageTimer } from '@/lib/timing';
 import { formatAgeShort, formatSalary, isNewToday } from './format';
 import { RefreshFeedButton } from './RefreshFeedButton';
 import { AddResumeCard } from '@/components/AddResumeCard';
+import { dreamCompanyIds, loadDreamCompanies } from '@/lib/dream-companies-db';
+import { dreamFirst, isDreamJob } from '@/lib/dream-companies';
 
 /** Grouped job cards per feed page. */
 /**
@@ -65,7 +67,7 @@ export default async function FeedPage({
   // The active résumé, for the decision card's requirements checklist. Two
   // small columns off one row — the card compares the posting's stated asks
   // against these rather than re-deriving them per job.
-  const [{ data: resume }, { data: profileRow }, { data: applicationRow }] = await Promise.all([
+  const [{ data: resume }, { data: profileRow }, { data: applicationRow }, dreamLoad] = await Promise.all([
     supabase
       .from('resumes')
       .select('parsed, raw_text')
@@ -79,8 +81,15 @@ export default async function FeedPage({
     // "Will you need visa sponsorship?" from Settings → Applications, for the
     // card's sponsorship row. One boolean, scoped to this user.
     supabase.from('application_profiles').select('needs_sponsorship').eq('user_id', user.id).maybeSingle(),
+    // Dream companies rank first and get a star. A failure here says so and
+    // leaves the feed in plain score order rather than failing the page.
+    loadDreamCompanies(supabase).then(
+      (list) => ({ ids: dreamCompanyIds(list), error: null }),
+      (e: unknown) => ({ ids: new Set<string>(), error: e instanceof Error ? e.message : String(e) }),
+    ),
   ]);
   timer.step('resume');
+  const dreamIds = dreamLoad.ids;
 
   // Corrections from Settings win over the parse. Without this the card would
   // keep telling someone a requirement is unmet after they fixed the field
@@ -114,7 +123,7 @@ export default async function FeedPage({
     supabase
       .from('job_feed')
       .select(
-        'job_id, title, company, location, remote_mode, salary_min, salary_max, salary_currency, salary_period, url, source_type, source_name, posted_at, first_seen_at, score, reasoning, scored_by, scored_at, status',
+        'job_id, title, company, location, remote_mode, salary_min, salary_max, salary_currency, salary_period, url, source_type, source_name, posted_at, first_seen_at, score, reasoning, scored_by, scored_at, status, company_id',
       )
       .eq('user_id', user.id)
       // Best match first; among similar scores, the fresher listing wins. Age is
@@ -167,7 +176,9 @@ export default async function FeedPage({
     if (query.country && parseCountry(item.location) !== query.country) return false;
     return true;
   });
-  const filteredItems = applyFilters(legacyFiltered, query);
+  const pillFiltered = applyFilters(legacyFiltered, query);
+  const dreamCount = pillFiltered.filter((item) => isDreamJob(item, dreamIds)).length;
+  const filteredItems = query.dream ? pillFiltered.filter((item) => isDreamJob(item, dreamIds)) : pillFiltered;
   const counts = facetCounts(legacyFiltered, query);
 
   // Sort before grouping so the representative of each group is chosen from the
@@ -182,10 +193,12 @@ export default async function FeedPage({
     }
     return b.score - a.score || (b.posted_at ?? '').localeCompare(a.posted_at ?? '');
   });
+  // Best match puts dream companies that fit first; their scores don't change.
+  const ranked = query.sort === 'match' ? dreamFirst(sorted, dreamIds) : sorted;
 
   // Collapse same-role-different-city duplicates AFTER sorting/filtering, so a
   // search or filter still reaches every individual listing.
-  const groups = groupFeedItems(sorted);
+  const groups = groupFeedItems(ranked);
 
   const today = await getLocalToday();
   const newToday = allItems.filter((i) => isNewToday(i.first_seen_at, today)).length;
@@ -218,7 +231,13 @@ export default async function FeedPage({
 
       <FeedToolbar query={query} />
 
-      {statusItems.length > 0 ? <FeedFilterBar query={query} counts={counts} /> : null}
+      {dreamLoad.error ? (
+        <div className="mb-3">
+          <Alert tone="error">{dreamLoad.error}</Alert>
+        </div>
+      ) : null}
+
+      {statusItems.length > 0 ? <FeedFilterBar query={query} counts={counts} dreamCount={dreamCount} /> : null}
 
       {statusItems.length > 0 ? (
         <FeedCountLine
@@ -266,6 +285,7 @@ export default async function FeedPage({
             initialJobId={openGroupId}
             today={today}
             selectable={query.tab === 'inbox' || query.tab === 'saved'}
+            dreamCompanyIds={[...dreamIds]}
           />
         </>
           <Pagination query={{ ...query, page }} totalPages={totalPages} />

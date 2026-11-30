@@ -15,6 +15,11 @@ import {
 import { selectAll } from '@/lib/supabase/pages';
 import { pageTimer } from '@/lib/timing';
 import { hiddenByPlace, jobPlaceFit, placePrefs } from '@/lib/location/feed-places';
+import { dreamCompanyIds, loadDreamCompanies } from '@/lib/dream-companies-db';
+import { dreamFirst, newAtDreamCompanies } from '@/lib/dream-companies';
+
+/** From this many days after onboarding, Home suggests adding dream companies until there's one. */
+const DREAM_NUDGE_AFTER_DAYS = 3;
 
 /**
  * Everything home renders, in one server-side load.
@@ -43,11 +48,24 @@ export interface HomeData {
   queue: QueueRole[];
   queueCount: number;
   lowestQueuedScore: number | null;
+  /** The best score in the whole queue, for the headline. Not always the first row: dream companies lead. */
+  topQueuedScore: number | null;
   reviewedTotal: number;
   activeDates: Set<string>;
   counts: { saved: number; applied: number; interviews: number; reviewed: number };
   /** A résumé Weavio could read. Without one, Home asks for it (AddResumeCard). */
   hasResume: boolean;
+  /** New roles at dream companies (docs/DREAM-COMPANIES-PLAN.md): the first few, and how many. */
+  dreamNew: QueueRole[];
+  dreamNewCount: number;
+  /** No dream companies yet, a few days in: suggest adding some. */
+  showDreamNudge: boolean;
+  /** Loading the dream companies failed; Home says so and carries on without them. */
+  dreamError: string | null;
+  /** Some dream company has a board Weavio fetches, so a visit may refresh it. */
+  hasDreamBoards: boolean;
+  /** For work Home schedules after the page is sent. */
+  userId: string;
 }
 
 /** Whole days between an ISO timestamp and a local calendar date. */
@@ -78,6 +96,7 @@ export async function loadHome(): Promise<HomeData | null> {
     { data: apps },
     { data: contacts },
     { data: resumes },
+    dreamLoad,
   ] = await Promise.all([
     supabase
       .from('profiles')
@@ -90,7 +109,7 @@ export async function loadHome(): Promise<HomeData | null> {
     selectAll((from, to) =>
       supabase
         .from('job_feed')
-        .select('job_id, title, company, score, status, location, remote_mode')
+        .select('job_id, title, company, score, status, location, remote_mode, company_id, first_seen_at')
         .eq('user_id', user.id)
         .order('score', { ascending: false })
         .order('job_id', { ascending: true })
@@ -120,8 +139,13 @@ export async function loadHome(): Promise<HomeData | null> {
       .eq('is_active', true)
       .eq('parse_status', 'parsed')
       .limit(1),
+    loadDreamCompanies(supabase).then(
+      (list) => ({ list, error: null }),
+      (e: unknown) => ({ list: [], error: e instanceof Error ? e.message : String(e) }),
+    ),
   ]);
   timer.step('queries');
+  const dreamIds = dreamCompanyIds(dreamLoad.list);
 
   const rows = feedRows ?? [];
   // The queue is the top of the feed's inbox, so it hides the same jobs:
@@ -132,8 +156,13 @@ export async function loadHome(): Promise<HomeData | null> {
       r.status === 'pending' &&
       !hiddenByPlace(r.status, jobPlaceFit({ location: r.location, remote_mode: r.remote_mode }, prefs), false),
   );
+  // Same order as the feed's Best match: dream companies that fit go first.
+  const ranked = dreamFirst(
+    pending.map((r) => ({ ...r, score: r.score ?? 0 })),
+    dreamIds,
+  );
   const queue: QueueRole[] = [];
-  for (const r of pending.slice(0, QUEUE_SIZE)) {
+  for (const r of ranked.slice(0, QUEUE_SIZE)) {
     // `job_feed` is a view, so its columns type as nullable. A row missing any
     // of these cannot be rendered or linked, and dropping it is better than
     // printing "null" into the preview.
@@ -268,6 +297,17 @@ export async function loadHome(): Promise<HomeData | null> {
   const lifecycle = lifecycleFor(reviewedTotal, applications.length);
   const onboarded = profile?.onboarding_completed_at ?? null;
 
+  // New roles at dream companies: undecided, worth a look, from the last week.
+  const dreamNew = newAtDreamCompanies(
+    rows.flatMap((r) =>
+      r.job_id && r.title && r.company && r.score !== null && r.first_seen_at
+        ? [{ ...r, job_id: r.job_id, title: r.title, company: r.company, score: r.score, first_seen_at: r.first_seen_at }]
+        : [],
+    ),
+    dreamIds,
+    Date.now(),
+  );
+
   return {
     lifecycle,
     showToolkit: showToolkit(lifecycle, onboarded ? daysSince(onboarded, today) : null),
@@ -276,7 +316,9 @@ export async function loadHome(): Promise<HomeData | null> {
     needsYou: sortNeedsYou(needsYou),
     queue: queue.slice(0, PREVIEW_ROWS),
     queueCount: queue.length,
-    lowestQueuedScore: queue.length > 0 ? queue[queue.length - 1].score : null,
+    // Dream companies can lead the queue, so the ends are found, not assumed.
+    lowestQueuedScore: queue.length > 0 ? Math.min(...queue.map((r) => r.score)) : null,
+    topQueuedScore: queue.length > 0 ? Math.max(...queue.map((r) => r.score)) : null,
     reviewedTotal,
     activeDates,
     counts: {
@@ -286,5 +328,17 @@ export async function loadHome(): Promise<HomeData | null> {
       reviewed: reviewedTotal,
     },
     hasResume: (resumes ?? []).length > 0,
+    dreamNew: dreamNew
+      .slice(0, PREVIEW_ROWS)
+      .map((r) => ({ jobId: r.job_id, title: r.title, company: r.company, score: r.score })),
+    dreamNewCount: dreamNew.length,
+    showDreamNudge:
+      !dreamLoad.error &&
+      dreamLoad.list.length === 0 &&
+      onboarded !== null &&
+      daysSince(onboarded, today) >= DREAM_NUDGE_AFTER_DAYS,
+    dreamError: dreamLoad.error,
+    hasDreamBoards: dreamLoad.list.some((d) => d.hasBoard),
+    userId: user.id,
   };
 }

@@ -10,9 +10,12 @@ import { samePlaces } from '@/lib/location/feed-places';
 import {
   COMPANY_SIZES,
   DEALBREAKERS,
+  DREAM_COMPANY_CAP,
   REMOTE_MODES,
   SENIORITY_LEVELS,
+  type CompanyHit,
 } from '@/lib/types';
+import { companyLabel, requestedCompanyName } from '@/lib/dream-companies';
 
 
 const profileSchema = z.object({
@@ -161,4 +164,89 @@ export async function startFreshAction(): Promise<{ error: string | null }> {
   revalidatePath('/settings/profile');
   revalidatePath('/feed');
   return { error: null };
+}
+
+// ---------------------------------------------------------------- dream companies
+
+/**
+ * Search, add, request and remove dream companies (docs/DREAM-COMPANIES-PLAN.md).
+ * All run as the signed-in person, so RLS keeps each to their own list, and
+ * the database refuses an eleventh entry (`dream_companies_cap`).
+ */
+
+export type DreamResult = { ok: true } | { ok: false; error: string };
+
+const CAP_MESSAGE = `You can have up to ${DREAM_COMPANY_CAP} dream companies. Remove one to add another.`;
+
+function dreamError(error: { code?: string; hint?: string | null; message: string }): DreamResult {
+  // Already on the list: the person got what they asked for.
+  if (error.code === '23505') return { ok: true };
+  if (error.hint === 'dream_companies_cap') return { ok: false, error: CAP_MESSAGE };
+  return { ok: false, error: `Couldn’t update your dream companies: ${error.message}` };
+}
+
+function revalidateDream() {
+  revalidatePath('/settings/profile');
+  revalidatePath('/feed');
+  revalidatePath('/home');
+}
+
+export async function searchCompanies(
+  query: string,
+): Promise<{ ok: true; hits: CompanyHit[] } | { ok: false; error: string }> {
+  const q = query.trim().slice(0, 80);
+  if (q.length < 2) return { ok: true, hits: [] };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('search_companies', { q });
+  if (error) return { ok: false, error: `Search failed: ${error.message}` };
+  return {
+    ok: true,
+    hits: (data ?? []).map((row) => ({
+      id: row.id,
+      name: companyLabel(row.name),
+      openJobs: row.open_jobs,
+      hasBoard: row.has_board,
+    })),
+  };
+}
+
+export async function addDreamCompany(companyId: string): Promise<DreamResult> {
+  if (!z.string().uuid().safeParse(companyId).success) return { ok: false, error: 'That company wasn’t found.' };
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, error: 'You must be signed in.' };
+  const { error } = await supabase.from('dream_companies').insert({ user_id: user.id, company_id: companyId });
+  if (error) return dreamError(error);
+  revalidateDream();
+  return { ok: true };
+}
+
+export async function requestDreamCompany(input: string): Promise<DreamResult> {
+  const name = requestedCompanyName(input);
+  if (!name) return { ok: false, error: 'Enter the company’s name (2 to 80 characters).' };
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, error: 'You must be signed in.' };
+  const { error } = await supabase.from('dream_companies').insert({ user_id: user.id, requested_name: name });
+  if (error) return dreamError(error);
+  revalidateDream();
+  return { ok: true };
+}
+
+/** Removes one entry from the list, by the entry's id or by the company's. */
+export async function removeDreamCompany(target: { id: string } | { companyId: string }): Promise<DreamResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, error: 'You must be signed in.' };
+  const remove = supabase.from('dream_companies').delete().eq('user_id', user.id);
+  const { error } = await ('id' in target ? remove.eq('id', target.id) : remove.eq('company_id', target.companyId));
+  if (error) return dreamError(error);
+  revalidateDream();
+  return { ok: true };
 }

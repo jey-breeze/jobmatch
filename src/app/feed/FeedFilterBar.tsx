@@ -16,9 +16,12 @@ import { FilterPill } from './FilterPill';
 export function FeedFilterBar({
   query,
   counts,
+  dreamCount = 0,
 }: {
   query: FeedQuery;
   counts: Record<FilterKey, Record<string, number>>;
+  /** Jobs in this tab at the person's dream companies; the toggle shows when there are any, or it's on. */
+  dreamCount?: number;
 }) {
   const router = useRouter();
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -36,12 +39,31 @@ export function FeedFilterBar({
   const activeCount = applied.length;
 
   function clearAll() {
-    router.replace(feedHref(query, { q: '', minScore: 0, pay: '', remote: '', source: '', country: '' }));
+    router.replace(feedHref(query, { q: '', minScore: 0, pay: '', remote: '', source: '', country: '', dream: false }));
     setSheetOpen(false);
   }
 
   const searchActive = query.q.trim() !== '';
-  const anythingApplied = applied.length > 0 || searchActive;
+  const anythingApplied = applied.length > 0 || searchActive || query.dream;
+
+  const dreamToggle =
+    dreamCount > 0 || query.dream ? (
+      <button
+        type="button"
+        aria-pressed={query.dream}
+        onClick={() => router.replace(feedHref(query, { dream: !query.dream }))}
+        className={cx(
+          'flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition',
+          'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground',
+          query.dream
+            ? 'border-accent bg-accent-soft text-accent-dark'
+            : 'border-border-strong bg-surface hover:border-accent',
+        )}
+      >
+        <span aria-hidden="true">★</span> Dream companies
+        <span className="tabular-nums text-muted">{dreamCount}</span>
+      </button>
+    ) : null;
 
   return (
     <div className="mb-1">
@@ -56,6 +78,7 @@ export function FeedFilterBar({
             onPick={(v) => setFilter(def.key, v)}
           />
         ))}
+        {dreamToggle}
       </div>
 
       {/* Mobile: one Filters button with an active-count badge */}
@@ -72,6 +95,7 @@ export function FeedFilterBar({
             </span>
           ) : null}
         </button>
+        {dreamToggle}
       </div>
 
       {/* Applied chips + Clear all — one wrapping line. Search echoes as a

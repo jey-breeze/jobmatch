@@ -41,10 +41,16 @@ export function DecisionCard({
   job,
   candidate,
   onDecided,
+  dream = false,
+  onToggleDream,
 }: {
   job: FeedGroup;
   /** What the résumé brings, for the requirements checklist. */
   candidate: CandidateProfile;
+  /** The company is one of the person's dream companies. */
+  dream?: boolean;
+  /** Adds or removes the company; resolves to an error message, or null. */
+  onToggleDream?: (companyId: string) => Promise<string | null>;
   /** Fired once a decision is written, or the user leaves for the posting to
    *  apply, so the caller can tell a considered card from one that was closed
    *  in silence. */
@@ -144,6 +150,19 @@ export function DecisionCard({
       }}
       onDecide={decide}
       onApply={() => onDecided?.('applied')}
+      dream={dream}
+      onToggleDream={
+        job.company_id && onToggleDream
+          ? () => {
+              const companyId = job.company_id;
+              if (!companyId) return;
+              setError(null);
+              void onToggleDream(companyId).then((message) => {
+                if (message) setError(message);
+              });
+            }
+          : undefined
+      }
     />
   );
 }
@@ -171,9 +190,15 @@ export function DecisionCardView({
   onUndoDeny,
   onDecide,
   onApply,
+  dream = false,
+  onToggleDream,
 }: {
   job: FeedGroup;
   detail: JobDetail | null;
+  /** The company is one of the person's dream companies. */
+  dream?: boolean;
+  /** Adds or removes the company. Absent where the job has no company record. */
+  onToggleDream?: () => void;
   candidate: CandidateProfile;
   status: FeedStatus;
   pending: boolean;
@@ -239,6 +264,25 @@ export function DecisionCardView({
               <b className="font-bold text-foreground">{job.company}</b>
               {job.variantCount > 1 ? ` · ${job.variantCount} listings` : null}
             </span>
+            {onToggleDream ? (
+              <button
+                type="button"
+                onClick={onToggleDream}
+                aria-pressed={dream}
+                aria-label={dream ? `Remove ${job.company} from dream companies` : `Add ${job.company} to dream companies`}
+                title={dream ? 'One of your dream companies' : 'Add to dream companies'}
+                className={cx(
+                  'inline-flex items-center gap-1 rounded-full border px-2 py-[1px] text-[11.5px] font-semibold transition duration-120',
+                  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground',
+                  dream
+                    ? 'border-accent bg-accent-soft text-accent-dark'
+                    : 'border-border text-muted hover:border-accent hover:text-accent-dark',
+                )}
+              >
+                <span aria-hidden="true">{dream ? '★' : '☆'}</span>
+                Dream company
+              </button>
+            ) : null}
           </p>
         </div>
         {/* The score read with the checklist below, so the two always match.
@@ -350,7 +394,14 @@ export function DecisionCardView({
         {askingWhy && onDenyReason && onCancelDeny ? (
           <DenyReasonAsk onPick={onDenyReason} onSkip={() => onDenyReason(null)} onCancel={onCancelDeny} />
         ) : null}
-        {denyWaiting && onUndoDeny ? <DenyUndo reason={deniedFor} onUndo={onUndoDeny} /> : null}
+        {denyWaiting && onUndoDeny ? (
+          <DenyUndo
+            reason={deniedFor}
+            onUndo={onUndoDeny}
+            dreamCompany={dream ? job.company : undefined}
+            onRemoveDream={dream ? onToggleDream : undefined}
+          />
+        ) : null}
         <a
           href={job.url}
           target="_blank"
