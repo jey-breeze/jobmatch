@@ -279,7 +279,7 @@ async function apiFailure(error: ApiError): Promise<Notice | null> {
         kind: 'disconnected',
         notice: {
           tone: 'error',
-          text: 'This browser was disconnected. Its token was revoked or is no longer valid. Connect again to keep saving jobs.',
+          text: 'This browser was disconnected from your Weavio account. Connect again to keep saving jobs.',
         },
       });
       return null;
@@ -908,7 +908,9 @@ function body(view: View): HTMLElement {
       );
 
     case 'disconnected':
-      // Firefox has no one-click connect; its popup opens on the paste form.
+      // Firefox has no one-click connect, so its popup opens on the paste form.
+      // Chrome and Edge never show that form: "token" means nothing to
+      // someone who just wants to save jobs, and one click covers them.
       if (!view.paste && ONE_CLICK_CONNECT) {
         return h(
           'section',
@@ -924,7 +926,6 @@ function body(view: View): HTMLElement {
             'div',
             { class: 'stack' },
             button('Connect with Weavio', openConnect),
-            button('Paste a token instead', () => render({ kind: 'disconnected', paste: true }), 'link'),
           ),
           privacyLink(),
         );
@@ -954,9 +955,7 @@ function body(view: View): HTMLElement {
         h(
           'p',
           { class: 'muted small', id: 'token-help' },
-          ONE_CLICK_CONNECT
-            ? 'Create one in Weavio under Settings → Extension. Each browser gets its own, and you can revoke it any time.'
-            : 'Get a token from Weavio (Settings → Extension), then paste it here. Each browser gets its own, and you can revoke it any time.',
+          'Get a token from Weavio (Settings → Extension), then paste it here. Each browser gets its own, and you can revoke it any time.',
         ),
         h('label', { class: 'label', for: 'token' }, 'Extension token'),
         input,
@@ -967,7 +966,6 @@ function body(view: View): HTMLElement {
           button(busy ? 'Connecting…' : 'Connect', () => void connect(input.value), 'primary', busy),
           button('Get a token', openSettings, 'link'),
         ),
-        busy || !ONE_CLICK_CONNECT ? null : button('← Back to one-click connect', () => render({ kind: 'disconnected' }), 'link'),
       );
     }
   }
@@ -995,7 +993,7 @@ async function disconnect() {
     kind: 'disconnected',
     notice: {
       tone: 'info',
-      text: 'Disconnected this browser. To stop the token working anywhere, revoke it in Weavio settings.',
+      text: 'Disconnected. To remove this browser from your Weavio account too, go to Settings → Extension.',
     },
   });
 }
@@ -1020,7 +1018,7 @@ async function boot() {
       kind: 'disconnected',
       notice: {
         tone: 'error',
-        text: 'This browser was disconnected. Its token was revoked or is no longer valid. Connect again to reconnect.',
+        text: 'This browser was disconnected from your Weavio account. Connect again to keep saving jobs.',
       },
     });
   } else {
