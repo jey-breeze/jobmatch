@@ -48,6 +48,13 @@ collected. Once it works, remove the paste form and Create token.
 The résumé and cover letter builder (`/studio/resume`, `/studio/cover-letter`)
 and the interview coach (`/studio/coach`) are built.
 
+**Dream companies** (`docs/DREAM-COMPANIES-PLAN.md`), phases 1 and 2 built
+2026-11-29 on staging: up to 10 companies a person really wants, ranked first
+when they fit, ★ on the card and rows, a feed filter, "New at your dream
+companies" on Home, and their boards fetched first and on Home visits. Needs
+the privacy policy update and notice in the release batch before it reaches
+live. Phase 3, email alerts, is not started.
+
 ---
 
 ## Operational watch

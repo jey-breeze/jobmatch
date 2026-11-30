@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FEED_QUERY, feedHref, parseFeedQuery, type FeedQuery } from '../query';
+import { activeFilterNames, DEFAULT_FEED_QUERY, feedHref, parseFeedQuery, type FeedQuery } from '../query';
 
 describe('parseFeedQuery — page', () => {
   it('defaults to page 1 when absent or invalid', () => {
@@ -44,5 +44,19 @@ describe('feedHref — paging', () => {
     expect(parseFeedQuery({}).where).toBe('mine');
     expect(feedHref(base, { where: 'all' })).toBe('/feed?tab=saved&q=eng&where=all');
     expect(feedHref({ ...base, where: 'all' }, { where: 'mine' })).toBe('/feed?tab=saved&q=eng');
+  });
+});
+
+describe('the dream companies filter', () => {
+  it('reads ?dream=1 and writes it back, and is off otherwise', () => {
+    expect(parseFeedQuery({ dream: '1' }).dream).toBe(true);
+    expect(parseFeedQuery({ dream: 'yes' }).dream).toBe(false);
+    expect(parseFeedQuery({}).dream).toBe(false);
+    expect(feedHref(DEFAULT_FEED_QUERY, { dream: true })).toBe('/feed?dream=1');
+    expect(feedHref({ ...DEFAULT_FEED_QUERY, dream: true }, { dream: false })).toBe('/feed');
+  });
+
+  it('counts as an active filter', () => {
+    expect(activeFilterNames({ ...DEFAULT_FEED_QUERY, dream: true })).toEqual(['dream']);
   });
 });

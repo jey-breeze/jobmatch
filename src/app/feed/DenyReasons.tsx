@@ -104,13 +104,41 @@ export function DenyReasonAsk({
   );
 }
 
-/** After the deny, for the few seconds before it's saved: what was recorded, and Undo. */
-export function DenyUndo({ reason, onUndo }: { reason: DenyReason | null; onUndo: () => void }) {
+/**
+ * After the deny, for the few seconds before it's saved: what was recorded,
+ * and Undo. Denying a dream company's job as "Not this company" also offers
+ * to take the company off the list, rather than keeping both opinions.
+ */
+export function DenyUndo({
+  reason,
+  onUndo,
+  dreamCompany,
+  onRemoveDream,
+}: {
+  reason: DenyReason | null;
+  onUndo: () => void;
+  /** The company's name, when the job is at a dream company. */
+  dreamCompany?: string;
+  onRemoveDream?: () => void;
+}) {
   const label = reason ? DENY_REASON_LABELS.find((r) => r.key === reason)?.label : null;
+  const offerRemove = reason === 'wrong_company' && dreamCompany && onRemoveDream;
   return (
-    <div role="status" className="flex w-full items-baseline gap-2 rounded-xl border border-bad-line bg-bad-bg px-3 py-2.5">
+    <div
+      role="status"
+      className="flex w-full flex-wrap items-baseline gap-x-2 gap-y-1 rounded-xl border border-bad-line bg-bad-bg px-3 py-2.5"
+    >
       <p className="m-0 text-[13px] font-bold text-bad-ink">Denied.</p>
       {label ? <p className="m-0 text-[12.5px] text-ink-2">{label}</p> : null}
+      {offerRemove ? (
+        <button
+          type="button"
+          onClick={onRemoveDream}
+          className="order-last basis-full rounded-[3px] text-left text-[12.5px] font-semibold text-bad-ink underline underline-offset-2 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+        >
+          Also take {dreamCompany} off your dream companies
+        </button>
+      ) : null}
       <button
         type="button"
         onClick={onUndo}

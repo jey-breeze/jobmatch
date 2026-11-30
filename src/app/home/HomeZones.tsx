@@ -205,3 +205,40 @@ export function StartReviewingBar() {
     </div>
   );
 }
+
+/**
+ * New at your dream companies (docs/DREAM-COMPANIES-PLAN.md). Renders only
+ * when there is something: undecided roles from the last week that fit well
+ * enough to be worth a look.
+ */
+export function DreamNew({ roles, count }: { roles: HomeData['dreamNew']; count: number }) {
+  return (
+    <ZoneBubble label="New at your dream companies" count={<ZoneCount value={count} />}>
+      <div className="rounded-[11px] border border-border bg-surface px-[14px] py-[10px] shadow-[0_1px_2px_rgba(60,40,20,.05)]">
+        {roles.map((role) => (
+          <Link
+            key={role.jobId}
+            href={`/feed?job=${role.jobId}`}
+            className="flex items-baseline gap-[9px] rounded-lg px-1 py-[5px] text-[13px] transition-colors hover:bg-tile focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            <span aria-hidden="true" className="text-accent">
+              ★
+            </span>
+            <span className="min-w-0 flex-1 truncate">
+              {role.title} <span className="text-[12px] text-muted">· {role.company}</span>
+            </span>
+            <span className="shrink-0 font-bold tabular-nums text-muted">{role.score}</span>
+          </Link>
+        ))}
+        {count > roles.length ? (
+          <Link
+            href="/feed?dream=1"
+            className="mt-[5px] inline-block px-1 text-[12px] font-semibold text-accent-dark underline-offset-2 hover:underline"
+          >
+            See all {count} →
+          </Link>
+        ) : null}
+      </div>
+    </ZoneBubble>
+  );
+}

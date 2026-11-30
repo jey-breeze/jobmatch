@@ -38,6 +38,8 @@ export interface FeedQuery {
   country: string;
   sort: FeedSort;
   where: FeedWhere;
+  /** Only jobs at the person's dream companies (`?dream=1`). */
+  dream: boolean;
   page: number;
 }
 
@@ -51,6 +53,7 @@ export const DEFAULT_FEED_QUERY: FeedQuery = {
   country: '',
   sort: 'match',
   where: 'mine',
+  dream: false,
   page: 1,
 };
 
@@ -91,6 +94,7 @@ export function parseFeedQuery(
     country: one(raw.country),
     sort,
     where: one(raw.where) === 'all' ? 'all' : 'mine',
+    dream: one(raw.dream) === '1',
     page,
   };
 }
@@ -118,6 +122,7 @@ export function feedHref(current: FeedQuery, overrides: Partial<FeedQuery>): str
   if (next.country) params.set('country', next.country);
   if (next.sort !== DEFAULT_FEED_QUERY.sort) params.set('sort', next.sort);
   if (next.where !== DEFAULT_FEED_QUERY.where) params.set('where', next.where);
+  if (next.dream) params.set('dream', '1');
   if (next.page > 1) params.set('page', String(next.page));
   const qs = params.toString();
   return qs ? `/feed?${qs}` : '/feed';
@@ -138,5 +143,6 @@ export function activeFilterNames(query: FeedQuery): string[] {
   if (query.remote !== '') active.push('remote');
   if (query.source !== '') active.push('source');
   if (query.country !== '') active.push('country');
+  if (query.dream) active.push('dream');
   return active;
 }

@@ -27,6 +27,7 @@ import {
   runIngestionForGlobalSources,
   UNVERIFIED_HOURS,
 } from '@/lib/ingestion/runner';
+import { dreamSourceIds } from '@/lib/ingestion/dream';
 import { getWorkerClient } from './env';
 import { PoliteFetcher } from './fetch';
 import { drainBoardQueue } from './registry/board-queue';
@@ -116,11 +117,20 @@ async function main(): Promise<void> {
     `[ingest] fetching global sources, oldest first, until ${new Date(deadline).toISOString()}; ` +
       `closing: ${CLOSE_MODE}; rates: ${rateList}; ${WRITE_LANES} write lanes…`,
   );
+  // People's dream companies go first, so their boards are fetched every run
+  // (docs/DREAM-COMPANIES-PLAN.md). If the list can't be read, the run goes on
+  // in plain oldest-first order rather than not running.
+  const first = await dreamSourceIds(supabase).catch((err: unknown) => {
+    console.error(`[ingest] dream companies not loaded, fetching oldest first only: ${err instanceof Error ? err.message : String(err)}`);
+    return new Set<string>();
+  });
+  console.log(`[ingest] ${first.size} dream company boards go first`);
   const { results, notReached, deferred, platforms, avgLaneWaitMs } = await runIngestionForGlobalSources(supabase, {
     deadline,
     closeMode: CLOSE_MODE,
     platforms: RATES.rates,
     writeLanes: WRITE_LANES,
+    first,
   });
 
   for (const p of platforms ?? []) {

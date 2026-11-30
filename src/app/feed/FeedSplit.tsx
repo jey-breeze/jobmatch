@@ -11,6 +11,7 @@ import { formatSalary, formatAgeShort, isNewToday } from './format';
 import type { FeedGroup } from './group';
 import type { CandidateProfile } from './decision-card';
 import { DecisionCard } from './DecisionCard';
+import { addDreamCompany, removeDreamCompany } from '@/app/settings/profile/actions';
 
 /**
  * Feed master-detail. The list starts centered; selecting a row slides it left
@@ -40,8 +41,11 @@ export function FeedSplit({
   initialJobId,
   today,
   selectable = true,
+  dreamCompanyIds = [],
 }: {
   groups: FeedGroup[];
+  /** The person's dream companies, for the ★ on rows and the card's toggle. */
+  dreamCompanyIds?: string[];
   /** Rows can be ticked and denied together. On for Inbox and Saved. */
   selectable?: boolean;
   /** Local YYYY-MM-DD, for the row's "New today" flag. */
@@ -59,6 +63,29 @@ export function FeedSplit({
   // seconds for Undo (useDeferredDeny), then the page refreshes without them.
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const groups = hidden.size ? allGroups.filter((g) => !hidden.has(g.job_id)) : allGroups;
+
+  // Dream companies change from the card's ☆ without a reload, so every row
+  // and card agrees at once. The server keeps the list; a failed change is
+  // put back and its message returned to the card.
+  const [dream, setDream] = useState<ReadonlySet<string>>(() => new Set(dreamCompanyIds));
+  const toggleDream = useCallback(
+    async (companyId: string): Promise<string | null> => {
+      const adding = !dream.has(companyId);
+      const flip = (on: boolean) =>
+        setDream((current) => {
+          const next = new Set(current);
+          if (on) next.add(companyId);
+          else next.delete(companyId);
+          return next;
+        });
+      flip(adding);
+      const res = adding ? await addDreamCompany(companyId) : await removeDreamCompany({ companyId });
+      if (res.ok) return null;
+      flip(!adding);
+      return res.error;
+    },
+    [dream],
+  );
 
   const [selectedId, setSelectedId] = useState<string | null>(initialJobId ?? null);
   const selected = selectedId ? (groups.find((g) => g.job_id === selectedId) ?? null) : null;
@@ -195,6 +222,7 @@ export function FeedSplit({
               compact={open}
               selected={group.job_id === selectedId}
               onSelect={() => openCard(group, index)}
+              dream={Boolean(group.company_id && dream.has(group.company_id))}
             />
           </div>
         ))}
@@ -256,6 +284,8 @@ export function FeedSplit({
               key={selected.job_id}
               job={selected}
               candidate={candidate}
+              dream={Boolean(selected.company_id && dream.has(selected.company_id))}
+              onToggleDream={toggleDream}
               onDecided={() => {
                 // Marks the open card decided so closing it is not counted as
                 // a silent rejection. `decisions` records the decision itself.
@@ -275,9 +305,12 @@ function FeedRow({
   compact,
   selected,
   onSelect,
+  dream,
 }: {
   group: FeedGroup;
   today: string;
+  /** One of the person's dream companies: the company gets a ★. */
+  dream: boolean;
   /** Split view: drop the age column and shorten the meta beside the card. */
   compact: boolean;
   selected: boolean;
@@ -300,7 +333,7 @@ function FeedRow({
         ? `${group.location} (${placeNote})`
         : group.location
       : placeNote;
-  const meta = [group.company, pay, where].filter(Boolean).join(' · ');
+  const meta = [dream ? `★ ${group.company}` : group.company, pay, where].filter(Boolean).join(' · ');
 
   return (
     <button
