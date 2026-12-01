@@ -90,7 +90,16 @@ export default function PrivacyPage() {
                 not met or unclear, with the short line of your résumé it relied on.
               </li>
               <li>Your job preferences: titles, seniority, locations, remote work, pay, company size, industries and dealbreakers.</li>
-              <li>What you do with jobs: save, apply, pass, and the stages on your tracker, with any notes.</li>
+              <li>
+                What you do with jobs: save, apply, pass (with the reason, if you choose one), and the
+                stages on your tracker, with any notes.
+              </li>
+              <li>
+                Your dream companies: up to 10 companies you&rsquo;d most like to work for, including the
+                names of any you&rsquo;ve asked Weavio to start tracking. Weavio uses them to put those
+                companies&rsquo; jobs first and point out new ones. Checking a company&rsquo;s job board
+                tells the company nothing about you, and the list is never shared with them.
+              </li>
               <li>
                 Contacts you add to your network: names, companies, roles, email addresses, LinkedIn
                 links and your notes. These are about other people, so only add what you have reason to keep.
@@ -252,6 +261,7 @@ export default function PrivacyPage() {
           <Section id="choices" title="Your choices">
             <List>
               <li>See and change your profile, résumé, preferences and application details in Settings.</li>
+              <li>Add or remove dream companies in Settings &rarr; Profile.</li>
               <li>Disconnect any browser from the extension in Settings &rarr; Extension.</li>
               <li>
                 Delete your account, and everything in it, in Settings &rarr; Account. It takes effect
