@@ -36,7 +36,8 @@ reuse the same text, answers and images; what differs for each is at the end
 2. In Vercel, set `WEAVE_EXTENSION_IDS` to that ID (comma-separate if there are
    several), so one-click connect accepts the store build
    (`src/lib/ext/extension-ids.ts`), and `CHROME_WEB_STORE_URL` to the listing
-   URL, so Settings → Extension shows **Add to Chrome**. Redeploy.
+   URL, so the Browser Extension page (`/extension`) and Settings → Extension
+   show **Add to Chrome** instead of "Coming soon". Redeploy.
 3. Optional: in the dashboard's Package tab, **View public key**, and put it in
    `extension/keys.json` as `prod.key` (and the ID as `prod.id`, and in
    `PINNED_EXTENSION_IDS.prod`), so an unpacked production build shares the

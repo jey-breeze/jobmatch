@@ -16,6 +16,7 @@ export type NavKey =
   | 'interview-coach'
   | 'tracker'
   | 'network'
+  | 'extension'
   | 'settings'
   | 'admin';
 
