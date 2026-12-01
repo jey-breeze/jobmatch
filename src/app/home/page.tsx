@@ -5,7 +5,8 @@ import { refreshDreamBoards } from '@/lib/ingestion/dream-refresh';
 import { Alert } from '@/components/ui';
 import { loadHome } from './load';
 import { DreamNew, NeedsYou, StartReviewingBar, TodaysQueue, WhatHappensNext, YourSearch, YourToolkit } from './HomeZones';
-import { DreamNudge } from './DreamNudge';
+import { HomeNudges } from './HomeNudges';
+import { chromeWebStoreUrl, edgeAddonsUrl, firefoxAddonsUrl } from '@/lib/legal';
 import { TrackView } from '@/lib/analytics/TrackView';
 import { AddResumeCard } from '@/components/AddResumeCard';
 
@@ -97,11 +98,16 @@ export default async function HomePage() {
 
           {data.queueCount > 0 ? <TodaysQueue data={data} lifecycle={data.lifecycle} /> : null}
 
+          {/* One suggestion at most: the extension, else dream companies. */}
+          <HomeNudges
+            extension={!data.extensionConnected}
+            dream={data.showDreamNudge}
+            stores={{ chrome: chromeWebStoreUrl(), edge: edgeAddonsUrl(), firefox: firefoxAddonsUrl() }}
+          />
+
           {/* Day 1 has no history to count, so it gets the forward-looking
               bubble instead of statistics that would all read zero. */}
           {dayOne ? <WhatHappensNext /> : <YourSearch counts={data.counts} />}
-
-          {data.showDreamNudge ? <DreamNudge /> : null}
 
           {data.showToolkit ? <YourToolkit /> : null}
 

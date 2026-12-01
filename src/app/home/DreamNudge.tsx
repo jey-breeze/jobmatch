@@ -1,41 +1,12 @@
-'use client';
-
 import Link from 'next/link';
-import { useState, useSyncExternalStore } from 'react';
 import { DREAM_COMPANY_CAP } from '@/lib/types';
-
-const DISMISSED_KEY = 'weave:dream-nudge-dismissed';
-
-function readDismissed(): boolean {
-  try {
-    return window.localStorage.getItem(DISMISSED_KEY) === '1';
-  } catch {
-    // Storage blocked (private window, site data off): show the nudge.
-    return false;
-  }
-}
-
-const noSubscription = () => () => {};
 
 /**
  * Suggests adding dream companies, from a few days after onboarding until
  * there's one (docs/DREAM-COMPANIES-PLAN.md). Not in onboarding, which stays
- * short. "Not now" hides it in this browser.
+ * short. HomeNudges decides whether it shows and remembers "Not now".
  */
-export function DreamNudge() {
-  const storedDismissal = useSyncExternalStore(noSubscription, readDismissed, () => true);
-  const [dismissed, setDismissed] = useState(false);
-  if (storedDismissal || dismissed) return null;
-
-  function notNow() {
-    setDismissed(true);
-    try {
-      window.localStorage.setItem(DISMISSED_KEY, '1');
-    } catch {
-      // Hidden for this visit only; nothing else to do.
-    }
-  }
-
+export function DreamNudge({ onNotNow }: { onNotNow: () => void }) {
   return (
     <section
       aria-label="Add dream companies"
@@ -52,7 +23,7 @@ export function DreamNudge() {
       <div className="flex items-center gap-3">
         <button
           type="button"
-          onClick={notNow}
+          onClick={onNotNow}
           className="rounded-[3px] text-[13px] font-semibold text-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
         >
           Not now

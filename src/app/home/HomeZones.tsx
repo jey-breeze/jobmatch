@@ -146,6 +146,7 @@ const TOOLKIT: { href: string; name: string; does: string }[] = [
   { href: '/studio/cover-letter', name: 'Cover Letter Builder', does: 'Three cover letters for one saved job, in different styles. Pick one and download it.' },
   { href: '/studio/coach', name: 'Interview Coach', does: 'Practice questions built from the job\u2019s gaps, with feedback on each answer.' },
   { href: '/tracker', name: 'Tracker', does: 'Every application in one place, with what\u2019s due next.' },
+  { href: '/extension', name: 'Browser Extension', does: 'Save jobs from any job site, tailor your résumé and fill in applications without leaving the page.' },
 ];
 
 /**
