@@ -7,7 +7,9 @@ export const metadata = { title: 'Browser extension · Weavio' };
 
 /**
  * The browser extension, explained, with an install button for the browser
- * the page is open in. Linked from the sidebar and Home's toolkit. Until a
+ * the page is open in. Linked from Home's extension banner and toolkit, and
+ * from Settings → Extension; deliberately not a sidebar tab, since installing
+ * is a one-time job. Until a
  * store listing exists (CHROME_WEB_STORE_URL and friends), the button says
  * it's coming soon.
  */

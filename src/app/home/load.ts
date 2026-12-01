@@ -62,6 +62,8 @@ export interface HomeData {
   showDreamNudge: boolean;
   /** Loading the dream companies failed; Home says so and carries on without them. */
   dreamError: string | null;
+  /** No browser has the extension connected, so Home may suggest it (HomeNudges). */
+  extensionConnected: boolean;
   /** Some dream company has a board Weavio fetches, so a visit may refresh it. */
   hasDreamBoards: boolean;
   /** For work Home schedules after the page is sent. */
@@ -97,6 +99,7 @@ export async function loadHome(): Promise<HomeData | null> {
     { data: contacts },
     { data: resumes },
     dreamLoad,
+    { count: extensionTokens },
   ] = await Promise.all([
     supabase
       .from('profiles')
@@ -143,6 +146,13 @@ export async function loadHome(): Promise<HomeData | null> {
       (list) => ({ list, error: null }),
       (e: unknown) => ({ list: [], error: e instanceof Error ? e.message : String(e) }),
     ),
+    // Any browser connected to the extension. A failed count reads as none,
+    // which at worst shows the suggestion to someone who has it.
+    supabase
+      .from('extension_tokens')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', user.id)
+      .is('revoked_at', null),
   ]);
   timer.step('queries');
   const dreamIds = dreamCompanyIds(dreamLoad.list);
@@ -338,6 +348,7 @@ export async function loadHome(): Promise<HomeData | null> {
       onboarded !== null &&
       daysSince(onboarded, today) >= DREAM_NUDGE_AFTER_DAYS,
     dreamError: dreamLoad.error,
+    extensionConnected: (extensionTokens ?? 0) > 0,
     hasDreamBoards: dreamLoad.list.some((d) => d.hasBoard),
     userId: user.id,
   };

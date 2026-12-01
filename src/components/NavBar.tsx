@@ -16,6 +16,8 @@ export type NavKey =
   | 'interview-coach'
   | 'tracker'
   | 'network'
+  // The extension page has no sidebar link (Home's banner and toolkit, and
+  // Settings, lead there), so nothing is highlighted on it.
   | 'extension'
   | 'settings'
   | 'admin';

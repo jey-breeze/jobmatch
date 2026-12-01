@@ -28,7 +28,6 @@ const LINKS: { key: NavKey; href: string; label: string; badge?: string }[] = [
   { key: 'interview-coach', href: '/studio/coach', label: 'Interview Coach', badge: 'More soon' },
   { key: 'tracker', href: '/tracker', label: 'Tracker' },
   { key: 'network', href: '/network', label: 'Network' },
-  { key: 'extension', href: '/extension', label: 'Browser Extension', badge: 'New' },
   { key: 'settings', href: '/settings', label: 'Settings' },
 ];
 
