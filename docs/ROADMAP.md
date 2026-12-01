@@ -33,17 +33,13 @@ the steps are on the launch list, in order, with the details in
 Firefox and Safari. Still to build: Workday autofill (lead with Workday's own
 Autofill with Resume).
 
-**One-click connect for Firefox, before the Firefox listing** (decided
-2026-11-29). Firefox can't take a message from a web page, so today it
-connects by pasting a token, the only place tokens still show (the panel's
-paste form and Create token in Settings → Extension, shown only in Firefox).
-Plan: the Firefox panel's Connect with Weavio opens
-`browser.identity.launchWebAuthFlow` on the connect page; the user clicks
-Connect this browser; Weavio redirects to the extension's own
-`identity.getRedirectURL()` address with the token, which only that extension
-can receive. The server allowlists that redirect address the way
-`WEAVE_EXTENSION_IDS` allowlists Chrome IDs. No schema change and nothing new
-collected. Once it works, remove the paste form and Create token.
+**One-click connect for Firefox** (built 2026-11-30, not yet tried in real
+Firefox). The Firefox panel's Connect with Weavio opens the connect page in
+Firefox's sign-in window (`identity.launchWebAuthFlow`); the page sends the
+token to the add-on's own redirect address, which the server allowlists
+(`src/lib/ext/firefox-redirect.ts`). Pasting a token stays as a fallback
+behind "Trouble connecting?". Once it has worked in real Firefox, remove the
+paste form and Create token in Settings → Extension.
 
 The résumé and cover letter builder (`/studio/resume`, `/studio/cover-letter`)
 and the interview coach (`/studio/coach`) are built.
