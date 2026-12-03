@@ -77,7 +77,8 @@ async function refineFromPage(raw: RawPage, page: PageJob) {
  * A posting on a known ATS (capture-resolvers/) is read from that ATS's API
  * first, whatever the page looked like; any failure there falls through to the
  * page. `claimLlm` is only called for a page without structured data, so an
- * API or JSON-LD capture never touches the caller's budget. It resolves true
+ * API or JSON-LD capture never touches the caller's budget (except an API
+ * that names no employer, which asks for the company alone). It resolves true
  * when a call was granted. When it isn't, or the call fails, the page-text
  * reading stands.
  */
@@ -88,7 +89,14 @@ export async function captureJob(
 ): Promise<CaptureResult> {
   const resolved = await resolveKnownAts(raw.url, fetchImpl);
   if (resolved) {
-    const mapped = pageToIngestedJob(resolved.page);
+    let page = resolved.page;
+    // Some ATS APIs never name the employer (ADP's). Then the page reader is
+    // asked for that one field, within the same budget as a page capture.
+    if (!page.company) {
+      const refined = (await claimLlm()) ? await refineFromPage(raw, page) : null;
+      page = { ...page, company: refined?.company ?? interpretPage(raw).company };
+    }
+    const mapped = pageToIngestedJob(page);
     if (mapped.ok) return { ...mapped, looksLikeJob: true, extraction: 'ats' };
   }
 

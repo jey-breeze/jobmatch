@@ -129,15 +129,19 @@ function titleCaseSlug(slug: string): string {
 
 /** ATS hosts whose first path segment is the employer's slug. */
 const SLUG_IN_PATH = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|smartrecruiters\.com|workable\.com|breezy\.hr)$/;
-/** Hosts that list many employers' jobs; the host says nothing about which. */
+/**
+ * Hosts that list many employers' jobs; the host says nothing about which.
+ * ADP's career centers all live on ADP's own hosts, so without this a save
+ * from one was filed under "Adp".
+ */
 const AGGREGATOR =
-  /(^|\.)(linkedin\.com|indeed\.com|glassdoor\.com|ziprecruiter\.com|usajobs\.gov|monster\.com|dice\.com|simplyhired\.com|wellfound\.com|builtin\.com|handshake\.com|joinhandshake\.com|google\.com)$/;
+  /(^|\.)(adp\.com|linkedin\.com|indeed\.com|glassdoor\.com|ziprecruiter\.com|usajobs\.gov|monster\.com|dice\.com|simplyhired\.com|wellfound\.com|builtin\.com|handshake\.com|joinhandshake\.com|google\.com)$/;
 /**
  * Job boards' own names. A board's og:site_name ("USAJOBS", "LinkedIn") reads
  * like an employer to `interpretPage`, and it is never the one hiring.
  */
 const BOARD_NAME =
-  /^(usajobs|linkedin|indeed(\.com)?|glassdoor|ziprecruiter|monster|dice|simplyhired|wellfound|built ?in|handshake|greenhouse|lever|ashby|workday|smartrecruiters|workable|icims|google)$/i;
+  /^(usajobs|linkedin|indeed(\.com)?|glassdoor|ziprecruiter|monster|dice|simplyhired|wellfound|built ?in|handshake|greenhouse|lever|ashby|workday|smartrecruiters|workable|icims|google|adp)$/i;
 
 function notABoard(name: string | null | undefined): string | null {
   const s = name?.trim();
