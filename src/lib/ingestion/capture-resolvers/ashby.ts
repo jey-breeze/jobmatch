@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { htmlToText, MAX_DESCRIPTION_CHARS, type PageJob } from '@/lib/ext/page-job';
 import { isSafeSegment, sameSiteUrl, type CaptureResolver } from './resolver';
 
@@ -27,12 +27,12 @@ const responseSchema = z.object({
   jobs: z.array(
     z.object({
       id: z.string(),
-      title: z.string().nullish(),
-      location: z.string().nullish(),
-      jobUrl: z.string().nullish(),
-      publishedAt: z.string().nullish(),
-      descriptionPlain: z.string().nullish(),
-      descriptionHtml: z.string().nullish(),
+      title: z.nullish(z.string()),
+      location: z.nullish(z.string()),
+      jobUrl: z.nullish(z.string()),
+      publishedAt: z.nullish(z.string()),
+      descriptionPlain: z.nullish(z.string()),
+      descriptionHtml: z.nullish(z.string()),
     }),
   ),
 });

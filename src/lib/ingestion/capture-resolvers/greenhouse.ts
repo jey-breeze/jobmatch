@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { htmlToText, MAX_DESCRIPTION_CHARS, type PageJob } from '@/lib/ext/page-job';
 import { isSafeSegment, sameSiteUrl, type CaptureResolver } from './resolver';
 
@@ -23,12 +23,12 @@ const HOST = /^(job-boards|boards)\.greenhouse\.io$/;
 
 const responseSchema = z.object({
   title: z.string(),
-  company_name: z.string().nullish(),
-  location: z.object({ name: z.string().nullish() }).nullish(),
-  content: z.string().nullish(),
-  absolute_url: z.string().nullish(),
-  first_published: z.string().nullish(),
-  updated_at: z.string().nullish(),
+  company_name: z.nullish(z.string()),
+  location: z.nullish(z.object({ name: z.nullish(z.string()) })),
+  content: z.nullish(z.string()),
+  absolute_url: z.nullish(z.string()),
+  first_published: z.nullish(z.string()),
+  updated_at: z.nullish(z.string()),
 });
 
 function targetOf(url: URL): { board: string; id: string } | null {

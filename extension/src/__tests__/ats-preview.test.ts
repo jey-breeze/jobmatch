@@ -1,0 +1,59 @@
+import { describe, expect, it, vi } from 'vitest';
+import { previewFromAts } from '../ats-preview';
+
+const ADP_PAGE =
+  'https://workforcenow.cloud.adp.com/mascsr/default/mdf/recruitment/recruitment.html?cid=0b8b97dc-792a-403f-9c5e-dc1400ec6f7c&ccId=107556389_3&jobId=19552&lang=en_US';
+
+// ADP's public career-center answer, trimmed (see capture-adp.test.ts).
+const ADP_JOB = {
+  postDate: '2026-12-02T01:21:00',
+  requisitionTitle: 'Customer Success Manager',
+  requisitionDescription:
+    '<p>Location: United States - Remote</p><p><b>About Us</b></p>' +
+    '<p>Procurement Partners builds easy-to-use software for healthcare purchasing.</p>',
+  requisitionLocations: [{ nameCode: { shortName: 'US' } }],
+  workLevelCode: { shortName: 'Full Time' },
+};
+
+describe('previewFromAts', () => {
+  it("reads an ADP posting from ADP's data, asked for on the page's own host", async () => {
+    const run = vi.fn(async () => ADP_JOB);
+    const job = await previewFromAts(7, ADP_PAGE, run);
+    expect(run).toHaveBeenCalledTimes(1);
+    const [tabId, request] = run.mock.calls[0] as unknown as [number, string];
+    expect(tabId).toBe(7);
+    expect(new URL(request).origin).toBe('https://workforcenow.cloud.adp.com');
+    expect(request).toContain('/job-requisitions/19552?');
+    expect(job).toMatchObject({
+      title: 'Customer Success Manager',
+      company: 'Procurement Partners',
+      location: 'Remote · United States',
+      source: 'structured',
+      looksLikeJob: true,
+    });
+  });
+
+  it('asks nothing when the site keeps its data on another host', async () => {
+    const run = vi.fn(async () => ({}));
+    // Greenhouse's data is on boards-api.greenhouse.io, not the board's host.
+    expect(await previewFromAts(1, 'https://job-boards.greenhouse.io/acme/jobs/4012345', run)).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing on a page no resolver knows', async () => {
+    const run = vi.fn(async () => ({}));
+    expect(await previewFromAts(1, 'https://careers.example.com/jobs/123', run)).toBeNull();
+    expect(await previewFromAts(1, 'not a url', run)).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the page when the lookup fails or answers something else', async () => {
+    expect(await previewFromAts(1, ADP_PAGE, async () => null)).toBeNull();
+    expect(await previewFromAts(1, ADP_PAGE, async () => ({ unexpected: true }))).toBeNull();
+    expect(
+      await previewFromAts(1, ADP_PAGE, async () => {
+        throw new Error('Cannot access contents of the page');
+      }),
+    ).toBeNull();
+  });
+});

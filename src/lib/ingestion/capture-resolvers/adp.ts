@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { htmlToText, MAX_DESCRIPTION_CHARS, type PageJob } from '@/lib/ext/page-job';
 import { formatLocations, type CaptureResolver } from './resolver';
 
@@ -31,21 +31,21 @@ const HOSTS = new Set(['workforcenow.adp.com', 'workforcenow.cloud.adp.com']);
 const RECRUITMENT_PATH = '/mascsr/default/mdf/recruitment/recruitment.html';
 
 const locationSchema = z.object({
-  address: z
-    .object({
-      cityName: z.string().nullish(),
-      countrySubdivisionLevel1: z.object({ codeValue: z.string().nullish() }).nullish(),
-    })
-    .nullish(),
-  nameCode: z.object({ shortName: z.string().nullish() }).nullish(),
+  address: z.nullish(
+    z.object({
+      cityName: z.nullish(z.string()),
+      countrySubdivisionLevel1: z.nullish(z.object({ codeValue: z.nullish(z.string()) })),
+    }),
+  ),
+  nameCode: z.nullish(z.object({ shortName: z.nullish(z.string()) })),
 });
 
 const responseSchema = z.object({
   requisitionTitle: z.string(),
-  requisitionDescription: z.string().nullish(),
-  requisitionLocations: z.array(locationSchema).nullish(),
-  workLevelCode: z.object({ shortName: z.string().nullish() }).nullish(),
-  postDate: z.string().nullish(),
+  requisitionDescription: z.nullish(z.string()),
+  requisitionLocations: z.nullish(z.array(locationSchema)),
+  workLevelCode: z.nullish(z.object({ shortName: z.nullish(z.string()) })),
+  postDate: z.nullish(z.string()),
 });
 
 interface AdpTarget {
