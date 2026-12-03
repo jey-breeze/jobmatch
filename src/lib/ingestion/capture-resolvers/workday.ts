@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { htmlToText, MAX_DESCRIPTION_CHARS, type PageJob } from '@/lib/ext/page-job';
 import { workdaySiteFromUrl } from '../board-url';
 import { formatLocations, isSafeSegment, sameSiteUrl, type CaptureResolver } from './resolver';
@@ -22,15 +22,15 @@ import { formatLocations, isSafeSegment, sameSiteUrl, type CaptureResolver } fro
 const responseSchema = z.object({
   jobPostingInfo: z.object({
     title: z.string(),
-    jobDescription: z.string().nullish(),
-    location: z.string().nullish(),
-    additionalLocations: z.array(z.string()).nullish(),
-    startDate: z.string().nullish(),
-    timeType: z.string().nullish(),
-    remoteType: z.string().nullish(),
-    externalUrl: z.string().nullish(),
+    jobDescription: z.nullish(z.string()),
+    location: z.nullish(z.string()),
+    additionalLocations: z.nullish(z.array(z.string())),
+    startDate: z.nullish(z.string()),
+    timeType: z.nullish(z.string()),
+    remoteType: z.nullish(z.string()),
+    externalUrl: z.nullish(z.string()),
   }),
-  hiringOrganization: z.object({ name: z.string().nullish() }).nullish(),
+  hiringOrganization: z.nullish(z.object({ name: z.nullish(z.string()) })),
 });
 
 const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');

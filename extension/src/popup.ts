@@ -11,6 +11,7 @@ import {
 import { fetchMe, fetchProfile, saveJob, trackJob, withReference, type ApiError, type MeResult } from './api';
 import type { FillReport } from './autofill/fill';
 import { collectPage } from './collect';
+import { previewFromAts } from './ats-preview';
 import { showDropChip } from './dropchip';
 import { API_BASE, IN_SIDE_PANEL, ONE_CLICK_CONNECT, PRIVACY_URL, SETTINGS_URL, connectUrl } from './config';
 import { ANY_SITE, isScriptable } from './sites';
@@ -228,7 +229,13 @@ async function readActivePage(): Promise<PageRead> {
     if (tab.url !== undefined && !isScriptable(tab.url)) return { kind: 'unreadable' };
     const [result] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: collectPage });
     const raw = result?.result as RawPage | undefined;
-    return raw ? { kind: 'read', job: interpretPage(raw), raw } : { kind: 'unreadable' };
+    if (!raw) return { kind: 'unreadable' };
+    // Sites that draw the posting from their own data are previewed from it,
+    // as Save reads them. The company falls back to the page's reading,
+    // because the data doesn't always name one (the server asks then).
+    const ats = await previewFromAts(tab.id, raw.url);
+    const read = interpretPage(raw);
+    return { kind: 'read', job: ats ? { ...ats, company: ats.company ?? read.company } : read, raw };
   } catch {
     // chrome:// pages, the Chrome Web Store, PDFs and the like refuse scripts.
     return { kind: 'unreadable' };
