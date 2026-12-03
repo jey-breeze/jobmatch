@@ -1,4 +1,4 @@
-import type { FeedStatus } from '@/lib/types';
+import { JOB_FIELDS, type FeedStatus, type JobField } from '@/lib/types';
 
 /**
  * Four tabs. Approve was retired — a saved role is one you approve of, and a
@@ -28,9 +28,30 @@ export type FeedSort = 'match' | 'newest' | 'pay';
  */
 export type FeedWhere = 'mine' | 'all';
 
+/** Posted windows the filter offers, in days (`?posted=7`). */
+export const POSTED_DAYS = ['1', '3', '7', '14', '30'] as const;
+
+function isPostedDays(value: string): value is (typeof POSTED_DAYS)[number] {
+  return (POSTED_DAYS as readonly string[]).includes(value);
+}
+
+/**
+ * `?field=marketing,sales` as a list: known fields only, each once, in the
+ * order they were picked, so the pill names the first picks first.
+ */
+export function parseFieldList(raw: string): JobField[] {
+  const known = new Set<string>(JOB_FIELDS);
+  const picked = raw.split(',').map((v) => v.trim());
+  return [...new Set(picked)].filter((v): v is JobField => known.has(v));
+}
+
 export interface FeedQuery {
   tab: FeedTab;
   q: string;
+  /** Only jobs posted within this many days; '' for any time. */
+  posted: '' | (typeof POSTED_DAYS)[number];
+  /** Only jobs in these fields (src/lib/jobs/field.ts); empty for every field. */
+  field: JobField[];
   minScore: number;
   pay: string;
   remote: string;
@@ -46,6 +67,8 @@ export interface FeedQuery {
 export const DEFAULT_FEED_QUERY: FeedQuery = {
   tab: 'inbox',
   q: '',
+  posted: '',
+  field: [],
   minScore: 0,
   pay: '',
   remote: '',
@@ -84,9 +107,13 @@ export function parseFeedQuery(
   const pageRaw = Number.parseInt(one(raw.page), 10);
   const page = Number.isFinite(pageRaw) ? Math.max(1, pageRaw) : 1;
 
+  const postedRaw = one(raw.posted);
+
   return {
     tab,
     q: one(raw.q).trim(),
+    posted: isPostedDays(postedRaw) ? postedRaw : '',
+    field: parseFieldList(one(raw.field)),
     minScore,
     pay: one(raw.pay),
     remote: one(raw.remote),
@@ -115,6 +142,8 @@ export function feedHref(current: FeedQuery, overrides: Partial<FeedQuery>): str
   const params = new URLSearchParams();
   if (next.tab !== DEFAULT_FEED_QUERY.tab) params.set('tab', next.tab);
   if (next.q) params.set('q', next.q);
+  if (next.posted) params.set('posted', next.posted);
+  if (next.field.length > 0) params.set('field', next.field.join(','));
   if (next.minScore > 0) params.set('minScore', String(next.minScore));
   if (next.pay) params.set('pay', next.pay);
   if (next.remote) params.set('remote', next.remote);
@@ -138,6 +167,8 @@ export function feedHref(current: FeedQuery, overrides: Partial<FeedQuery>): str
 export function activeFilterNames(query: FeedQuery): string[] {
   const active: string[] = [];
   if (query.q.trim() !== '') active.push('q');
+  if (query.posted !== '') active.push('posted');
+  if (query.field.length > 0) active.push('field');
   if (query.minScore > 0) active.push('minScore');
   if (query.pay !== '') active.push('pay');
   if (query.remote !== '') active.push('remote');
