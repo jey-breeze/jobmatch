@@ -1,4 +1,5 @@
 import type { PageJob } from '@/lib/ext/page-job';
+import { adpResolver } from './adp';
 import { ashbyResolver } from './ashby';
 import { greenhouseResolver } from './greenhouse';
 import type { CaptureResolver, FetchLike } from './resolver';
@@ -7,7 +8,7 @@ import { workdayResolver } from './workday';
 export type { CaptureResolver, FetchLike } from './resolver';
 
 /** Known ATSes whose postings are read from their API rather than the page. */
-export const RESOLVERS: readonly CaptureResolver[] = [workdayResolver, greenhouseResolver, ashbyResolver];
+export const RESOLVERS: readonly CaptureResolver[] = [workdayResolver, greenhouseResolver, ashbyResolver, adpResolver];
 
 /** One posting lookup; the page reading is the fallback, so don't wait long. */
 const TIMEOUT_MS = 6000;

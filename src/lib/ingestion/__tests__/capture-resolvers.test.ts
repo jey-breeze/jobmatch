@@ -217,7 +217,7 @@ describe('ashbyResolver', () => {
 
 describe('resolveKnownAts', () => {
   it('has a resolver for each ATS it claims', () => {
-    expect(RESOLVERS.map((r) => r.name)).toEqual(['workday', 'greenhouse', 'ashby']);
+    expect(RESOLVERS.map((r) => r.name)).toEqual(['workday', 'greenhouse', 'ashby', 'adp']);
   });
 
   it('makes one bounded, no-redirect request and returns the posting', async () => {
