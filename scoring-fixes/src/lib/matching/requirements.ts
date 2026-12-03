@@ -1,0 +1,436 @@
+/**
+ * The posting's stated asks, checked against the résumé — shared by the
+ * decision card and the scorer.
+ *
+ * This used to live only in the card (src/app/feed/decision-card.ts), which
+ * meant the checklist and the score were computed by different code that
+ * never talked to each other. A job could show "4 of 10 met" beside a score of
+ * 90, because the score had no idea the checklist existed. Both now read the
+ * same rows from here, so they cannot disagree.
+ *
+ * Pure: no I/O, no JSX.
+ */
+
+import { AREA_LABELS, yearsToward } from '@/lib/experience-areas';
+import type { PostingRequirement } from '@/lib/jobs/read-posting';
+import type { RequirementVerdict } from '@/lib/types';
+import { degreeFieldsFrom, degreeRow, isWorkAuthorization, parseDegreeAsk } from './degrees';
+
+export type RequirementStatus = 'met' | 'unmet' | 'unknown';
+
+export interface RequirementRow {
+  label: string;
+  status: RequirementStatus;
+  /** Why we said that, in the user's terms. Omitted when it adds nothing. */
+  reason?: string;
+}
+
+/** What the résumé brings, for comparison. Only the fields requirements read. */
+export interface CandidateProfile {
+  yearsExperience: number | null;
+  educationLevel: string | null;
+  /** Years split by kind of work — see ResumeSignal.experience_areas. */
+  experienceAreas?: { area: string; years: number }[];
+  /**
+   * The résumé's full text, lowercased.
+   *
+   * Searched rather than the parsed `skills` array, which caps at 15 entries.
+   * A posting asking for NetSuite should find it in the third bullet of a role
+   * from 2019 even though it never made the top-15 list.
+   */
+  resumeText?: string | null;
+  /**
+   * Subjects of the résumé's degrees ("political science"). Read from
+   * `resumeText` when not given, so callers needn't compute it.
+   */
+  degreeFields?: string[];
+}
+
+/**
+ * What the posting states about itself that requirements read. A structural
+ * subset of the feed's StatedFacts, so the card passes its facts straight in
+ * and the scorer builds one from the job row.
+ */
+export interface RequirementFacts {
+  educationLevel: string | null;
+  educationEquivalentOk: boolean;
+  yearsExperienceMin: number | null;
+  employmentType?: string | null;
+  sponsorship?: string | null;
+}
+
+/**
+ * Years the résumé shows in a particular area, or null when it cannot say.
+ *
+ * Null is a real answer and matters: it means "we cannot tell whether your
+ * years are the right years", which is the state that used to be reported as
+ * "met, your résumé shows 6" against a posting wanting six years of finance
+ * from someone with three.
+ */
+export function yearsInArea(
+  candidate: CandidateProfile,
+  area: string | null,
+): { years: number; exact: boolean } | null {
+  // Shared with the scorer (scopedExperienceFit) so the card and the score
+  // cannot disagree about how many years count toward an ask.
+  return yearsToward(candidate.experienceAreas, candidate.yearsExperience, area);
+}
+
+const EDUCATION_RANK: Record<string, number> = {
+  highschool: 1,
+  associates: 2,
+  bachelors: 3,
+  masters: 4,
+  phd: 5,
+};
+
+const EDUCATION_LABEL: Record<string, string> = {
+  highschool: 'High school',
+  associates: "Associate's",
+  bachelors: "Bachelor's",
+  masters: "Master's",
+  phd: 'PhD',
+};
+
+const EMPLOYMENT_LABEL: Record<string, string> = {
+  full_time: 'Full-time role',
+  contract: 'Contract role',
+  internship: 'Internship',
+  part_time: 'Part-time role',
+};
+
+/** The deterministic years row, unless a scoped years ask supersedes it. */
+function yearsRow(
+  facts: RequirementFacts,
+  candidate: CandidateProfile,
+  extracted: PostingRequirement[],
+): RequirementRow | null {
+  // Any years ask the description read supersedes the bare number the
+  // deterministic extractor pulled out. A scoped one can be checked properly;
+  // an unscoped one is the same ask, and showing both put "10+ years
+  // experience" on the card twice and counted it twice in the score.
+  const readYears = extracted.find((r) => r.kind === 'credential' && r.years !== null);
+  if (readYears || facts.yearsExperienceMin === null || facts.yearsExperienceMin <= 0) {
+    return null;
+  }
+
+  const asked = facts.yearsExperienceMin;
+  const has = candidate.yearsExperience;
+  return {
+    label: `${asked}+ years experience`,
+    status: has === null ? 'unknown' : has >= asked ? 'met' : 'unmet',
+    reason:
+      has === null
+        ? 'we could not read years of experience from your résumé'
+        : `your résumé shows ${has}`,
+  };
+}
+
+function educationRow(facts: RequirementFacts, candidate: CandidateProfile): RequirementRow | null {
+  if (!facts.educationLevel) return null;
+
+  const asked = EDUCATION_RANK[facts.educationLevel] ?? 0;
+  const has = candidate.educationLevel ? (EDUCATION_RANK[candidate.educationLevel] ?? 0) : 0;
+  const label = EDUCATION_LABEL[facts.educationLevel] ?? facts.educationLevel;
+  // "or equivalent experience" means the degree is stated but not a gate, so
+  // falling short of it is not a miss.
+  const met = has >= asked || facts.educationEquivalentOk;
+  return {
+    label: facts.educationEquivalentOk ? `${label} or equivalent` : label,
+    status: has === 0 ? 'unknown' : met ? 'met' : 'unmet',
+    reason:
+      has === 0
+        ? 'no degree found on your résumé'
+        : facts.educationEquivalentOk && has < asked
+          ? 'the posting accepts equivalent experience'
+          : `your résumé shows ${EDUCATION_LABEL[candidate.educationLevel ?? ''] ?? 'a degree'}`,
+  };
+}
+
+/**
+ * The posting's stated asks, checked against the résumé, for display.
+ *
+ * Source order is preserved and unmet rows are never regrouped to the top —
+ * the handoff locks that, and the reasoning holds: the list reads as the
+ * posting's own sequence, not as a scorecard sorted to flatter or alarm.
+ *
+ * Only rows with a real basis appear. A posting silent on education produces
+ * no education row, because "no degree required" and "did not say" are
+ * different claims and only one of them is true. `unknown` is reserved for
+ * asks the posting DID state that the résumé cannot answer.
+ *
+ * Rows extracted from the description by `readPosting` are appended after the
+ * deterministic ones, so the facts we are certain of lead.
+ */
+export function requirementRows(
+  facts: RequirementFacts | null,
+  candidate: CandidateProfile,
+  extracted: PostingRequirement[] = [],
+  verdicts: readonly RequirementVerdict[] = [],
+): RequirementRow[] {
+  if (!facts) return [];
+  const rows: RequirementRow[] = [];
+
+  const years = yearsRow(facts, candidate, extracted);
+  if (years) rows.push(years);
+
+  // One degree row, not two: when the read found a degree ask, it carries the
+  // level AND the subject, so the bare level row would repeat it.
+  const education = hasDegreeAsk(extracted) ? null : educationRow(facts, candidate);
+  if (education) rows.push(education);
+
+  const internship = internshipRow(facts, candidate);
+  if (internship) {
+    rows.push(internship);
+  } else if (facts.employmentType && facts.employmentType !== 'unstated') {
+    rows.push({
+      label: EMPLOYMENT_LABEL[facts.employmentType] ?? facts.employmentType,
+      status: 'met',
+    });
+  }
+
+  if (facts.sponsorship === 'none') {
+    rows.push({
+      label: 'Must already be authorised to work here',
+      status: 'unknown',
+      reason: 'the posting does not sponsor visas',
+    });
+  }
+
+  return [...rows, ...extractedRows(extracted, candidate, verdicts, facts.educationEquivalentOk)];
+}
+
+/** Whether the posting read found a degree requirement. */
+function hasDegreeAsk(extracted: readonly PostingRequirement[]): boolean {
+  return extracted.some((r) => !(r.kind === 'credential' && r.years !== null) && parseDegreeAsk(r.label) !== null);
+}
+
+/**
+ * An internship for someone with years of experience is not a fit, whatever
+ * else matches: it's aimed at students. Only when the posting itself doesn't
+ * ask for experience, because a posting that says "internship" AND "3+ years"
+ * was almost certainly mislabelled from a passing mention.
+ */
+function internshipRow(facts: RequirementFacts, candidate: CandidateProfile): RequirementRow | null {
+  if (facts.employmentType !== 'internship') return null;
+  if (candidate.yearsExperience === null || candidate.yearsExperience < 3) return null;
+  if (facts.yearsExperienceMin !== null && facts.yearsExperienceMin > 1) return null;
+  return {
+    label: 'Internship',
+    status: 'unmet',
+    reason: `aimed at students; your résumé shows ${candidate.yearsExperience} years`,
+  };
+}
+
+/**
+ * Only the rows that describe the candidate's qualifications — the ones the
+ * score should weigh.
+ *
+ * Employment type and sponsorship are left out on purpose. "Full-time role" is
+ * always shown as met, and counting it would hand every posting a free point;
+ * the sponsorship row is a question about the reader's paperwork, not their
+ * fit, and is already handled as a deal-breaker. Work-authorization asks the
+ * posting read found are left out for the same reason. The one employment row
+ * that does count is an internship offered to an experienced candidate.
+ */
+export function qualificationRows(
+  facts: RequirementFacts | null,
+  candidate: CandidateProfile,
+  extracted: PostingRequirement[] = [],
+  verdicts: readonly RequirementVerdict[] = [],
+): RequirementRow[] {
+  if (!facts && extracted.length === 0) return [];
+  const rows: RequirementRow[] = [];
+  if (facts) {
+    const years = yearsRow(facts, candidate, extracted);
+    if (years) rows.push(years);
+    const education = hasDegreeAsk(extracted) ? null : educationRow(facts, candidate);
+    if (education) rows.push(education);
+    const internship = internshipRow(facts, candidate);
+    if (internship) rows.push(internship);
+  }
+  const fromRead = extractedRows(
+    extracted.filter((r) => !isWorkAuthorization(r.label)),
+    candidate,
+    verdicts,
+    facts?.educationEquivalentOk ?? false,
+  );
+  return [...rows, ...fromRead];
+}
+
+/**
+ * Rows from what the description asked for.
+ *
+ * The kind decides how a miss reads, and that distinction is the whole point:
+ *
+ *   credential — countable, so it is met or it is not.
+ *   domain     — someone who had it would show it through their employers or
+ *                titles, so absence is a genuine miss.
+ *   tool       — people know tools they never list, so absence is unknown and
+ *                the row invites them to add it rather than ruling them out.
+ *
+ * When an AI verdict exists for a requirement (see judge-requirements.ts), it
+ * decides the row instead of word matching. Years asks are the exception:
+ * they are countable, so the arithmetic below stays the judge.
+ */
+function extractedRows(
+  extracted: PostingRequirement[],
+  candidate: CandidateProfile,
+  verdicts: readonly RequirementVerdict[] = [],
+  equivalentOk = false,
+): RequirementRow[] {
+  const byLabel = new Map(verdicts.map((v) => [v.label, v]));
+  // Read once per call, not per requirement.
+  let fields: string[] | null = candidate.degreeFields ?? null;
+  const degreeFields = (): string[] => (fields ??= degreeFieldsFrom(candidate.resumeText));
+  const text = candidate.resumeText?.toLowerCase() ?? '';
+  const mentions = (label: string): boolean => {
+    if (!text) return false;
+    const words = label
+      .toLowerCase()
+      .split(/[^a-z0-9+#.]+/)
+      .filter((w) => w.length > 2 && !STOP.has(w));
+    if (words.length === 0) return false;
+    const found = words.filter((w) => text.includes(w)).length;
+    // Short asks need every significant word: that keeps "vendor management"
+    // from matching a résumé that only says "management". Longer asks need
+    // three quarters, because one missing filler word used to fail a clear
+    // match — "cross-functional leadership and stakeholder alignment" against
+    // "led cross-functional teams and stakeholder alignment" lost on the word
+    // "leadership" alone. Now that the score reads these rows, that strictness
+    // cost real points, not just a red mark on the card.
+    return words.length <= 3 ? found === words.length : found / words.length >= 0.75;
+  };
+
+  return extracted.map((req) => {
+    if (req.kind === 'credential' && req.years !== null) {
+      const found = yearsInArea(candidate, req.area);
+      const areaName = req.area ? AREA_LABELS[req.area] : null;
+      const label = areaName
+        ? `${req.years}+ years in ${areaName}`
+        : `${req.years}+ years experience`;
+
+      if (found === null) {
+        return {
+          label,
+          status: 'unknown' as const,
+          reason: areaName
+            ? `we cannot tell how much of your experience is ${areaName}`
+            : 'we could not read years of experience from your résumé',
+        };
+      }
+      return {
+        label,
+        status: found.years >= req.years ? ('met' as const) : ('unmet' as const),
+        reason: found.exact
+          ? `your résumé shows ${found.years}`
+          : `your résumé shows ${found.years} in related work`,
+      };
+    }
+
+    const verdict = byLabel.get(req.label);
+
+    // A degree is checked for level AND subject. The subject read from the
+    // résumé decides when there is one; the AI verdict only when there isn't,
+    // since a quoted line can't overrule what the degree is actually in.
+    const ask = parseDegreeAsk(req.label);
+    if (ask) {
+      const have = degreeFields();
+      if (have.length === 0 && verdict) return verdictRow(req, verdict);
+      return degreeRow(req.label, ask, candidate.educationLevel, have, equivalentOk);
+    }
+
+    if (verdict) return verdictRow(req, verdict);
+
+    const found = mentions(req.label);
+    if (found) return { label: req.label, status: 'met' as const };
+
+    return req.kind === 'domain'
+      ? {
+          label: req.label,
+          status: 'unmet' as const,
+          reason: 'nothing on your résumé mentions it',
+        }
+      : {
+          label: req.label,
+          status: 'unknown' as const,
+          reason: 'not on your résumé — add it if you have it',
+        };
+  });
+}
+
+/** A row decided by an AI verdict, worded the same way the word-match rows are. */
+function verdictRow(req: PostingRequirement, verdict: RequirementVerdict): RequirementRow {
+  if (verdict.status === 'met') {
+    return verdict.evidence
+      ? { label: req.label, status: 'met', reason: `your résumé: "${verdict.evidence}"` }
+      : { label: req.label, status: 'met' };
+  }
+  if (verdict.status === 'unmet') {
+    return { label: req.label, status: 'unmet', reason: 'nothing on your résumé shows it' };
+  }
+  return { label: req.label, status: 'unknown', reason: 'not on your résumé — add it if you have it' };
+}
+
+/** Words too common to carry meaning when matching a requirement to a résumé. */
+const STOP = new Set([
+  'and', 'the', 'for', 'with', 'you', 'your', 'our', 'are', 'has', 'have',
+  'from', 'that', 'this', 'about', 'into', 'over', 'across', 'using', 'use',
+  'experience', 'years', 'strong', 'plus', 'etc',
+]);
+
+/** Met count for the section aside. Derived, never stored. */
+export function metCount(rows: RequirementRow[]): { met: number; total: number } {
+  return { met: rows.filter((r) => r.status === 'met').length, total: rows.length };
+}
+
+// ---------------------------------------------------------------- scoring
+
+/** Credit each status earns toward the requirements score. */
+const STATUS_CREDIT: Record<RequirementStatus, number> = {
+  met: 1,
+  // "Not on your résumé — add it if you have it." The candidate may well have
+  // it, so a thin résumé is not punished like a clear miss — but it is not
+  // free either, or a posting full of certifications they lack would sail
+  // through.
+  unknown: 0.5,
+  unmet: 0,
+};
+
+/**
+ * Fewest qualification rows before the requirements score is trusted enough
+ * to cap the overall score. One or two rows is too thin a basis to override
+ * everything else the scorer knows.
+ */
+export const MIN_ROWS_FOR_CEILING = 3;
+
+/**
+ * Share of the posting's qualifications the résumé covers, 0-1, or null when
+ * the posting states none we can check.
+ *
+ * Null, not 0.5, so the caller can tell "nothing to check" apart from "half
+ * met" — only the second should cap a score.
+ */
+export function requirementsFit(rows: RequirementRow[]): number | null {
+  if (rows.length === 0) return null;
+  const credit = rows.reduce((sum, r) => sum + STATUS_CREDIT[r.status], 0);
+  return credit / rows.length;
+}
+
+/**
+ * The highest score a job may show given how much of what it asks for the
+ * candidate meets.
+ *
+ *   all met -> 100    half -> 65    40% -> 58    a quarter -> 48    none -> 30
+ *
+ * A job meeting under half its requirements cannot read as a strong match no
+ * matter how well the title, pay and location line up — that mismatch is what
+ * put "4 of 10 met" beside a 90. Returns 100 (no cap) when there is too little
+ * to judge by.
+ */
+export function requirementsCeiling(rows: RequirementRow[]): number {
+  if (rows.length < MIN_ROWS_FOR_CEILING) return 100;
+  const fit = requirementsFit(rows);
+  if (fit === null) return 100;
+  return Math.round(30 + 70 * fit);
+}
