@@ -6,7 +6,7 @@ import type { PostingRequirement } from '@/lib/jobs/read-posting';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
 import { applyDecisionLearning, applyDecisionsLearning } from '@/lib/matching/learning';
 import { scoreNewJobsForUser } from '@/lib/matching/score';
-import { seedTrackerForDecision } from '@/lib/tracker/seed';
+import { seedTrackerForDecision, stagesClearedBy, type ClearableStatus } from '@/lib/tracker/seed';
 import { MAX_PENDING_APPLIES } from '@/lib/apply-check';
 import { pageTimer } from '@/lib/timing';
 import { isDenyReason, type DecisionAction, type MatchResult, type RequirementVerdict } from '@/lib/types';
@@ -122,6 +122,56 @@ export async function denyJobs(jobIds: string[], reasons: string[]): Promise<Den
   revalidatePath('/feed');
   revalidatePath('/home');
   return { error: null, denied: ids.length };
+}
+
+export interface ClearDecisionResult {
+  /** Whether the job left Saved or Applied. False means nothing changed. */
+  cleared: boolean;
+  error: string | null;
+}
+
+/**
+ * Takes back a save or an apply: "Saved" clicked again, or "Remove from
+ * Applied". The job goes back to the inbox.
+ *
+ * `decisions` stays append-only: this inserts a `clear` row, which the
+ * job_feed view reads as undecided, and an apply after it counts again. It
+ * teaches the learning layer nothing; the earlier save or apply already did.
+ * The job's tracker card comes off too while it is still at the stage the
+ * feed put it in (stagesClearedBy); one moved on to Interview or later stays.
+ */
+export async function clearDecision(jobId: string, from: ClearableStatus): Promise<ClearDecisionResult> {
+  if (typeof jobId !== 'string' || !JOB_ID.test(jobId)) return { cleared: false, error: 'Missing job id.' };
+  if (from !== 'save' && from !== 'applied') return { cleared: false, error: 'Nothing to remove.' };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { cleared: false, error: 'You must be signed in to do that.' };
+
+  const { error: insertError } = await supabase
+    .from('decisions')
+    .insert({ user_id: user.id, job_id: jobId, action: 'clear', reason_tags: [], notes: null });
+  if (insertError) return { cleared: false, error: `Couldn't remove it: ${insertError.message}` };
+
+  const { error: cardError } = await supabase
+    .from('applications')
+    .delete()
+    .eq('user_id', user.id)
+    .eq('job_id', jobId)
+    .in('stage', stagesClearedBy(from));
+
+  revalidatePath('/feed');
+  revalidatePath('/tracker');
+  revalidatePath('/home');
+  if (cardError) {
+    return {
+      cleared: true,
+      error: `Removed, but its tracker card is still there: ${cardError.message}. You can close it from the tracker.`,
+    };
+  }
+  return { cleared: true, error: null };
 }
 
 /**

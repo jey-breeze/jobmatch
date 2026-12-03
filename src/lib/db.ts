@@ -941,7 +941,7 @@ export type Database = {
         | 'contract_only'
         | 'security_clearance'
         | 'unpaid_equity_only';
-      decision_action: 'approve' | 'deny' | 'save' | 'applied';
+      decision_action: 'approve' | 'deny' | 'save' | 'applied' | 'clear';
       job_source_type:
         | 'remotive'
         | 'remoteok'

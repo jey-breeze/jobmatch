@@ -5,7 +5,7 @@ import { MatchRing, cx } from '@/components/ui';
 import { CompanyMark } from '@/components/CompanyMark';
 import type { DecisionAction, DenyReason, FeedStatus } from '@/lib/types';
 import type { FeedGroup } from './group';
-import { getJobDetail, recordDecision, type JobDetail } from './actions';
+import { clearDecision, getJobDetail, recordDecision, type JobDetail } from './actions';
 import {
   levelTile,
   metCount,
@@ -23,6 +23,7 @@ import { WATCH_OUT_LABEL } from './watch-outs';
 import { useTrack } from '@/lib/analytics/useTrack';
 import { announceApplyOpened, onJobApplied } from '@/lib/apply-check';
 import { DenyReasonAsk, DenyUndo } from './DenyReasons';
+import { RemoveAppliedAsk } from './RemoveAppliedAsk';
 import { useDeferredDeny } from './useDeferredDeny';
 
 /**
@@ -110,6 +111,7 @@ export function DecisionCard({
   function decide(action: DecisionAction, next: FeedStatus) {
     setError(null);
     if (action === 'deny') {
+      setAskingRemove(false);
       setAsking((open) => !open);
       return;
     }
@@ -126,6 +128,23 @@ export function DecisionCard({
         return;
       }
       onDecided?.(action);
+    });
+  }
+
+  // "Remove from Applied" asks first; un-saving doesn't.
+  const [askingRemove, setAskingRemove] = useState(false);
+
+  /** Takes back a save or an apply: the job goes back to the inbox. */
+  function clear(from: 'save' | 'applied') {
+    setError(null);
+    setAsking(false);
+    setAskingRemove(false);
+    const previous = status;
+    setStatus('pending'); // optimistic; put back below if nothing changed
+    startTransition(async () => {
+      const res = await clearDecision(job.job_id, from);
+      if (!res.cleared) setStatus(previous);
+      if (res.error) setError(res.error);
     });
   }
 
@@ -149,6 +168,13 @@ export function DecisionCard({
         setStatus(beforeDeny.current);
       }}
       onDecide={decide}
+      onClear={clear}
+      askingRemove={askingRemove}
+      onAskRemove={() => {
+        setAsking(false);
+        setAskingRemove((open) => !open);
+      }}
+      onCancelRemove={() => setAskingRemove(false)}
       onApply={() => onDecided?.('applied')}
       dream={dream}
       onToggleDream={
@@ -189,6 +215,10 @@ export function DecisionCardView({
   deniedFor = null,
   onUndoDeny,
   onDecide,
+  onClear,
+  askingRemove = false,
+  onAskRemove,
+  onCancelRemove,
   onApply,
   dream = false,
   onToggleDream,
@@ -213,6 +243,12 @@ export function DecisionCardView({
   deniedFor?: DenyReason | null;
   onUndoDeny?: () => void;
   onDecide: (action: DecisionAction, next: FeedStatus) => void;
+  /** Takes back a save ("Saved" clicked again) or an apply ("Remove from Applied"). */
+  onClear?: (from: 'save' | 'applied') => void;
+  /** "Applied" was clicked: ask before removing the job from Applied. */
+  askingRemove?: boolean;
+  onAskRemove?: () => void;
+  onCancelRemove?: () => void;
   onApply: () => void;
 }) {
   const track = useTrack();
@@ -237,6 +273,7 @@ export function DecisionCardView({
   ];
 
   const saved = status === 'save';
+  const applied = status === 'applied';
 
   return (
     <article
@@ -391,6 +428,9 @@ export function DecisionCardView({
       </p>
 
       <div className="fixed inset-x-0 bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-border bg-surface px-[18px] pb-[calc(10px+env(safe-area-inset-bottom))] pt-[10px] shadow-[0_-6px_20px_-12px_rgba(42,35,32,.3)] md:static md:mt-[22px] md:border-0 md:border-t md:px-0 md:pb-0 md:pt-[18px] md:shadow-none">
+        {askingRemove && onClear && onCancelRemove ? (
+          <RemoveAppliedAsk onRemove={() => onClear('applied')} onCancel={onCancelRemove} />
+        ) : null}
         {askingWhy && onDenyReason && onCancelDeny ? (
           <DenyReasonAsk onPick={onDenyReason} onSkip={() => onDenyReason(null)} onCancel={onCancelDeny} />
         ) : null}
@@ -419,20 +459,33 @@ export function DecisionCardView({
         >
           Apply ↗
         </a>
-        <button
-          type="button"
-          disabled={pending}
-          aria-pressed={saved}
-          onClick={() => onDecide('save', saved ? 'pending' : 'save')}
-          className={cx(
-            'min-h-[44px] flex-1 rounded-xl border px-4 py-[9px] text-[13.5px] font-semibold transition duration-120 active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:opacity-50 md:min-h-0 md:flex-none',
-            saved
-              ? 'border-accent bg-accent-soft text-bad-ink'
-              : 'border-border bg-surface text-foreground hover:bg-background',
-          )}
-        >
-          {saved ? 'Saved' : 'Save'}
-        </button>
+        {applied && onAskRemove ? (
+          // An applied job can't be saved; this is where it leaves Applied.
+          <button
+            type="button"
+            disabled={pending}
+            aria-expanded={askingRemove}
+            onClick={onAskRemove}
+            className="min-h-[44px] flex-1 rounded-xl border border-accent bg-accent-soft px-4 py-[9px] text-[13.5px] font-semibold text-bad-ink transition duration-120 active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:opacity-50 md:min-h-0 md:flex-none"
+          >
+            Applied ✓
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={pending}
+            aria-pressed={saved}
+            onClick={() => (saved && onClear ? onClear('save') : onDecide('save', 'save'))}
+            className={cx(
+              'min-h-[44px] flex-1 rounded-xl border px-4 py-[9px] text-[13.5px] font-semibold transition duration-120 active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:opacity-50 md:min-h-0 md:flex-none',
+              saved
+                ? 'border-accent bg-accent-soft text-bad-ink'
+                : 'border-border bg-surface text-foreground hover:bg-background',
+            )}
+          >
+            {saved ? 'Saved' : 'Save'}
+          </button>
+        )}
         <button
           type="button"
           disabled={pending || status === 'deny'}

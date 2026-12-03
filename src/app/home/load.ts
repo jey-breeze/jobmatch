@@ -123,6 +123,8 @@ export async function loadHome(): Promise<HomeData | null> {
         .from('decisions')
         .select('id, created_at')
         .eq('user_id', user.id)
+        // Taking a save or apply back isn't reviewing a job.
+        .neq('action', 'clear')
         .order('id', { ascending: true })
         .range(from, to),
     ),

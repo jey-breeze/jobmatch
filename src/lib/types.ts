@@ -144,6 +144,12 @@ export const DEALBREAKER_LABELS: Record<Dealbreaker, string> = {
   unpaid_equity_only: 'Unpaid / equity-only',
 };
 
+/**
+ * The decisions that teach the learning layer. The log also holds `clear`
+ * (a save or apply taken back, see `clearDecision` in app/feed/actions.ts),
+ * which job_feed reads as undecided and which teaches nothing, so it isn't
+ * one of these.
+ */
 export const DECISION_ACTIONS = ['save', 'applied', 'deny'] as const;
 export type DecisionAction = (typeof DECISION_ACTIONS)[number];
 
