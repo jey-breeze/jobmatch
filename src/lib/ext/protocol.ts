@@ -72,6 +72,10 @@ export interface CaptureEdits {
   title?: string;
   company?: string;
   location?: string | null;
+  /** The job description as the person pasted or corrected it. */
+  description?: string;
+  /** Pay as typed ("$120k – $150k", "$40/hr"); Weavio reads it like a posting's pay line. */
+  salary?: string;
 }
 
 export interface CaptureSaved {

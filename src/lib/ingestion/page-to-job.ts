@@ -198,7 +198,8 @@ export interface RefinedFields {
 export type CaptureFailure =
   | { ok: false; reason: 'bad_url'; message: string }
   | { ok: false; reason: 'no_title'; message: string }
-  | { ok: false; reason: 'no_company'; message: string };
+  | { ok: false; reason: 'no_company'; message: string }
+  | { ok: false; reason: 'bad_salary'; message: string };
 
 export type CaptureResult =
   | {

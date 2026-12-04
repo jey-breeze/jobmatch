@@ -12,6 +12,7 @@ import { MAX_PENDING_APPLIES } from '@/lib/apply-check';
 import { pageTimer } from '@/lib/timing';
 import { manualJob } from '@/lib/ext/job-edits';
 import { saveCapture } from '@/lib/ext/save-capture';
+import { editableJob, editSavedJob, type EditableJob } from '@/lib/ext/edit-job';
 import { trackJob, type TrackStage } from '@/lib/ext/track';
 import { isDenyReason, type DecisionAction, type MatchResult, type RequirementVerdict } from '@/lib/types';
 
@@ -420,6 +421,8 @@ export interface AddJobInput {
   company: string;
   location: string;
   url: string;
+  /** Pay as typed ("$120k – $150k"); optional. */
+  salary: string;
   description: string;
   /** Where it lands: Saved, or Applied when the person already applied. */
   stage: TrackStage;
@@ -483,5 +486,51 @@ export async function addJobByHand(input: AddJobInput): Promise<AddJobResult> {
   } catch (err) {
     console.error('[add-job] saving failed', err);
     return { error: "Couldn't add this job. Try again in a moment.", jobId: null };
+  }
+}
+
+export type EditableJobResult =
+  | { error: null; job: EditableJob }
+  | { error: string; job: null };
+
+/**
+ * A job's details for the Edit details form, or why it can't be edited: only
+ * jobs the person saved from a page or added by hand, while they're theirs
+ * alone (lib/ext/edit-job.ts).
+ */
+export async function getEditableJob(jobId: string): Promise<EditableJobResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'You must be signed in to do that.', job: null };
+  if (!hasServiceRole()) return { error: 'Editing jobs is not configured on the server yet.', job: null };
+  try {
+    const result = await editableJob(createServiceClient(), user.id, jobId);
+    return result.ok ? { error: null, job: result.job } : { error: result.message, job: null };
+  } catch (err) {
+    console.error('[edit-job] reading failed', err);
+    return { error: "Couldn't load this job. Try again in a moment.", job: null };
+  }
+}
+
+/** Saves the person's edits to a job they saved or added (lib/ext/edit-job.ts), then rescores it. */
+export async function editMyJob(jobId: string, fields: Omit<AddJobInput, 'stage'>): Promise<{ error: string | null }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'You must be signed in to do that.' };
+  if (!hasServiceRole()) return { error: 'Editing jobs is not configured on the server yet.' };
+  try {
+    const result = await editSavedJob(createServiceClient(), user.id, jobId, fields);
+    if (!result.ok) return { error: result.message };
+    revalidatePath('/feed');
+    revalidatePath('/tracker');
+    revalidatePath('/home');
+    return { error: null };
+  } catch (err) {
+    console.error('[edit-job] saving failed', err);
+    return { error: "Couldn't save your changes. Try again in a moment." };
   }
 }

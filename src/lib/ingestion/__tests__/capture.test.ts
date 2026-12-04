@@ -291,6 +291,33 @@ describe('captureJob with the person\'s own fields', () => {
     });
   });
 
+  it('takes typed pay over what the description says', async () => {
+    const result = await captureJob(raw(), async () => false, fetch, {
+      title: 'Pricing Analyst',
+      company: 'Acme',
+      salary: '$140k – $160k',
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      job: { salary_min: 140000, salary_max: 160000, salary_currency: 'USD', salary_period: 'year' },
+    });
+  });
+
+  it('refuses pay it cannot read, rather than dropping it', async () => {
+    const result = await captureJob(raw(), async () => false, fetch, { title: 'Pricing Analyst', company: 'Acme', salary: 'competitive' });
+    expect(result).toMatchObject({ ok: false, reason: 'bad_salary' });
+  });
+
+  it('uses a pasted description, and reads its pay when none was typed', async () => {
+    const result = await captureJob(raw({ mainText: 'Careers' }), async () => false, fetch, {
+      title: 'Pricing Analyst',
+      company: 'Acme',
+      description: LONG_BODY,
+    });
+    expect(result).toMatchObject({ ok: true, job: { salary_min: 120000, salary_max: 150000 } });
+    if (result.ok) expect(result.job.description).toContain('own our pricing strategy');
+  });
+
   it('bounds and trims what it accepts', () => {
     expect(captureEditsSchema.parse({ title: '  Analyst  ', location: null })).toEqual({ title: 'Analyst', location: null });
     expect(captureEditsSchema.safeParse({ title: 'x'.repeat(301) }).success).toBe(false);
