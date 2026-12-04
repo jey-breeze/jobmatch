@@ -11,7 +11,8 @@ import {
 import { fetchMe, fetchProfile, saveJob, trackJob, withReference, type ApiError, type MeResult } from './api';
 import type { FillReport } from './autofill/fill';
 import { collectPage } from './collect';
-import { previewFromAts } from './ats-preview';
+import { previewFromAts, readEmbeddedFrame } from './ats-preview';
+import { claimedUrl } from '../../src/lib/ingestion/capture-resolvers';
 import { showDropChip } from './dropchip';
 import { API_BASE, CONNECT_IN_WINDOW, IN_SIDE_PANEL, PRIVACY_URL, SETTINGS_URL, connectUrl } from './config';
 import { MSG_CONNECT_WINDOW, type ConnectResponse } from '../../src/lib/ext/protocol';
@@ -252,13 +253,27 @@ async function readActivePage(): Promise<PageRead> {
     }
     if (tab.url !== undefined && !isScriptable(tab.url)) return { kind: 'unreadable' };
     const [result] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: collectPage });
-    const raw = result?.result as RawPage | undefined;
-    if (!raw) return { kind: 'unreadable' };
+    const collected = result?.result as RawPage | undefined;
+    if (!collected) return { kind: 'unreadable' };
+    // A job board embedded in the page (Greenhouse on an employer's careers
+    // site) holds the posting in its frame. Only that frame's address is kept,
+    // so Save reads the posting from the board; no other frame leaves the browser.
+    const atsUrl = claimedUrl(collected.url, collected.frames);
+    const frameUrl = atsUrl && atsUrl !== collected.url ? atsUrl : null;
+    const raw: RawPage = { ...collected, frames: frameUrl ? [frameUrl] : [] };
+    const read = interpretPage(raw);
+    if (frameUrl) {
+      const framed = await readEmbeddedFrame(tab.id, frameUrl);
+      if (framed) {
+        const job = interpretPage(framed);
+        return { kind: 'read', job: { ...job, url: raw.url, company: job.company ?? read.company }, raw };
+      }
+      return { kind: 'read', job: read, raw };
+    }
     // Sites that draw the posting from their own data are previewed from it,
     // as Save reads them. The company falls back to the page's reading,
     // because the data doesn't always name one (the server asks then).
     const ats = await previewFromAts(tab.id, raw.url);
-    const read = interpretPage(raw);
     return { kind: 'read', job: ats ? { ...ats, company: ats.company ?? read.company } : read, raw };
   } catch {
     // chrome:// pages, the Chrome Web Store, PDFs and the like refuse scripts.

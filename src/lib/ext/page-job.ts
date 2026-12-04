@@ -34,6 +34,14 @@ export interface RawPage {
   jsonLd: string[];
   /** innerText of the page's main region (or body), already capped. */
   mainText: string;
+  /**
+   * Addresses of job-system frames embedded in the page, such as a Greenhouse
+   * board on an employer's own careers site, where the posting lives in the
+   * frame and the page around it says nothing about it. The panel keeps only a
+   * frame a capture resolver claims (capture-resolvers/index.ts), so nothing
+   * else on the page travels with a Save. Absent from older extension builds.
+   */
+  frames?: string[];
 }
 
 export interface PageJob {
@@ -56,6 +64,9 @@ export const MAX_DESCRIPTION_CHARS = 20_000;
 export const MAX_MAIN_TEXT_CHARS = 50_000;
 export const MAX_JSON_LD_BLOCKS = 20;
 export const MAX_JSON_LD_CHARS = 100_000;
+/** Embedded frames the page reader looks at, and the longest address it keeps. */
+export const MAX_FRAMES = 10;
+export const MAX_FRAME_URL_CHARS = 2048;
 
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
 

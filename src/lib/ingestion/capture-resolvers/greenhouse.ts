@@ -15,8 +15,9 @@ import { isSafeSegment, sameSiteUrl, type CaptureResolver } from './resolver';
  *   { title, company_name, location: { name }, content (HTML-escaped),
  *     absolute_url, first_published, updated_at }   (404 when closed)
  * Fields map exactly as the adapter maps them, so a captured job and the same
- * job ingested from the board look alike. Boards embedded on an employer's own
- * domain (`?gh_jid=`) don't name the board and fall back to the page.
+ * job ingested from the board look alike. A board embedded on an employer's
+ * own site (`?gh_jid=` on the page) is read through its embed frame, whose
+ * address names the board and the posting (claimedUrl in index.ts).
  */
 
 const HOST = /^(job-boards|boards)\.greenhouse\.io$/;
