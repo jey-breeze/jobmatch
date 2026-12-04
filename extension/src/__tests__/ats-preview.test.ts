@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { previewFromAts } from '../ats-preview';
+import type { RawPage } from '../../../src/lib/ext/page-job';
+import { previewFromAts, readEmbeddedFrame } from '../ats-preview';
 
 const ADP_PAGE =
   'https://workforcenow.cloud.adp.com/mascsr/default/mdf/recruitment/recruitment.html?cid=0b8b97dc-792a-403f-9c5e-dc1400ec6f7c&ccId=107556389_3&jobId=19552&lang=en_US';
@@ -55,5 +56,36 @@ describe('previewFromAts', () => {
         throw new Error('Cannot access contents of the page');
       }),
     ).toBeNull();
+  });
+});
+
+describe('readEmbeddedFrame', () => {
+  const FRAME = 'https://job-boards.greenhouse.io/embed/job_app?for=artisight&validityToken=abc&token=4519712009';
+  const read = (url: string, h1: string): RawPage => ({
+    url,
+    docTitle: h1,
+    ogTitle: null,
+    ogSiteName: null,
+    h1,
+    jsonLd: [],
+    mainText: '',
+  });
+
+  it('picks the frame the page names, out of every readable frame', async () => {
+    const frames = [
+      read('https://www.youtube.com/embed/x', 'Video'),
+      read('https://job-boards.greenhouse.io/embed/job_app?for=artisight&token=4519712009', 'Client Success Manager'),
+    ];
+    expect((await readEmbeddedFrame(3, FRAME, async () => frames))?.h1).toBe('Client Success Manager');
+  });
+
+  it('is null when that frame was not readable, or reading fails', async () => {
+    expect(await readEmbeddedFrame(3, FRAME, async () => [read('https://example.com/', 'Other')])).toBeNull();
+    expect(
+      await readEmbeddedFrame(3, FRAME, async () => {
+        throw new Error('Cannot access contents of the page');
+      }),
+    ).toBeNull();
+    expect(await readEmbeddedFrame(3, 'not a url', async () => [])).toBeNull();
   });
 });

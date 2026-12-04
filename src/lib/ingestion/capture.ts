@@ -23,7 +23,7 @@
 import { z } from 'zod';
 import { structured } from '@/lib/llm';
 import { interpretPage, type PageJob, type RawPage } from '@/lib/ext/page-job';
-import { resolveKnownAts, type FetchLike } from './capture-resolvers';
+import { claimedUrl, resolveKnownAts, type FetchLike } from './capture-resolvers';
 import { pageToIngestedJob, type CaptureResult } from './page-to-job';
 
 // The pure mapping lives in page-to-job.ts (no server-only imports, so the
@@ -87,9 +87,15 @@ export async function captureJob(
   claimLlm: () => Promise<boolean>,
   fetchImpl: FetchLike = fetch,
 ): Promise<CaptureResult> {
-  const resolved = await resolveKnownAts(raw.url, fetchImpl);
+  // The page's own address, or an embedded job-system frame's (a Greenhouse
+  // board on the employer's site), when a resolver claims one.
+  const atsUrl = claimedUrl(raw.url, raw.frames);
+  const resolved = atsUrl ? await resolveKnownAts(atsUrl, fetchImpl) : null;
   if (resolved) {
     let page = resolved.page;
+    // Read through a frame: the person's link is the page they were on, not
+    // the frame's internal address, unless the ATS named the posting's own.
+    if (atsUrl && atsUrl !== raw.url && page.url === new URL(atsUrl).toString()) page = { ...page, url: raw.url };
     // Some ATS APIs never name the employer (ADP's). Then the page reader is
     // asked for that one field, within the same budget as a page capture.
     if (!page.company) {

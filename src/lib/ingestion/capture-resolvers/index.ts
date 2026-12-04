@@ -10,6 +10,27 @@ export type { CaptureResolver, FetchLike } from './resolver';
 /** Known ATSes whose postings are read from their API rather than the page. */
 export const RESOLVERS: readonly CaptureResolver[] = [workdayResolver, greenhouseResolver, ashbyResolver, adpResolver];
 
+/**
+ * The address a resolver should read for this page: the page's own when a
+ * resolver claims it, otherwise the first embedded frame one claims (a
+ * Greenhouse board on an employer's careers site puts the posting in a
+ * `job-boards.greenhouse.io/embed/job_app?for=<board>&token=<id>` frame).
+ * Null when none is claimed. The panel and Save both use it, so the preview
+ * and the saved job come from the same place.
+ */
+export function claimedUrl(pageUrl: string, frames: readonly string[] = []): string | null {
+  for (const candidate of [pageUrl, ...frames]) {
+    let url: URL;
+    try {
+      url = new URL(candidate);
+    } catch {
+      continue;
+    }
+    if (RESOLVERS.some((resolver) => resolver.requestFor(url) !== null)) return candidate;
+  }
+  return null;
+}
+
 /** One posting lookup; the page reading is the fallback, so don't wait long. */
 const TIMEOUT_MS = 6000;
 

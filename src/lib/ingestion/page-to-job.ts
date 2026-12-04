@@ -8,6 +8,8 @@
 
 import { z } from 'zod';
 import {
+  MAX_FRAME_URL_CHARS,
+  MAX_FRAMES,
   MAX_JSON_LD_BLOCKS,
   MAX_JSON_LD_CHARS,
   MAX_MAIN_TEXT_CHARS,
@@ -43,6 +45,7 @@ export const rawPageSchema = z.object({
   h1: shortText.nullable(),
   jsonLd: z.array(z.string().max(MAX_JSON_LD_CHARS)).max(MAX_JSON_LD_BLOCKS),
   mainText: z.string().max(MAX_MAIN_TEXT_CHARS + 1000),
+  frames: z.array(z.string().max(MAX_FRAME_URL_CHARS)).max(MAX_FRAMES).optional(),
 }) satisfies z.ZodType<RawPage>;
 
 // ---------------------------------------------------------------- url
