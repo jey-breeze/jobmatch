@@ -64,7 +64,7 @@ export function ContactRow({
   return (
     <div
       className={cx(
-        'overflow-hidden rounded-[11px] border bg-surface transition',
+        'rounded-[11px] border bg-surface transition',
         overdue
           ? 'border-bad-line shadow-[0_2px_8px_-4px_rgba(180,71,47,.35)]'
           : 'border-border shadow-[0_1px_2px_rgba(60,40,20,.05)]',
