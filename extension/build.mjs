@@ -119,7 +119,9 @@ const manifest = firefox
   ? {
       ...common,
       action: { default_popup: 'popup.html', default_title: 'Weavio', default_icon: icons },
-      permissions: ['storage', 'activeTab', 'scripting'],
+      // identity: one-click connect through Firefox's sign-in window
+      // (src/connect-window.ts), since a page can't message a Firefox add-on.
+      permissions: ['storage', 'activeTab', 'scripting', 'identity'],
       host_permissions: [`${origin}/*`],
       // Firefox has no extension service workers; an event page does the job.
       background: { scripts: ['background.js'] },

@@ -13,7 +13,8 @@ import type { FillReport } from './autofill/fill';
 import { collectPage } from './collect';
 import { previewFromAts } from './ats-preview';
 import { showDropChip } from './dropchip';
-import { API_BASE, IN_SIDE_PANEL, ONE_CLICK_CONNECT, PRIVACY_URL, SETTINGS_URL, connectUrl } from './config';
+import { API_BASE, CONNECT_IN_WINDOW, IN_SIDE_PANEL, PRIVACY_URL, SETTINGS_URL, connectUrl } from './config';
+import { MSG_CONNECT_WINDOW, type ConnectResponse } from '../../src/lib/ext/protocol';
 import { ANY_SITE, isScriptable } from './sites';
 import { recallSaved, rememberSaved } from './saved';
 import { clearToken, getToken, setToken, TOKEN_KEY } from './storage';
@@ -130,6 +131,29 @@ function openWeave(path: string) {
 
 /** Open the Weavio connect page; it finishes the connection in that tab. */
 function openConnect() {
+  if (CONNECT_IN_WINDOW) {
+    // Firefox: the background script opens the sign-in window (this popup
+    // closes as it opens). Success shows up through the stored token; a
+    // failure is reported here if the popup is still open.
+    render({ kind: 'disconnected', notice: { tone: 'info', text: 'Finish connecting in the Weavio window.' } });
+    void (chrome.runtime.sendMessage({ type: MSG_CONNECT_WINDOW }) as Promise<ConnectResponse | undefined>).then(
+      (result) => {
+        if (result && !result.ok) {
+          render({
+            kind: 'disconnected',
+            notice: { tone: 'error', text: 'Weavio didn’t finish connecting. Try again, or paste a token instead.' },
+          });
+        }
+      },
+      (error: unknown) => {
+        render({
+          kind: 'disconnected',
+          notice: { tone: 'error', text: `Couldn’t open the Weavio window: ${error instanceof Error ? error.message : String(error)}` },
+        });
+      },
+    );
+    return;
+  }
   void chrome.tabs.create({ url: connectUrl(chrome.runtime.id) });
   closePopup();
 }
@@ -915,10 +939,11 @@ function body(view: View): HTMLElement {
       );
 
     case 'disconnected':
-      // Firefox has no one-click connect, so its popup opens on the paste form.
-      // Chrome and Edge never show that form: "token" means nothing to
-      // someone who just wants to save jobs, and one click covers them.
-      if (!view.paste && ONE_CLICK_CONNECT) {
+      // One click everywhere. Chrome and Edge never show the paste form:
+      // "token" means nothing to someone who just wants to save jobs. Firefox
+      // keeps it as a fallback behind a small link, since its connect runs in
+      // a separate window that can fail in ways Chrome's can't.
+      if (!view.paste) {
         return h(
           'section',
           { class: 'body' },
@@ -926,13 +951,18 @@ function body(view: View): HTMLElement {
           h(
             'p',
             { class: 'muted small' },
-            'Save jobs to Weavio from any job site. Connecting opens Weavio in a new tab. If you’re signed in, it takes one click.',
+            CONNECT_IN_WINDOW
+              ? 'Save jobs to Weavio from any job site. Connecting opens a Weavio window. If you’re signed in, it takes one click.'
+              : 'Save jobs to Weavio from any job site. Connecting opens Weavio in a new tab. If you’re signed in, it takes one click.',
           ),
           notice(view.notice),
           h(
             'div',
             { class: 'stack' },
             button('Connect with Weavio', openConnect),
+            CONNECT_IN_WINDOW
+              ? button('Trouble connecting? Paste a token instead', () => render({ kind: 'disconnected', paste: true }), 'link')
+              : null,
           ),
           privacyLink(),
         );
@@ -973,6 +1003,7 @@ function body(view: View): HTMLElement {
           button(busy ? 'Connecting…' : 'Connect', () => void connect(input.value), 'primary', busy),
           button('Get a token', openSettings, 'link'),
         ),
+        busy ? null : button('← Back to one-click connect', () => render({ kind: 'disconnected' }), 'link'),
       );
     }
   }

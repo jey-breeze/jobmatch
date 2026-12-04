@@ -165,9 +165,13 @@ reach: Edge users see it in their own store, and Settings → Extension offers
 ## Firefox Add-ons
 
 Firefox gets its own build (`npm run package:firefox`): a Firefox manifest,
-Firefox's `browser.*` API, and no one-click connect (Firefox doesn't let a web
-page message an extension), so its popup opens on pasting a token, with a
-button to get one from Weavio.
+Firefox's `browser.*` API, and one-click connect through Firefox's sign-in
+window, since Firefox doesn't let a web page message an extension. That needs
+the `identity` permission; if a reviewer asks: "Connects the add-on to the
+user's Weavio account: opens Weavio's connect page in the sign-in window and
+receives the account token at the add-on's own redirect address. Used only
+when the user clicks Connect with Weavio." Pasting a token stays as a
+fallback.
 
 1. **Account:** sign in to the Developer Hub
    (<https://addons.mozilla.org/developers/>) with a Mozilla account. Free.

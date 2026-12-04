@@ -48,9 +48,8 @@ npm run build:firefox   # -> extension/dist-firefox
 
 Open `about:debugging#/runtime/this-firefox`, **Load Temporary Add-on…**, and
 choose `extension/dist-firefox/manifest.json`. It stays until Firefox
-restarts. Firefox doesn't let a web page message an extension, so there's no
-one-click connect: the popup opens on **Paste a token**, with **Get a token**
-opening Settings → Extension in Weavio.
+restarts. A temporary add-on keeps the same id (`GECKO_ID` in `build.mjs`), so
+one-click connect works with it too.
 
 ## Connect it to your account
 
@@ -59,10 +58,18 @@ opening Settings → Extension in Weavio.
 **Connect this browser**. Weavio creates a token and hands it straight to the
 extension, so there is nothing to copy.
 
-**Paste a token (Firefox only):** in Weavio go to **Settings → Extension**,
-create a token, copy it, and paste it into the popup. Chrome and Edge don't
-offer this: one click covers them, and "token" means nothing to someone who
-just wants to save jobs.
+**One click (Firefox):** the same button, but Firefox doesn't let a web page
+message an add-on, so the background script opens the connect page in
+Firefox's sign-in window (`identity.launchWebAuthFlow`) with the add-on's own
+redirect address. After **Connect this browser**, the page sends the window to
+that address with the token in the fragment; Firefox hands it to the add-on,
+which verifies it and keeps it (`src/connect-window.ts`). Weavio accepts only
+its own add-on's address (`src/lib/ext/firefox-redirect.ts`).
+
+**Paste a token (Firefox fallback):** "Trouble connecting? Paste a token
+instead" in the popup, with a token from **Settings → Extension** (the form
+shows only in Firefox). Chrome and Edge don't offer this: one click covers
+them, and "token" means nothing to someone who just wants to save jobs.
 
 Either way the panel then says **Connected** with your email. Revoking the
 token in Settings disconnects that browser the next time the popup opens.
