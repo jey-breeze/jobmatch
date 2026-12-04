@@ -4,11 +4,20 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { cx } from '@/components/ui';
 import { feedHref, type FeedQuery } from './query';
-import { FILTER_DEFS, filterValue, type FilterKey } from './filters';
+import {
+  CLEARED_FILTERS,
+  FILTER_DEFS,
+  filterPatch,
+  filterValue,
+  menuOptions,
+  toggleOption,
+  valueLabel,
+  type FilterKey,
+} from './filters';
 import { FilterPill } from './FilterPill';
 
 /**
- * The filter row: three pills on desktop, a "Filters" button + bottom sheet on
+ * The filter row: five pills on desktop, a "Filters" button + bottom sheet on
  * mobile, plus the applied-chip echo and Clear all. Filtering is live and lives
  * in the URL — no Apply button, and every filtered view is shareable and
  * back-button-safe.
@@ -27,10 +36,7 @@ export function FeedFilterBar({
   const [sheetOpen, setSheetOpen] = useState(false);
 
   function setFilter(key: FilterKey, value: string) {
-    const field = key === 'score' ? 'minScore' : key;
-    const patch =
-      key === 'score' ? { minScore: value ? Number(value) : 0 } : ({ [field]: value } as Partial<FeedQuery>);
-    router.replace(feedHref(query, patch));
+    router.replace(feedHref(query, filterPatch(key, value)));
   }
 
   const applied = FILTER_DEFS.map((def) => ({ def, value: filterValue(query, def.key) })).filter(
@@ -39,7 +45,7 @@ export function FeedFilterBar({
   const activeCount = applied.length;
 
   function clearAll() {
-    router.replace(feedHref(query, { q: '', minScore: 0, pay: '', remote: '', source: '', country: '', dream: false }));
+    router.replace(feedHref(query, { ...CLEARED_FILTERS, q: '', source: '', country: '', dream: false }));
     setSheetOpen(false);
   }
 
@@ -116,7 +122,7 @@ export function FeedFilterBar({
             </span>
           ) : null}
           {applied.map(({ def, value }) => {
-            const label = def.options.find((o) => o.value === value)?.label ?? value;
+            const label = valueLabel(def, value);
             return (
               <span
                 key={def.key}
@@ -169,14 +175,15 @@ export function FeedFilterBar({
                 <div key={def.key} className="mb-4">
                   <p className="m-0 mb-2 text-[12.5px] font-bold text-muted">{def.label}</p>
                   <div className="flex flex-wrap gap-1.5">
-                    {def.options.map((opt) => {
+                    {menuOptions(def, counts[def.key]).map((opt) => {
                       const count = counts[def.key][opt.value] ?? 0;
-                      const on = opt.value === current;
+                      const on = def.multi ? current.split(',').includes(opt.value) : opt.value === current;
                       return (
                         <button
                           key={opt.value || 'any'}
                           type="button"
-                          onClick={() => setFilter(def.key, opt.value)}
+                          aria-pressed={def.multi ? on : undefined}
+                          onClick={() => setFilter(def.key, def.multi ? toggleOption(current, opt.value) : opt.value)}
                           className={cx(
                             'flex items-center gap-1.5 rounded-full border px-3 py-2 text-[13px] font-semibold transition',
                             on

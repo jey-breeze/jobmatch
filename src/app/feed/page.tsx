@@ -11,7 +11,7 @@ import { FeedCountLine } from './FeedCountLine';
 import { FeedPlaceLine } from './FeedPlaceLine';
 import { hiddenByPlace, jobPlaceFit, placePrefs } from '@/lib/location/feed-places';
 import { FeedFilterBar } from './FeedFilterBar';
-import { applyFilters, facetCounts, removableFilters } from './filters';
+import { applyFilters, facetCounts, filterPatch, removableFilters } from './filters';
 import { FeedTabs } from './FeedTabs';
 import { groupFeedItems } from './group';
 import { linkedPage } from './linked';
@@ -170,7 +170,7 @@ export default async function FeedPage({
   const statusItems = allItems.filter((item) => tabStatuses.includes(item.status));
 
   // Legacy source/country params still apply if hand-typed; the pill filters
-  // (pay/remote/score) and search run through the shared applyFilters.
+  // (posted/field/pay/remote/score) and search run through the shared applyFilters.
   const legacyFiltered = statusItems.filter((item) => {
     if (query.source && item.source_type !== query.source) return false;
     if (query.country && parseCountry(item.location) !== query.country) return false;
@@ -357,7 +357,7 @@ function NoFilterMatches({
           {removals.map((r) => (
             <Link
               key={r.key}
-              href={feedHref(query, r.key === 'score' ? { minScore: 0 } : ({ [r.key]: '' } as Partial<FeedQuery>))}
+              href={feedHref(query, filterPatch(r.key, ''))}
               className="rounded-full border border-border-strong bg-background px-3.5 py-1.5 text-[12.5px] font-semibold transition hover:border-accent"
             >
               Remove {r.label} → {r.restored} {r.restored === 1 ? 'role' : 'roles'}

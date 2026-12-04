@@ -60,3 +60,17 @@ describe('the dream companies filter', () => {
     expect(activeFilterNames({ ...DEFAULT_FEED_QUERY, dream: true })).toEqual(['dream']);
   });
 });
+
+describe('the Posted and Field filters in the URL', () => {
+  it('reads and writes them, dropping unknown values', () => {
+    const query = parseFeedQuery({ posted: '7', field: 'sales,nonsense,marketing,sales' });
+    expect(query.posted).toBe('7');
+    // Known fields, once each, in the order picked.
+    expect(query.field).toEqual(['sales', 'marketing']);
+    expect(feedHref(query, {})).toBe('/feed?posted=7&field=sales%2Cmarketing');
+    expect(parseFeedQuery({ posted: '5' }).posted).toBe('');
+  });
+  it('count as active filters', () => {
+    expect(activeFilterNames(parseFeedQuery({ posted: '3', field: 'design' }))).toEqual(['posted', 'field']);
+  });
+});

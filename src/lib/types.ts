@@ -617,6 +617,33 @@ export interface FeedItem {
   company_id?: string | null;
 }
 
+// ---------------------------------------------------------------- job field
+
+/**
+ * The line of work a job is in, read from its title (src/lib/jobs/field.ts)
+ * for the feed's Field filter. A job whose title says nothing recognizable is
+ * `other`, so every job has exactly one field.
+ */
+export const JOB_FIELDS = [
+  'engineering',
+  'data',
+  'product',
+  'design',
+  'sales',
+  'marketing',
+  'support',
+  'operations',
+  'finance',
+  'people',
+  'legal',
+  'healthcare',
+  'education',
+  'trades',
+  'hospitality',
+  'other',
+] as const;
+export type JobField = (typeof JOB_FIELDS)[number];
+
 // ---------------------------------------------------------------- dream companies
 
 /**
