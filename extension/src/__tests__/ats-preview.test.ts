@@ -61,6 +61,8 @@ describe('previewFromAts', () => {
 
 describe('readEmbeddedFrame', () => {
   const FRAME = 'https://job-boards.greenhouse.io/embed/job_app?for=artisight&validityToken=abc&token=4519712009';
+  // Aleph's Ashby board on getaleph.com/careers?ashby_jid=..., 2026-12-03.
+  const ASHBY_FRAME = 'https://jobs.ashbyhq.com/aleph/b5bae0ef-3511-496a-b981-8be8f723bee5?embed=js';
   const read = (url: string, h1: string): RawPage => ({
     url,
     docTitle: h1,
@@ -79,8 +81,36 @@ describe('readEmbeddedFrame', () => {
     expect((await readEmbeddedFrame(3, FRAME, async () => frames))?.h1).toBe('Client Success Manager');
   });
 
+  const noWait = { wait: async () => {} };
+
+  it('waits for the frame to load the posting after a click inside the board', async () => {
+    // The page's address names the posting before the frame has loaded it:
+    // first the board list, then an empty shell, then the posting.
+    const steps = [
+      [read('https://jobs.ashbyhq.com/aleph?embed=js', 'Jobs')],
+      [{ ...read(ASHBY_FRAME, ''), h1: null }],
+      [read(ASHBY_FRAME, 'Engagement Associate')],
+    ];
+    let call = 0;
+    const collect = vi.fn(async () => steps[Math.min(call++, steps.length - 1)]);
+    const found = await readEmbeddedFrame(3, ASHBY_FRAME, collect, noWait);
+    expect(found?.h1).toBe('Engagement Associate');
+    expect(collect).toHaveBeenCalledTimes(3);
+  });
+
+  it('gives up after its attempts, and at once when reading is refused', async () => {
+    const collect = vi.fn(async () => [read('https://example.com/', 'Other')]);
+    expect(await readEmbeddedFrame(3, FRAME, collect, { ...noWait, attempts: 4 })).toBeNull();
+    expect(collect).toHaveBeenCalledTimes(4);
+    const refused = vi.fn(async (): Promise<RawPage[]> => {
+      throw new Error('Cannot access contents of the page');
+    });
+    expect(await readEmbeddedFrame(3, FRAME, refused, noWait)).toBeNull();
+    expect(refused).toHaveBeenCalledTimes(1);
+  });
+
   it('is null when that frame was not readable, or reading fails', async () => {
-    expect(await readEmbeddedFrame(3, FRAME, async () => [read('https://example.com/', 'Other')])).toBeNull();
+    expect(await readEmbeddedFrame(3, FRAME, async () => [read('https://example.com/', 'Other')], noWait)).toBeNull();
     expect(
       await readEmbeddedFrame(3, FRAME, async () => {
         throw new Error('Cannot access contents of the page');

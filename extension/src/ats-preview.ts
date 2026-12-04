@@ -73,16 +73,23 @@ export async function fetchPosting(request: string, timeoutMs: number): Promise<
 }
 
 /**
- * The page inside an embedded job-system frame (a Greenhouse board on an
- * employer's careers site), read the way the panel reads any job page: in the
- * browser, from the frame itself. The extension may read it because the frame
- * is on a listed job site; the page around it says nothing about the posting.
- * No request goes anywhere. Null when the frame can't be read.
+ * The page inside an embedded job-system frame (a Greenhouse or Ashby board
+ * on an employer's careers site), read the way the panel reads any job page:
+ * in the browser, from the frame itself. The extension may read it because the
+ * frame is on a listed job site; the page around it says nothing about the
+ * posting. No request goes anywhere.
+ *
+ * Clicking a job inside the board changes the page's address before the frame
+ * has loaded the posting, and the panel reads on that address change. So the
+ * frame is read again, a few times, until it holds a posting: its address
+ * matches and it has a heading, job data or real text. Null when that never
+ * happens or the frame can't be read; the panel then shows the page as read.
  */
 export async function readEmbeddedFrame(
   tabId: number,
   frameUrl: string,
   collect: (tabId: number) => Promise<RawPage[]> = collectSubframes,
+  { attempts = 8, delayMs = 400, wait = sleep }: { attempts?: number; delayMs?: number; wait?: (ms: number) => Promise<void> } = {},
 ): Promise<RawPage | null> {
   let want: URL;
   try {
@@ -90,21 +97,32 @@ export async function readEmbeddedFrame(
   } catch {
     return null;
   }
-  try {
-    const reads = await collect(tabId);
-    return (
-      reads.find((read) => {
-        try {
-          const url = new URL(read.url);
-          return url.origin === want.origin && url.pathname === want.pathname;
-        } catch {
-          return false;
-        }
-      }) ?? null
-    );
-  } catch {
-    return null;
+  const isPosting = (read: RawPage): boolean => {
+    try {
+      const url = new URL(read.url);
+      if (url.origin !== want.origin || url.pathname !== want.pathname) return false;
+    } catch {
+      return false;
+    }
+    return Boolean(read.h1) || read.jsonLd.length > 0 || read.mainText.trim().length >= 200;
+  };
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    if (attempt > 0) await wait(delayMs);
+    let reads: RawPage[];
+    try {
+      reads = await collect(tabId);
+    } catch {
+      // Refused (the tab closed, or a page scripts can't run on): waiting won't change that.
+      return null;
+    }
+    const found = reads.find(isPosting);
+    if (found) return found;
   }
+  return null;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /** Every readable frame below the top one. Frames the extension may not read are skipped. */
