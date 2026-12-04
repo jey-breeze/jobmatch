@@ -63,6 +63,17 @@ export type TrackerStage = 'saved' | 'applied' | 'interview' | 'offer' | 'closed
 export type TrackChoice = 'saved' | 'applied';
 
 /** 200 from POST /api/ext/capture. */
+/**
+ * The person's own title, employer and location, sent with Save: corrections
+ * to what the panel read, or every field of a job added by hand. Each given
+ * field wins over Weavio's reading; an empty location clears it.
+ */
+export interface CaptureEdits {
+  title?: string;
+  company?: string;
+  location?: string | null;
+}
+
 export interface CaptureSaved {
   ok: true;
   jobId: string;

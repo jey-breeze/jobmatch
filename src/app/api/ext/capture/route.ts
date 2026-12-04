@@ -2,12 +2,14 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { extError, extRoute } from '@/lib/ext/route';
 import { saveCapture } from '@/lib/ext/save-capture';
-import { rawPageSchema } from '@/lib/ingestion/capture';
+import { captureEditsSchema, rawPageSchema } from '@/lib/ingestion/capture';
 
 /**
  * POST /api/ext/capture: save the job on the current page to the user's feed.
  *
- * Body: `{ page: RawPage }`, exactly what extension/src/collect.ts gathered.
+ * Body: `{ page: RawPage, edits?: CaptureEdits }`: what extension/src/collect.ts
+ * gathered (or a page built from the panel's add-by-hand form), and the
+ * person's own title, employer and location, which win over Weavio's reading.
  * The server interprets it (known-ATS API, JSON-LD, or page text), finds or
  * inserts the job, and scores it for this user. See src/lib/ext/save-capture.ts.
  *
@@ -27,7 +29,7 @@ export const maxDuration = 60;
 /** The payload's own caps (rawPageSchema) total about 2.1 MB. */
 const MAX_BODY_BYTES = 2_500_000;
 
-const bodySchema = z.object({ page: rawPageSchema });
+const bodySchema = z.object({ page: rawPageSchema, edits: captureEditsSchema.optional() });
 
 export const POST = extRoute('capture', 'capture', async (request, { userId, supabase, log }) => {
   const length = Number(request.headers.get('content-length') ?? 0);
@@ -47,7 +49,7 @@ export const POST = extRoute('capture', 'capture', async (request, { userId, sup
   }
 
   try {
-    const saved = await saveCapture(supabase, userId, parsed.data.page);
+    const saved = await saveCapture(supabase, userId, parsed.data.page, parsed.data.edits ?? null);
     if (!saved.ok) return extError(422, saved.reason, saved.message);
     return NextResponse.json(saved);
   } catch (error) {

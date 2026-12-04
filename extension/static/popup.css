@@ -478,3 +478,67 @@ input:focus {
 .body > .privacy {
   align-self: flex-start;
 }
+
+/* The job's own fields: correcting what the panel read, or adding a job by
+   hand. Ordinary text, unlike the monospace token field. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.form p {
+  margin: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.field .label {
+  margin-top: 0;
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--foreground);
+  font: 13.5px/1.4 inherit;
+  font-family: inherit;
+}
+
+.field textarea {
+  resize: vertical;
+  min-height: 96px;
+}
+
+.field textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* The title with its Edit link beside it. */
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* A small text link that sits with the content, not centered in a stack. */
+.btn-inline {
+  align-self: flex-start;
+  padding: 2px 0;
+  font-size: 12.5px;
+}
+
+.card-head .btn-inline {
+  flex-shrink: 0;
+}

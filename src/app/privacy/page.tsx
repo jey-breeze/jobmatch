@@ -95,6 +95,10 @@ export default function PrivacyPage() {
                 stages on your tracker, with any notes.
               </li>
               <li>
+                Jobs you save from a page or add yourself: the title, company, location, link and
+                description, including any you type in or correct. Only you see a job saved this way.
+              </li>
+              <li>
                 Your dream companies: up to 10 companies you&rsquo;d most like to work for, including the
                 names of any you&rsquo;ve asked Weavio to start tracking. Weavio uses them to put those
                 companies&rsquo; jobs first and point out new ones. Checking a company&rsquo;s job board
@@ -162,7 +166,7 @@ export default function PrivacyPage() {
               <li>
                 <span className="font-semibold">Saving a job.</span> When you click Save, the extension
                 sends Weavio the page&rsquo;s address, title, visible text and any structured job data on
-                it. Weavio reads the job from that and adds it to your feed; a job saved this way is visible
+                it, and any title, company or location you corrected in the panel. Weavio reads the job from that and adds it to your feed; a job saved this way is visible
                 only to you. If the job is on a hiring platform Weavio recognizes (such as Greenhouse,
                 Lever, Ashby or Workday), Weavio may fetch that job&rsquo;s public listing from the
                 platform, and may add the employer&rsquo;s public job board to the listings Weavio
