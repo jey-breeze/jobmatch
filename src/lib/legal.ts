@@ -20,7 +20,7 @@ import type { PrivacyNotice } from './types';
  */
 export const PRIVACY_NOTICE: PrivacyNotice | null = {
   id: '2026-12-dream-companies',
-  effective: 'December 1, 2026',
+  effective: 'December 4, 2026',
   summary:
     "You'll be able to pick up to 10 dream companies you'd most like to work for. If you do, Weavio keeps the list with your account to put their jobs first and tell you about new ones. It's never shared with the companies. Picking them is optional.",
 };
