@@ -23,6 +23,7 @@
 import { z } from 'zod';
 import { structured } from '@/lib/llm';
 import { interpretPage, type PageJob, type RawPage } from '@/lib/ext/page-job';
+import type { CaptureEdits } from '@/lib/ext/protocol';
 import { claimedUrl, resolveKnownAts, type FetchLike } from './capture-resolvers';
 import { pageToIngestedJob, type CaptureResult } from './page-to-job';
 
@@ -72,6 +73,35 @@ async function refineFromPage(raw: RawPage, page: PageJob) {
 }
 
 /**
+ * What the person corrected or typed in the panel before saving: the title,
+ * employer and location. Each one given wins over anything read from the page,
+ * an ATS or the LLM. An empty location means the person cleared it. Also how a
+ * job added by hand arrives: a page built from the form, with every field here.
+ */
+export const captureEditsSchema = z.object({
+  title: z.string().trim().max(300).optional(),
+  company: z.string().trim().max(300).optional(),
+  location: z.string().trim().max(300).nullable().optional(),
+}) satisfies z.ZodType<CaptureEdits>;
+export type { CaptureEdits };
+
+/** Whether the person supplied anything at all. */
+export function hasEdits(edits: CaptureEdits | null | undefined): edits is CaptureEdits {
+  return Boolean(edits && (edits.title || edits.company || edits.location !== undefined));
+}
+
+/** The page reading with the person's corrections on top. */
+function withEdits(page: PageJob, edits: CaptureEdits | null | undefined): PageJob {
+  if (!hasEdits(edits)) return page;
+  return {
+    ...page,
+    title: edits.title || page.title,
+    company: edits.company || page.company,
+    location: edits.location === undefined ? page.location : edits.location || null,
+  };
+}
+
+/**
  * The raw page to an IngestedJob.
  *
  * A posting on a known ATS (capture-resolvers/) is read from that ATS's API
@@ -81,18 +111,26 @@ async function refineFromPage(raw: RawPage, page: PageJob) {
  * that names no employer, which asks for the company alone). It resolves true
  * when a call was granted. When it isn't, or the call fails, the page-text
  * reading stands.
+ *
+ * `edits` (the person's own title, employer and location) win over every
+ * reading. When they name both the title and the employer, no LLM call is
+ * made: the person has said what the job is.
  */
 export async function captureJob(
   raw: RawPage,
   claimLlm: () => Promise<boolean>,
   fetchImpl: FetchLike = fetch,
+  edits: CaptureEdits | null = null,
 ): Promise<CaptureResult> {
+  const edited = hasEdits(edits);
+  const named = Boolean(edits?.title && edits?.company);
+
   // The page's own address, or an embedded job-system frame's (a Greenhouse
   // board on the employer's site), when a resolver claims one.
   const atsUrl = claimedUrl(raw.url, raw.frames);
   const resolved = atsUrl ? await resolveKnownAts(atsUrl, fetchImpl) : null;
   if (resolved) {
-    let page = resolved.page;
+    let page = withEdits(resolved.page, edits);
     // Read through a frame: the person's link is the page they were on, not
     // the frame's internal address, unless the ATS named the posting's own.
     if (atsUrl && atsUrl !== raw.url && page.url === new URL(atsUrl).toString()) page = { ...page, url: raw.url };
@@ -106,19 +144,32 @@ export async function captureJob(
     if (mapped.ok) return { ...mapped, looksLikeJob: true, extraction: 'ats' };
   }
 
-  const page = interpretPage(raw);
+  const page = withEdits(interpretPage(raw), edits);
 
-  if (page.source === 'structured') {
+  if (page.source === 'structured' || named) {
     const mapped = pageToIngestedJob(page);
-    return mapped.ok ? { ...mapped, looksLikeJob: true, extraction: 'structured' } : mapped;
+    if (!mapped.ok) return mapped;
+    return {
+      ...mapped,
+      looksLikeJob: page.looksLikeJob || edited,
+      extraction: page.source === 'structured' ? 'structured' : 'page',
+    };
   }
 
   const refined = (await claimLlm()) ? await refineFromPage(raw, page) : null;
-  const mapped = pageToIngestedJob(page, refined);
+  // The person's fields over the LLM's, the LLM's over the page's.
+  const fields = refined
+    ? {
+        title: edits?.title || refined.title,
+        company: edits?.company || refined.company,
+        location: edits?.location === undefined ? refined.location : edits.location || null,
+      }
+    : null;
+  const mapped = pageToIngestedJob(page, fields);
   if (!mapped.ok) return mapped;
   return {
     ...mapped,
-    looksLikeJob: refined ? refined.is_job_posting : page.looksLikeJob,
+    looksLikeJob: edited || (refined ? refined.is_job_posting : page.looksLikeJob),
     extraction: refined ? 'page+llm' : 'page',
   };
 }

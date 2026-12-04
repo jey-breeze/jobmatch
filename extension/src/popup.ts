@@ -4,6 +4,7 @@ import {
   scoreBandOf,
   statusForChoice,
   type ApplicationProfileData,
+  type CaptureEdits,
   type CaptureSaved,
   type TrackChoice,
   type TrackerStage,
@@ -12,6 +13,15 @@ import { fetchMe, fetchProfile, saveJob, trackJob, withReference, type ApiError,
 import type { FillReport } from './autofill/fill';
 import { collectPage } from './collect';
 import { previewFromAts, readEmbeddedFrame } from './ats-preview';
+import {
+  corrected,
+  editsFrom,
+  emptyManual,
+  fieldsOf,
+  manualJob,
+  type JobFields,
+  type ManualFields,
+} from '../../src/lib/ext/job-edits';
 import { claimedUrl } from '../../src/lib/ingestion/capture-resolvers';
 import { showDropChip } from './dropchip';
 import { API_BASE, CONNECT_IN_WINDOW, IN_SIDE_PANEL, PRIVACY_URL, SETTINGS_URL, connectUrl } from './config';
@@ -299,6 +309,10 @@ async function refreshPage() {
   const seq = ++readSeq;
   placeNotice = null;
   tailorFor = null;
+  corrections = null;
+  // A job being added by hand survives: the person may switch tabs to copy
+  // its description. Corrections belong to the page they were made on.
+  if (draft?.mode === 'edit') draft = null;
   render({ ...current, page: { kind: 'reading' }, save: { kind: 'idle' }, fill: { kind: 'idle' } });
   await checkAnySite();
   const page = await readActivePage();
@@ -347,7 +361,7 @@ async function saveCurrent() {
     return;
   }
   setSave({ kind: 'saving' });
-  const result = await saveJob(API_BASE, token, raw);
+  const result = await saveJob(API_BASE, token, raw, undefined, corrections);
   if (result.kind === 'ok') {
     await rememberSaved(raw.url, result.saved);
     setSave({ kind: 'saved', saved: result.saved, tracking: null });
@@ -405,13 +419,16 @@ function pageCard(page: PageRead): HTMLElement {
   }
   if (page.kind === 'no_access') return accessCard();
 
-  const { job } = page;
+  const job = corrected(page.job, corrections);
+  const edit = button(job.looksLikeJob ? 'Edit' : 'It’s a job: fix the details', () => startEdit(page.job), 'link');
+  edit.classList.add('btn-inline');
   if (!job.looksLikeJob) {
     return h(
       'div',
       { class: 'card' },
       h('p', { class: 'card-title' }, job.title ?? 'This page'),
       h('p', { class: 'muted small' }, 'This doesn’t look like a job posting.'),
+      edit,
     );
   }
 
@@ -419,15 +436,159 @@ function pageCard(page: PageRead): HTMLElement {
   return h(
     'div',
     { class: 'card' },
-    h('p', { class: 'card-title' }, job.title ?? 'Untitled job'),
+    h('div', { class: 'card-head' }, h('p', { class: 'card-title' }, job.title ?? 'Untitled job'), edit),
     meta ? h('p', { class: 'muted small' }, meta) : null,
     job.description ? h('p', { class: 'excerpt' }, excerpt(job.description)) : null,
     h(
       'p',
       { class: 'tag' },
-      job.source === 'structured' ? 'Read from the posting’s job data' : 'Read from the page text',
+      corrections
+        ? 'Edited by you'
+        : job.source === 'structured'
+          ? 'Read from the posting’s job data'
+          : 'Read from the page text',
     ),
   );
+}
+
+/**
+ * The person's corrections to what the panel read (title, employer,
+ * location), sent with Save. Cleared when the panel reads another page.
+ */
+let corrections: CaptureEdits | null = null;
+
+/** A form being filled in: correcting the reading, or adding a job by hand. */
+type Draft =
+  | { mode: 'edit'; read: PageJob; fields: JobFields }
+  | { mode: 'manual'; fields: ManualFields; busy: boolean; error: string | null };
+let draft: Draft | null = null;
+
+function startEdit(read: PageJob) {
+  draft = { mode: 'edit', read, fields: fieldsOf(corrected(read, corrections)) };
+  if (current.kind === 'connected') render(current);
+}
+
+function finishEdit() {
+  if (draft?.mode !== 'edit') return;
+  corrections = editsFrom(draft.read, draft.fields);
+  draft = null;
+  if (current.kind === 'connected') render(current);
+}
+
+function cancelDraft() {
+  draft = null;
+  if (current.kind === 'connected') render(current);
+}
+
+/** A labeled text field bound to one key of a draft's fields; typing doesn't re-render. */
+function field<T extends object>(
+  fields: T,
+  key: keyof T & string,
+  label: string,
+  opts: { multiline?: boolean; placeholder?: string; required?: boolean; type?: string } = {},
+): HTMLElement {
+  const id = `field-${key}`;
+  const input = h(opts.multiline ? 'textarea' : 'input', {
+    id,
+    ...(opts.multiline ? { rows: '5' } : { type: opts.type ?? 'text' }),
+    ...(opts.placeholder ? { placeholder: opts.placeholder } : {}),
+    ...(opts.required ? { required: '' } : {}),
+    autocomplete: 'off',
+  }) as HTMLInputElement | HTMLTextAreaElement;
+  input.value = String(fields[key] ?? '');
+  input.addEventListener('input', () => {
+    (fields as Record<string, unknown>)[key] = input.value;
+  });
+  return h('div', { class: 'field' }, h('label', { class: 'label', for: id }, label), input);
+}
+
+function editForm(d: Extract<Draft, { mode: 'edit' }>): HTMLElement {
+  const form = h(
+    'form',
+    { class: 'form', 'aria-label': 'Fix the job’s details' },
+    field(d.fields, 'title', 'Job title', { required: true }),
+    field(d.fields, 'company', 'Company', { required: true }),
+    field(d.fields, 'location', 'Location', { placeholder: 'City, region, or Remote' }),
+    h('p', { class: 'muted small' }, 'Weavio saves the job with these details.'),
+    h('div', { class: 'row' }, button('Done', finishEdit, 'secondary'), button('Cancel', cancelDraft, 'link')),
+  );
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    finishEdit();
+  });
+  return form;
+}
+
+function startManual(page: PageRead) {
+  draft = { mode: 'manual', fields: emptyManual(page.kind === 'read' ? page.raw.url : null), busy: false, error: null };
+  if (current.kind === 'connected') render(current);
+}
+
+function manualForm(d: Extract<Draft, { mode: 'manual' }>): HTMLElement {
+  const form = h(
+    'form',
+    { class: 'form', 'aria-label': 'Add a job by hand' },
+    h('p', { class: 'muted small' }, 'For a job Weavio can’t read, or one you heard about somewhere else.'),
+    field(d.fields, 'title', 'Job title', { required: true }),
+    field(d.fields, 'company', 'Company', { required: true }),
+    field(d.fields, 'location', 'Location', { placeholder: 'City, region, or Remote' }),
+    field(d.fields, 'url', 'Link to the posting', { type: 'url', placeholder: 'https://', required: true }),
+    field(d.fields, 'description', 'Description (optional)', {
+      multiline: true,
+      placeholder: 'Paste the job description for a better match score.',
+    }),
+    d.error ? notice({ tone: 'error', text: d.error }) : null,
+    h(
+      'div',
+      { class: 'row row-fill' },
+      button(d.busy ? 'Saving…' : 'Save to Weavio', () => void saveManual(), 'primary', d.busy),
+      button('Cancel', cancelDraft, 'link'),
+    ),
+  );
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    void saveManual();
+  });
+  return form;
+}
+
+async function saveManual() {
+  if (current.kind !== 'connected' || draft?.mode !== 'manual' || draft.busy) return;
+  const d = draft;
+  const check = manualJob(d.fields);
+  if (!check.ok) {
+    d.error = check.message;
+    render(current);
+    return;
+  }
+  const token = await getToken();
+  if (!token) {
+    render({ kind: 'disconnected' });
+    return;
+  }
+  d.busy = true;
+  d.error = null;
+  render(current);
+  const result = await saveJob(API_BASE, token, check.raw, undefined, check.edits);
+  if (draft !== d || current.kind !== 'connected') return;
+  if (result.kind === 'ok') {
+    draft = null;
+    await rememberSaved(check.raw.url, result.saved);
+    if (current.kind !== 'connected') return;
+    // The added job takes the page's place, with its tracker choice and tailoring.
+    render({
+      ...current,
+      page: { kind: 'read', job: check.job, raw: check.raw },
+      save: { kind: 'saved', saved: result.saved, tracking: null },
+    });
+    await watchTailor(result.saved.jobId);
+    return;
+  }
+  d.busy = false;
+  const n = await apiFailure(result);
+  if (!n) return;
+  d.error = n.text;
+  if (current.kind === 'connected') render(current);
 }
 
 const STAGE_LABEL: Record<TrackerStage, string> = {
@@ -473,7 +634,7 @@ function saveControls(page: PageRead, save: SaveState): HTMLElement | null {
 
   if (save.kind === 'idle' || save.kind === 'failed' || save.kind === 'saving') {
     const busy = save.kind === 'saving';
-    const likely = page.job.looksLikeJob;
+    const likely = corrected(page.job, corrections).looksLikeJob;
     return h(
       'div',
       { class: 'stack' },
@@ -904,6 +1065,16 @@ function privacyLink(): HTMLElement {
   return link;
 }
 
+/** The page's job and its Save, or a form in their place. */
+function onThisPage(view: Extract<View, { kind: 'connected' }>): Child[] {
+  if (draft?.mode === 'manual') return [manualForm(draft)];
+  if (view.save.kind === 'saved') return [savedCard(view.save), saveControls(view.page, view.save)];
+  if (draft?.mode === 'edit' && view.page.kind === 'read') return [editForm(draft)];
+  const add = button('Add a job by hand', () => startManual(view.page), 'link');
+  add.classList.add('btn-inline');
+  return [pageCard(view.page), saveControls(view.page, view.save), view.page.kind === 'reading' ? null : add];
+}
+
 function body(view: View): HTMLElement {
   switch (view.kind) {
     case 'checking':
@@ -924,9 +1095,8 @@ function body(view: View): HTMLElement {
         h(
           'div',
           { class: 'group' },
-          h('p', { class: 'section-label' }, 'On this page'),
-          view.save.kind === 'saved' ? savedCard(view.save) : pageCard(view.page),
-          saveControls(view.page, view.save),
+          h('p', { class: 'section-label' }, draft?.mode === 'manual' ? 'Add a job' : 'On this page'),
+          ...onThisPage(view),
         ),
         view.save.kind === 'saved' ? h('div', { class: 'group' }, tailorSection(view.save.saved)) : null,
         view.page.kind === 'read' ? h('div', { class: 'group' }, fillSection(view.fill)) : null,

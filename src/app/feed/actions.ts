@@ -1,5 +1,6 @@
 'use server';
 
+import { after } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import type { PostingRequirement } from '@/lib/jobs/read-posting';
@@ -9,6 +10,9 @@ import { scoreNewJobsForUser } from '@/lib/matching/score';
 import { seedTrackerForDecision, stagesClearedBy, type ClearableStatus } from '@/lib/tracker/seed';
 import { MAX_PENDING_APPLIES } from '@/lib/apply-check';
 import { pageTimer } from '@/lib/timing';
+import { manualJob } from '@/lib/ext/job-edits';
+import { saveCapture } from '@/lib/ext/save-capture';
+import { trackJob, type TrackStage } from '@/lib/ext/track';
 import { isDenyReason, type DecisionAction, type MatchResult, type RequirementVerdict } from '@/lib/types';
 
 export interface RecordDecisionResult {
@@ -410,3 +414,74 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
   };
 }
 
+
+export interface AddJobInput {
+  title: string;
+  company: string;
+  location: string;
+  url: string;
+  description: string;
+  /** Where it lands: Saved, or Applied when the person already applied. */
+  stage: TrackStage;
+}
+
+export type AddJobResult =
+  | { error: string; jobId: null }
+  | { error: null; jobId: string; title: string; company: string; alreadyExisted: boolean };
+
+/**
+ * Adds a job the person typed in (Feed and Tracker, Add a job): the same path
+ * as a job saved from the browser extension, built the same way as the
+ * panel's own add-by-hand form (`manualJob`). It is private to the person
+ * (a capture), scored against their profile, and put on their tracker at
+ * Saved or Applied, which records the decision like the feed's buttons do.
+ *
+ * Uses the service-role client because `jobs` is written only by it; every
+ * read and write is scoped to the signed-in person's id, and saveCapture and
+ * trackJob check the job is in their feed.
+ */
+export async function addJobByHand(input: AddJobInput): Promise<AddJobResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'You must be signed in to do that.', jobId: null };
+  if (!hasServiceRole()) return { error: 'Adding jobs is not configured on the server yet.', jobId: null };
+  if (input.stage !== 'saved' && input.stage !== 'applied') return { error: 'Choose Saved or Applied.', jobId: null };
+
+  const check = manualJob(input);
+  if (!check.ok) return { error: check.message, jobId: null };
+
+  const service = createServiceClient();
+  try {
+    const saved = await saveCapture(service, user.id, check.raw, check.edits);
+    if (!saved.ok) return { error: saved.message, jobId: null };
+
+    const tracked = await trackJob(service, user.id, saved.jobId, input.stage);
+    if (!tracked.ok) return { error: tracked.message, jobId: null };
+    if (tracked.recorded) {
+      // Learning rescores the person's whole feed; the form shouldn't wait on it.
+      after(async () => {
+        try {
+          await applyDecisionLearning(service, user.id, saved.jobId, tracked.action);
+        } catch (err) {
+          console.error(`[add-job] learning after ${tracked.action} on ${saved.jobId} failed`, err);
+        }
+      });
+    }
+
+    revalidatePath('/feed');
+    revalidatePath('/tracker');
+    revalidatePath('/home');
+    return {
+      error: null,
+      jobId: saved.jobId,
+      title: saved.title,
+      company: saved.company,
+      alreadyExisted: saved.alreadyExisted,
+    };
+  } catch (err) {
+    console.error('[add-job] saving failed', err);
+    return { error: "Couldn't add this job. Try again in a moment.", jobId: null };
+  }
+}

@@ -57,7 +57,7 @@ reuse the same text, answers and images; what differs for each is at the end
 > Weavio brings your whole job search into one place, and this extension brings Weavio to every career site.
 >
 > SAVE ANY JOB
-> Click Weavio and it opens beside the page in your browser's side panel, and stays open as you move between postings. On Greenhouse, Lever, Ashby, Workday, LinkedIn, Indeed and other job sites it shows the job you're looking at; on an employer's own careers page, allow it once. Save adds the job to your Weavio feed with a match score against your résumé, and can put it on your application tracker as Saved or Applied.
+> Click Weavio and it opens beside the page in your browser's side panel, and stays open as you move between postings. On Greenhouse, Lever, Ashby, Workday, LinkedIn, Indeed and other job sites it shows the job you're looking at; on an employer's own careers page, allow it once. Save adds the job to your Weavio feed with a match score against your résumé, and can put it on your application tracker as Saved or Applied. If a page is misread, fix the title, company and location before you save, or add any job by hand.
 >
 > A RÉSUMÉ FOR THIS JOB (Weavio Pro)
 > Weavio rewrites your résumé for the role, as a PDF or a Word file, with a light polish or a full rewrite. Attach it to the application in one click, drag it onto the upload box, or download it.

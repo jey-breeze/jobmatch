@@ -25,6 +25,7 @@ import { getLocalToday } from '@/lib/timezone';
 import { pageTimer } from '@/lib/timing';
 import { formatAgeShort, formatSalary, isNewToday } from './format';
 import { RefreshFeedButton } from './RefreshFeedButton';
+import { AddJobButton } from '@/components/AddJobButton';
 import { AddResumeCard } from '@/components/AddResumeCard';
 import { dreamCompanyIds, loadDreamCompanies } from '@/lib/dream-companies-db';
 import { dreamFirst, isDreamJob } from '@/lib/dream-companies';
@@ -222,7 +223,10 @@ export default async function FeedPage({
             {newToday > 0 ? `${newToday} new today` : 'No new roles today'}
           </span>
         </div>
-        <RefreshFeedButton />
+        <div className="flex items-start gap-2">
+          <AddJobButton defaultStage={query.tab === 'applied' ? 'applied' : 'saved'} />
+          <RefreshFeedButton />
+        </div>
       </div>
 
       {resume ? null : <AddResumeCard variant="line" className="mb-3" />}

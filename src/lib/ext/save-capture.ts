@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
 import { isLlmEnabled } from '@/lib/llm';
 import { boardFromUrl } from '@/lib/ingestion/board-url';
-import { captureJob, urlLookupVariants, type CaptureFailure } from '@/lib/ingestion/capture';
+import { captureJob, hasEdits, urlLookupVariants, type CaptureEdits, type CaptureFailure } from '@/lib/ingestion/capture';
 import { fingerprint } from '@/lib/ingestion/normalize';
 import { upsertJobs } from '@/lib/ingestion/runner';
 import { scoreJobWithLlm } from '@/lib/matching/llm';
@@ -59,10 +59,17 @@ interface ExistingJob {
 
 const EXISTING_COLUMNS = 'id, source_type, title, company, location';
 
+/**
+ * `corrected`: the person fixed the title, employer or location. Then an
+ * earlier private capture of the same address isn't reused, since it may be
+ * the misreading they're correcting (and another person's capture must not
+ * change). A feed's listing still is: its data stands for everyone.
+ */
 async function findExistingJob(
   supabase: ServiceClient,
   job: IngestedJob,
   pageUrl: string,
+  corrected = false,
 ): Promise<ExistingJob | null> {
   const byUrl = await supabase
     .from('jobs')
@@ -72,7 +79,7 @@ async function findExistingJob(
     .order('is_open', { ascending: false })
     .limit(5);
   if (byUrl.error) throw new Error(`job lookup by URL failed: ${byUrl.error.message}`);
-  const rows = byUrl.data ?? [];
+  const rows = (byUrl.data ?? []).filter((r) => !corrected || r.source_type !== CAPTURED_ORIGIN);
   const found = rows.find((r) => r.source_type !== CAPTURED_ORIGIN) ?? rows[0];
   if (found) return found;
 
@@ -182,12 +189,13 @@ export async function saveCapture(
   supabase: ServiceClient,
   userId: string,
   raw: RawPage,
+  edits: CaptureEdits | null = null,
 ): Promise<SavedCapture | CaptureFailure> {
   const claimLlm = llmClaimer(supabase, userId);
-  const captured = await captureJob(raw, claimLlm);
+  const captured = await captureJob(raw, claimLlm, fetch, edits);
   if (!captured.ok) return captured;
 
-  const existing = await findExistingJob(supabase, captured.job, raw.url);
+  const existing = await findExistingJob(supabase, captured.job, raw.url, hasEdits(edits));
   let jobId: string;
   if (!existing) {
     jobId = await insertCapturedJob(supabase, captured.job);
