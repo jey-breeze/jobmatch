@@ -22,10 +22,12 @@
 
 import { z } from 'zod';
 import { structured } from '@/lib/llm';
-import { interpretPage, type PageJob, type RawPage } from '@/lib/ext/page-job';
+import { interpretPage, MAX_MAIN_TEXT_CHARS, type PageJob, type RawPage } from '@/lib/ext/page-job';
 import type { CaptureEdits } from '@/lib/ext/protocol';
 import { claimedUrl, resolveKnownAts, type FetchLike } from './capture-resolvers';
-import { pageToIngestedJob, type CaptureResult } from './page-to-job';
+import { parseSalaryInput } from './normalize';
+import { pageToIngestedJob, type CaptureFailure, type CaptureResult } from './page-to-job';
+import type { IngestedJob } from '@/lib/types';
 
 // The pure mapping lives in page-to-job.ts (no server-only imports, so the
 // worker can use it); re-exported so capture callers have one import.
@@ -82,12 +84,40 @@ export const captureEditsSchema = z.object({
   title: z.string().trim().max(300).optional(),
   company: z.string().trim().max(300).optional(),
   location: z.string().trim().max(300).nullable().optional(),
+  description: z.string().trim().max(MAX_MAIN_TEXT_CHARS).optional(),
+  salary: z.string().trim().max(100).optional(),
 }) satisfies z.ZodType<CaptureEdits>;
 export type { CaptureEdits };
 
 /** Whether the person supplied anything at all. */
 export function hasEdits(edits: CaptureEdits | null | undefined): edits is CaptureEdits {
-  return Boolean(edits && (edits.title || edits.company || edits.location !== undefined));
+  return Boolean(
+    edits && (edits.title || edits.company || edits.location !== undefined || edits.description || edits.salary),
+  );
+}
+
+/**
+ * The person's typed pay over whatever the description stated. A salary that
+ * reads as no pay at all is refused, so the panel can say so rather than save
+ * a job with the pay silently dropped.
+ */
+function withSalary<T extends { ok: true; job: IngestedJob }>(
+  mapped: T,
+  edits: CaptureEdits | null | undefined,
+): T | CaptureFailure {
+  if (!edits?.salary) return mapped;
+  const pay = parseSalaryInput(edits.salary);
+  if (!pay) {
+    return {
+      ok: false,
+      reason: 'bad_salary',
+      message: 'Weavio couldn’t read that salary. Try a figure or a range, like $120,000 – $150,000 or $40/hr.',
+    };
+  }
+  return {
+    ...mapped,
+    job: { ...mapped.job, salary_min: pay.min, salary_max: pay.max, salary_currency: pay.currency, salary_period: pay.period },
+  };
 }
 
 /** The page reading with the person's corrections on top. */
@@ -98,6 +128,7 @@ function withEdits(page: PageJob, edits: CaptureEdits | null | undefined): PageJ
     title: edits.title || page.title,
     company: edits.company || page.company,
     location: edits.location === undefined ? page.location : edits.location || null,
+    description: edits.description || page.description,
   };
 }
 
@@ -141,7 +172,7 @@ export async function captureJob(
       page = { ...page, company: refined?.company ?? interpretPage(raw).company };
     }
     const mapped = pageToIngestedJob(page);
-    if (mapped.ok) return { ...mapped, looksLikeJob: true, extraction: 'ats' };
+    if (mapped.ok) return withSalary({ ...mapped, looksLikeJob: true, extraction: 'ats' as const }, edits);
   }
 
   const page = withEdits(interpretPage(raw), edits);
@@ -149,11 +180,14 @@ export async function captureJob(
   if (page.source === 'structured' || named) {
     const mapped = pageToIngestedJob(page);
     if (!mapped.ok) return mapped;
-    return {
-      ...mapped,
-      looksLikeJob: page.looksLikeJob || edited,
-      extraction: page.source === 'structured' ? 'structured' : 'page',
-    };
+    return withSalary(
+      {
+        ...mapped,
+        looksLikeJob: page.looksLikeJob || edited,
+        extraction: page.source === 'structured' ? ('structured' as const) : ('page' as const),
+      },
+      edits,
+    );
   }
 
   const refined = (await claimLlm()) ? await refineFromPage(raw, page) : null;
@@ -167,9 +201,12 @@ export async function captureJob(
     : null;
   const mapped = pageToIngestedJob(page, fields);
   if (!mapped.ok) return mapped;
-  return {
-    ...mapped,
-    looksLikeJob: edited || (refined ? refined.is_job_posting : page.looksLikeJob),
-    extraction: refined ? 'page+llm' : 'page',
-  };
+  return withSalary(
+    {
+      ...mapped,
+      looksLikeJob: edited || (refined ? refined.is_job_posting : page.looksLikeJob),
+      extraction: refined ? ('page+llm' as const) : ('page' as const),
+    },
+    edits,
+  );
 }

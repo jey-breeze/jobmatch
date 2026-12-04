@@ -14,17 +14,29 @@ export interface JobFields {
   title: string;
   company: string;
   location: string;
+  /** Pay as typed: "$120k – $150k", "$40/hr". Weavio reads it on Save. */
+  salary: string;
+  description: string;
 }
 
 /** The form for a job added by hand, as typed. */
 export interface ManualFields extends JobFields {
   url: string;
-  description: string;
 }
 
-/** The fields as the panel read them, ready to edit. */
+/**
+ * The fields as the panel read them, ready to edit. The page reading has no
+ * pay of its own (Weavio reads it from the description on Save), so salary
+ * starts empty: typed, it replaces what the description says.
+ */
 export function fieldsOf(job: PageJob): JobFields {
-  return { title: job.title ?? '', company: job.company ?? '', location: job.location ?? '' };
+  return {
+    title: job.title ?? '',
+    company: job.company ?? '',
+    location: job.location ?? '',
+    salary: '',
+    description: job.description ?? '',
+  };
 }
 
 /**
@@ -37,9 +49,13 @@ export function editsFrom(read: PageJob, fields: JobFields): CaptureEdits | null
   const title = fields.title.trim();
   const company = fields.company.trim();
   const location = fields.location.trim();
+  const salary = fields.salary.trim();
+  const description = fields.description.trim();
   if (title && title !== (read.title ?? '')) edits.title = title;
   if (company && company !== (read.company ?? '')) edits.company = company;
   if (location !== (read.location ?? '')) edits.location = location || null;
+  if (salary) edits.salary = salary;
+  if (description && description !== (read.description ?? '').trim()) edits.description = description;
   return Object.keys(edits).length > 0 ? edits : null;
 }
 
@@ -51,6 +67,7 @@ export function corrected(read: PageJob, edits: CaptureEdits | null): PageJob {
     title: edits.title ?? read.title,
     company: edits.company ?? read.company,
     location: edits.location === undefined ? read.location : edits.location,
+    description: edits.description ?? read.description,
     looksLikeJob: true,
   };
 }
@@ -58,7 +75,7 @@ export function corrected(read: PageJob, edits: CaptureEdits | null): PageJob {
 /** An empty form for a job added by hand, starting from the page's address when it's a web page. */
 export function emptyManual(pageUrl: string | null): ManualFields {
   const url = pageUrl && /^https?:\/\//i.test(pageUrl) ? pageUrl : '';
-  return { url, title: '', company: '', location: '', description: '' };
+  return { url, title: '', company: '', location: '', salary: '', description: '' };
 }
 
 export type ManualCheck =
@@ -74,6 +91,7 @@ export function manualJob(fields: ManualFields): ManualCheck {
   const title = fields.title.trim();
   const company = fields.company.trim();
   const location = fields.location.trim();
+  const salary = fields.salary.trim();
   const description = fields.description.trim();
   if (!title || !company) return { ok: false, message: 'Add the job title and the company.' };
 
@@ -100,7 +118,7 @@ export function manualJob(fields: ManualFields): ManualCheck {
       mainText: description.slice(0, MAX_MAIN_TEXT_CHARS),
       frames: [],
     },
-    edits: { title, company, location: location || null },
+    edits: { title, company, location: location || null, ...(salary ? { salary } : {}) },
     job: {
       url: address,
       title,

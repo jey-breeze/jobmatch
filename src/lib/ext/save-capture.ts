@@ -40,7 +40,7 @@ type ServiceClient = SupabaseClient<Database>;
 export type SavedCapture = CaptureSaved;
 
 /** Claims one LLM call from the user's daily budget, only when a key exists. */
-function llmClaimer(supabase: ServiceClient, userId: string) {
+export function llmClaimer(supabase: ServiceClient, userId: string) {
   return async (): Promise<boolean> => {
     if (!isLlmEnabled()) return false;
     const claim = await claimLlmCalls(supabase, userId, 1, EXTENSION_DAILY_CALL_CAP);
@@ -105,11 +105,17 @@ async function insertCapturedJob(supabase: ServiceClient, job: IngestedJob): Pro
   return data.id;
 }
 
+/**
+ * The user's score for the job, written to their job_matches row. `rescore`:
+ * compute it again even when they already have one (the job's details just
+ * changed); otherwise an existing score is kept, so a re-save doesn't move it.
+ */
 async function scoreForUser(
   supabase: ServiceClient,
   userId: string,
   jobId: string,
   claimLlm: () => Promise<boolean>,
+  rescore = false,
 ): Promise<number | null> {
   const { data: existing, error: matchError } = await supabase
     .from('job_matches')
@@ -119,7 +125,7 @@ async function scoreForUser(
     .maybeSingle();
   if (matchError) throw new Error(`reading the match failed: ${matchError.message}`);
   // Already in their feed: keep the score they have been seeing.
-  if (existing) return existing.score;
+  if (existing && !rescore) return existing.score;
 
   const [matchProfile, state, { data: jobRow, error: jobError }] = await Promise.all([
     loadMatchProfile(supabase, userId),
@@ -147,6 +153,16 @@ async function scoreForUser(
   );
   if (error) throw new Error(`saving the match failed: ${error.message}`);
   return result.score;
+}
+
+/** Score the job again for this user after its details changed (lib/ext/edit-job.ts). */
+export function rescoreForUser(
+  supabase: ServiceClient,
+  userId: string,
+  jobId: string,
+  claimLlm: () => Promise<boolean>,
+): Promise<number | null> {
+  return scoreForUser(supabase, userId, jobId, claimLlm, true);
 }
 
 const FEED_STATUSES: readonly string[] = ['pending', 'save', 'applied', 'deny'] satisfies FeedStatus[];

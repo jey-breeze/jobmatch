@@ -889,44 +889,22 @@ async function touchJobs(
 }
 
 /** Payload row for the `ingest_jobs` RPC — the job fields plus its fingerprint. */
-type IngestJobRow = Omit<
+export type IngestJobRow = Omit<
   Database['public']['Tables']['jobs']['Insert'],
   'id' | 'first_seen_at' | 'last_seen_at' | 'is_open'
 >;
 
 /**
- * Dedupes a single source's batch by fingerprint (a source can return the same
- * role twice — cross-posted categories, pagination overlap) then persists via
- * the `ingest_jobs` RPC. That RPC inserts new jobs and, on an existing
- * fingerprint, refreshes only `last_seen_at` / `is_open` (staleness tracking,
- * §2) without overwriting first-seen content. Returns the count of new rows.
- * Also the extension capture route's way in (src/lib/ext/save-capture.ts), so a
- * captured job is fingerprinted and fact-extracted exactly like an ingested one.
+ * The stored row for one posting: its text made storable, and every column
+ * derived from it (deal-breaker flags, the deterministic facts). Ingestion
+ * writes these through `ingest_jobs`; editing a saved job (lib/ext/edit-job.ts)
+ * writes the same row in place, so an edited job reads like an ingested one.
  */
-export async function upsertJobs(
-  supabase: SupabaseClient<Database>,
-  ingested: IngestedJob[],
-  companyId: string | null,
-): Promise<number> {
-  const byFingerprint = new Map<string, IngestedJob>();
-  for (const job of ingested) {
-    if (!job.title?.trim() || !job.company?.trim() || !job.url?.trim()) continue;
-    const fp = fingerprint(job);
-    if (!byFingerprint.has(fp)) {
-      byFingerprint.set(fp, job);
-    }
-  }
-
-  if (byFingerprint.size === 0) return 0;
-
+export function jobRowFor(job: IngestedJob, companyId: string | null, fp: string = fingerprint(job)): IngestJobRow {
   // One posting with a character Postgres or JSON can't carry fails the whole
   // batch, so text is cleaned here, after fingerprinting (a hash, unaffected).
   const text = (v: string | null) => (v === null ? null : storableText(v));
-
-  // Sorted by fingerprint so boards writing at once lock shared rows in the
-  // same order and can't deadlock each other.
-  const entries = [...byFingerprint.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  const rows: IngestJobRow[] = entries.map(([fp, job]) => ({
+  return {
     fingerprint: fp,
     source_type: job.source_type,
     source_name: text(job.source_name),
@@ -965,7 +943,38 @@ export async function upsertJobs(
         employment_type: f.employmentType,
       };
     })(),
-  }));
+  };
+}
+
+/**
+ * Dedupes a single source's batch by fingerprint (a source can return the same
+ * role twice — cross-posted categories, pagination overlap) then persists via
+ * the `ingest_jobs` RPC. That RPC inserts new jobs and, on an existing
+ * fingerprint, refreshes only `last_seen_at` / `is_open` (staleness tracking,
+ * §2) without overwriting first-seen content. Returns the count of new rows.
+ * Also the extension capture route's way in (src/lib/ext/save-capture.ts), so a
+ * captured job is fingerprinted and fact-extracted exactly like an ingested one.
+ */
+export async function upsertJobs(
+  supabase: SupabaseClient<Database>,
+  ingested: IngestedJob[],
+  companyId: string | null,
+): Promise<number> {
+  const byFingerprint = new Map<string, IngestedJob>();
+  for (const job of ingested) {
+    if (!job.title?.trim() || !job.company?.trim() || !job.url?.trim()) continue;
+    const fp = fingerprint(job);
+    if (!byFingerprint.has(fp)) {
+      byFingerprint.set(fp, job);
+    }
+  }
+
+  if (byFingerprint.size === 0) return 0;
+
+  // Sorted by fingerprint so boards writing at once lock shared rows in the
+  // same order and can't deadlock each other.
+  const entries = [...byFingerprint.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const rows: IngestJobRow[] = entries.map(([fp, job]) => jobRowFor(job, companyId, fp));
 
   // Chunked so one big board is several short statements rather than one long
   // one: 500 rows measured 0.7 s, but the jobs table has been slow when cold

@@ -25,6 +25,8 @@ import { announceApplyOpened, onJobApplied } from '@/lib/apply-check';
 import { DenyReasonAsk, DenyUndo } from './DenyReasons';
 import { RemoveAppliedAsk } from './RemoveAppliedAsk';
 import { useDeferredDeny } from './useDeferredDeny';
+import { EditJobButton } from './EditJobButton';
+import { CAPTURED_ORIGIN } from '@/lib/types';
 
 /**
  * The job decision card.
@@ -62,6 +64,8 @@ export function DecisionCard({
   const [status, setStatus] = useState<FeedStatus>(job.status);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  // Bumped after Edit details saves, so the card reads the edited job again.
+  const [edits, setEdits] = useState(0);
 
   // FeedSplit keys this on job_id, so selecting another job remounts it and
   // this refetches. No reset needed.
@@ -79,7 +83,7 @@ export function DecisionCard({
     };
     // job.score too: when the feed refreshes after a background rescore, the
     // checklist and the number are read again together.
-  }, [job.job_id, job.score]);
+  }, [job.job_id, job.score, edits]);
 
   // "Did you apply?" is answered outside this card; show the answer here.
   useEffect(() => onJobApplied(job.job_id, () => setStatus('applied')), [job.job_id]);
@@ -176,6 +180,13 @@ export function DecisionCard({
       }}
       onCancelRemove={() => setAskingRemove(false)}
       onApply={() => onDecided?.('applied')}
+      editSlot={
+        // Only jobs the person saved from a page or added by hand; the button
+        // itself says when one is shared with someone else.
+        job.source_type === CAPTURED_ORIGIN ? (
+          <EditJobButton jobId={job.job_id} onSaved={() => setEdits((n) => n + 1)} />
+        ) : undefined
+      }
       dream={dream}
       onToggleDream={
         job.company_id && onToggleDream
@@ -222,9 +233,12 @@ export function DecisionCardView({
   onApply,
   dream = false,
   onToggleDream,
+  editSlot,
 }: {
   job: FeedGroup;
   detail: JobDetail | null;
+  /** Edit details, for a job the person saved or added themselves. */
+  editSlot?: React.ReactNode;
   /** The company is one of the person's dream companies. */
   dream?: boolean;
   /** Adds or removes the company. Absent where the job has no company record. */
@@ -321,6 +335,7 @@ export function DecisionCardView({
               </button>
             ) : null}
           </p>
+          {editSlot ? <div className="mt-2 flex flex-wrap items-center gap-2">{editSlot}</div> : null}
         </div>
         {/* The score read with the checklist below, so the two always match.
             The feed's own copy can be from before this posting was read. */}

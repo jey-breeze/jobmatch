@@ -30,6 +30,14 @@ describe('editsFrom', () => {
   });
 });
 
+describe('editsFrom with pay and the description', () => {
+  it('sends typed pay, and a description only when it changed', () => {
+    const fields = { ...fieldsOf(READ), salary: '$110k – $130k', description: 'Own partner relationships.' };
+    expect(editsFrom(READ, fields)).toEqual({ salary: '$110k – $130k', description: 'Own partner relationships.' });
+    expect(editsFrom(READ, { ...fieldsOf(READ), description: ' Join us. ' })).toBeNull();
+  });
+});
+
 describe('corrected', () => {
   it('shows the corrections and treats the page as a job', () => {
     expect(corrected(READ, { title: 'Engagement Associate', company: 'Aleph' })).toMatchObject({
@@ -48,6 +56,7 @@ describe('manualJob', () => {
     title: 'Engagement Associate',
     company: 'Aleph',
     location: ' Remote ',
+    salary: ' $110k – $130k ',
     description: '  Own client relationships.  ',
   };
 
@@ -56,7 +65,7 @@ describe('manualJob', () => {
     expect(check).toMatchObject({
       ok: true,
       raw: { url: filled.url, docTitle: 'Engagement Associate', h1: 'Engagement Associate', jsonLd: [], frames: [] },
-      edits: { title: 'Engagement Associate', company: 'Aleph', location: 'Remote' },
+      edits: { title: 'Engagement Associate', company: 'Aleph', location: 'Remote', salary: '$110k – $130k' },
       job: { title: 'Engagement Associate', company: 'Aleph', location: 'Remote', looksLikeJob: true },
     });
     if (check.ok) expect(check.raw.mainText).toBe('Own client relationships.');

@@ -509,6 +509,11 @@ function editForm(d: Extract<Draft, { mode: 'edit' }>): HTMLElement {
     field(d.fields, 'title', 'Job title', { required: true }),
     field(d.fields, 'company', 'Company', { required: true }),
     field(d.fields, 'location', 'Location', { placeholder: 'City, region, or Remote' }),
+    field(d.fields, 'salary', 'Salary (optional)', { placeholder: '$120,000 – $150,000, or $40/hr' }),
+    field(d.fields, 'description', 'Description', {
+      multiline: true,
+      placeholder: 'Paste the job description for a better match score.',
+    }),
     h('p', { class: 'muted small' }, 'Weavio saves the job with these details.'),
     h('div', { class: 'row' }, button('Done', finishEdit, 'secondary'), button('Cancel', cancelDraft, 'link')),
   );
@@ -533,6 +538,7 @@ function manualForm(d: Extract<Draft, { mode: 'manual' }>): HTMLElement {
     field(d.fields, 'company', 'Company', { required: true }),
     field(d.fields, 'location', 'Location', { placeholder: 'City, region, or Remote' }),
     field(d.fields, 'url', 'Link to the posting', { type: 'url', placeholder: 'https://', required: true }),
+    field(d.fields, 'salary', 'Salary (optional)', { placeholder: '$120,000 – $150,000, or $40/hr' }),
     field(d.fields, 'description', 'Description (optional)', {
       multiline: true,
       placeholder: 'Paste the job description for a better match score.',
