@@ -7,6 +7,8 @@ import { ZoneBubble } from '@/components/ZoneBubble';
 import { TrackView } from '@/lib/analytics/TrackView';
 import { ProfileForm } from './ProfileForm';
 import { StartFreshButton } from './StartFreshButton';
+import { DreamCompanies } from './DreamCompanies';
+import { loadDreamCompanies } from '@/lib/dream-companies-db';
 
 export default async function ProfileSettingsPage() {
   const supabase = await createClient();
@@ -18,7 +20,13 @@ export default async function ProfileSettingsPage() {
 
   // The dialog names the number of decisions at stake — "57 decisions" lands
   // where "your preferences" does not.
-  const state = await loadScoringState(supabase, user.id);
+  const [state, dream] = await Promise.all([
+    loadScoringState(supabase, user.id),
+    loadDreamCompanies(supabase).then(
+      (list) => ({ list, error: null }),
+      (e: unknown) => ({ list: [], error: e instanceof Error ? e.message : String(e) }),
+    ),
+  ]);
 
   const { data: profile, error } = await supabase
     .from('profiles')
@@ -42,6 +50,10 @@ export default async function ProfileSettingsPage() {
       </p>
 
       <ProfileForm profile={profile as Profile} />
+
+      <ZoneBubble label="Dream companies" id="dream">
+        {dream.error ? <Alert tone="error">{dream.error}</Alert> : <DreamCompanies list={dream.list} />}
+      </ZoneBubble>
 
       {/* Quiet, and last: this is the destructive one, and it is not what
           anyone came to Settings to do. Same relationship as the Tracker's

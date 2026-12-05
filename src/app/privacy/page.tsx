@@ -90,7 +90,20 @@ export default function PrivacyPage() {
                 not met or unclear, with the short line of your résumé it relied on.
               </li>
               <li>Your job preferences: titles, seniority, locations, remote work, pay, company size, industries and dealbreakers.</li>
-              <li>What you do with jobs: save, apply, pass, and the stages on your tracker, with any notes.</li>
+              <li>
+                What you do with jobs: save, apply, pass (with the reason, if you choose one), and the
+                stages on your tracker, with any notes.
+              </li>
+              <li>
+                Jobs you save from a page or add yourself: the title, company, location, link and
+                description, including any you type in or correct. Only you see a job saved this way.
+              </li>
+              <li>
+                Your dream companies: up to 10 companies you&rsquo;d most like to work for, including the
+                names of any you&rsquo;ve asked Weavio to start tracking. Weavio uses them to put those
+                companies&rsquo; jobs first and point out new ones. Checking a company&rsquo;s job board
+                tells the company nothing about you, and the list is never shared with them.
+              </li>
               <li>
                 Contacts you add to your network: names, companies, roles, email addresses, LinkedIn
                 links and your notes. These are about other people, so only add what you have reason to keep.
@@ -140,15 +153,20 @@ export default function PrivacyPage() {
 
           <Section id="extension" title="The browser extension">
             <p>
-              The extension does nothing on a page until you click its icon there. It can&rsquo;t see
-              your browsing history or other tabs, and it doesn&rsquo;t run in the background on the
-              sites you visit.
+              In Chrome and Edge, the extension opens in your browser&rsquo;s side panel, which stays open
+              as you move between tabs. While the panel is open, it reads the job page in front of you so
+              it can show you the job: on job sites such as Greenhouse, Lever, Ashby, Workday, LinkedIn and
+              Indeed, and on other sites only if you allow that from the panel, where you can also turn it
+              off. That reading happens in your browser. Nothing from a page is sent to Weavio until you
+              press Save, and the extension keeps no record of the pages you look at. With the panel
+              closed, it does nothing. In Firefox, the extension does nothing on a page until you click its
+              icon there. It can&rsquo;t see your browsing history.
             </p>
             <List>
               <li>
                 <span className="font-semibold">Saving a job.</span> When you click Save, the extension
                 sends Weavio the page&rsquo;s address, title, visible text and any structured job data on
-                it. Weavio reads the job from that and adds it to your feed; a job saved this way is visible
+                it, and any title, company or location you corrected in the panel. Weavio reads the job from that and adds it to your feed; a job saved this way is visible
                 only to you. If the job is on a hiring platform Weavio recognizes (such as Greenhouse,
                 Lever, Ashby or Workday), Weavio may fetch that job&rsquo;s public listing from the
                 platform, and may add the employer&rsquo;s public job board to the listings Weavio
@@ -217,8 +235,12 @@ export default function PrivacyPage() {
                 receives the text each task needs, such as your résumé and a job description.
               </li>
               <li>
-                <span className="font-semibold">Groq and Deepgram</span>: for spoken interview practice
-                only. They turn your recorded answers into text, and Deepgram reads questions aloud.
+                <span className="font-semibold">Groq</span>: for spoken interview practice only. It turns
+                your recorded answers into text.
+              </li>
+              <li>
+                <span className="font-semibold">Deepgram</span>: for spoken interview practice only. It
+                reads the interviewer&rsquo;s questions aloud and never receives your voice.
               </li>
               <li>
                 <span className="font-semibold">Google</span>: only if you sign in with Google.
@@ -243,6 +265,7 @@ export default function PrivacyPage() {
           <Section id="choices" title="Your choices">
             <List>
               <li>See and change your profile, résumé, preferences and application details in Settings.</li>
+              <li>Add or remove dream companies in Settings &rarr; Profile.</li>
               <li>Disconnect any browser from the extension in Settings &rarr; Extension.</li>
               <li>
                 Delete your account, and everything in it, in Settings &rarr; Account. It takes effect

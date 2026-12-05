@@ -28,7 +28,7 @@ const dev = process.argv.includes('--dev');
 const store = process.argv.includes('--store');
 const firefox = process.argv.includes('--firefox');
 if (dev && store) throw new Error('A store package is a production build; drop --dev.');
-const PROD_BASE = 'https://jobmatch-phi-azure.vercel.app';
+const PROD_BASE = 'https://weavio.app';
 const apiBase = (process.env.WEAVE_API_BASE ?? (dev ? 'http://localhost:3000' : PROD_BASE)).replace(/\/+$/, '');
 const origin = new URL(apiBase).origin;
 
@@ -57,7 +57,7 @@ for (const [entry, source] of Object.entries(entries)) {
     bundle: true,
     outfile: new URL(`./${entry}.js`, out).pathname,
     format: 'iife',
-    target: firefox ? 'firefox140' : 'chrome114',
+    target: firefox ? 'firefox140' : 'chrome116',
     define: {
       __WEAVE_API_BASE__: JSON.stringify(apiBase),
       __WEAVE_BROWSER__: JSON.stringify(firefox ? 'firefox' : 'chrome'),
@@ -91,13 +91,22 @@ if (dev && !firefox) {
   }
 }
 
-// Least privilege: storage for the token and the one Weavio origin, plus
-// activeTab + scripting to read the page the user is on — activeTab grants
-// access to that tab only when they click the toolbar icon, so the extension
-// never sees pages the user didn't point it at.
-// externally_connectable lets only that origin's pages message the extension
-// (one-click connect); `key` pins the extension ID for unpacked installs, and
-// `npm run package` leaves it out because the store assigns its own.
+// Permissions, smallest first:
+// - storage for the token, and the one Weavio origin it talks to.
+// - activeTab + scripting to read the page the user is on.
+// - Chrome and Edge: the side panel, which stays open while the user moves
+//   between tabs, so it reads the page in front of them as it changes. It may
+//   do that on the job sites in src/sites.ts from install (Chrome's install
+//   prompt names them), and on any other site only after the user grants
+//   ANY_SITE from the panel (optional_host_permissions). Reading stays in the
+//   browser; nothing is sent until the user presses Save, Tailor or Fill.
+// - Firefox keeps the toolbar popup and activeTab for now: a page is read
+//   when the user clicks the icon on it.
+// externally_connectable lets only the Weavio origin's pages message the
+// extension (one-click connect); `key` pins the extension ID for unpacked
+// installs, and `npm run package` leaves it out because the store assigns its own.
+// Node 24 strips the types, so the lists come straight from the source.
+const { JOB_SITES, ANY_SITE } = await import(new URL('./src/sites.ts', import.meta.url).href);
 const common = {
   manifest_version: 3,
   name: dev ? 'Weavio (dev)' : 'Weavio',
@@ -105,13 +114,15 @@ const common = {
   description: pkg.description,
   homepage_url: origin,
   icons,
-  action: { default_popup: 'popup.html', default_title: 'Weavio', default_icon: icons },
-  permissions: ['storage', 'activeTab', 'scripting'],
-  host_permissions: [`${origin}/*`],
 };
 const manifest = firefox
   ? {
       ...common,
+      action: { default_popup: 'popup.html', default_title: 'Weavio', default_icon: icons },
+      // identity: one-click connect through Firefox's sign-in window
+      // (src/connect-window.ts), since a page can't message a Firefox add-on.
+      permissions: ['storage', 'activeTab', 'scripting', 'identity'],
+      host_permissions: [`${origin}/*`],
       // Firefox has no extension service workers; an event page does the job.
       background: { scripts: ['background.js'] },
       browser_specific_settings: {
@@ -133,10 +144,17 @@ const manifest = firefox
     }
   : {
       ...common,
+      // No default_popup: clicking the icon opens the side panel instead
+      // (background.ts sets that behavior).
+      action: { default_title: 'Weavio', default_icon: icons },
+      side_panel: { default_path: 'popup.html' },
+      permissions: ['storage', 'activeTab', 'scripting', 'sidePanel'],
+      host_permissions: [`${origin}/*`, ...JOB_SITES],
+      optional_host_permissions: [...ANY_SITE],
       // Unpacked builds pin their ID; the store package leaves it to the store.
       ...(store ? {} : { key: pinned.key }),
-      // chrome.storage.session (the tailored file, saved pages) arrived in 102.
-      minimum_chrome_version: '102',
+      // sidePanel.setPanelBehavior arrived in 116.
+      minimum_chrome_version: '116',
       background: { service_worker: 'background.js' },
       externally_connectable: { matches: [`${origin}/*`] },
     };

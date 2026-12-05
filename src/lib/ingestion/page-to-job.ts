@@ -8,6 +8,8 @@
 
 import { z } from 'zod';
 import {
+  MAX_FRAME_URL_CHARS,
+  MAX_FRAMES,
   MAX_JSON_LD_BLOCKS,
   MAX_JSON_LD_CHARS,
   MAX_MAIN_TEXT_CHARS,
@@ -43,6 +45,7 @@ export const rawPageSchema = z.object({
   h1: shortText.nullable(),
   jsonLd: z.array(z.string().max(MAX_JSON_LD_CHARS)).max(MAX_JSON_LD_BLOCKS),
   mainText: z.string().max(MAX_MAIN_TEXT_CHARS + 1000),
+  frames: z.array(z.string().max(MAX_FRAME_URL_CHARS)).max(MAX_FRAMES).optional(),
 }) satisfies z.ZodType<RawPage>;
 
 // ---------------------------------------------------------------- url
@@ -51,7 +54,8 @@ export const rawPageSchema = z.object({
  * Query parameters that only say how the visitor arrived. Dropped so the same
  * posting reached from an email, a search result, and a bookmark has one URL.
  * Parameters that identify the job (Greenhouse `gh_jid`, Ashby `ashby_jid`,
- * LinkedIn `currentJobId`) are deliberately not on this list.
+ * LinkedIn `currentJobId`, which becomes the posting's own link below) are
+ * deliberately not on this list.
  */
 const TRACKING_PARAM =
   /^(utm_[a-z_]+|gh_src|lever-source|lever-origin|ref|refid|trk|trackingid|fbclid|gclid|msclkid|mc_cid|mc_eid|_hsenc|_hsmi)$/i;
@@ -71,6 +75,15 @@ export function canonicalJobUrl(input: string): string | null {
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
 
   url.hash = '';
+
+  // LinkedIn shows one posting under many addresses: its own page and every
+  // search or recommendation list it appears in (`currentJobId`). All of them
+  // become the posting's own page, so it's saved once and its link opens it.
+  if (/(^|\.)linkedin\.com$/.test(url.hostname) && url.pathname.startsWith('/jobs/')) {
+    const id = /^\/jobs\/view\/(?:[^/]*-)?(\d+)/.exec(url.pathname)?.[1] ?? url.searchParams.get('currentJobId');
+    if (id && /^\d+$/.test(id)) return `https://www.linkedin.com/jobs/view/${id}`;
+  }
+
   for (const key of [...url.searchParams.keys()]) {
     if (TRACKING_PARAM.test(key)) url.searchParams.delete(key);
   }
@@ -119,15 +132,19 @@ function titleCaseSlug(slug: string): string {
 
 /** ATS hosts whose first path segment is the employer's slug. */
 const SLUG_IN_PATH = /(^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|smartrecruiters\.com|workable\.com|breezy\.hr)$/;
-/** Hosts that list many employers' jobs; the host says nothing about which. */
+/**
+ * Hosts that list many employers' jobs; the host says nothing about which.
+ * ADP's career centers all live on ADP's own hosts, so without this a save
+ * from one was filed under "Adp".
+ */
 const AGGREGATOR =
-  /(^|\.)(linkedin\.com|indeed\.com|glassdoor\.com|ziprecruiter\.com|usajobs\.gov|monster\.com|dice\.com|simplyhired\.com|wellfound\.com|builtin\.com|handshake\.com|joinhandshake\.com|google\.com)$/;
+  /(^|\.)(adp\.com|linkedin\.com|indeed\.com|glassdoor\.com|ziprecruiter\.com|usajobs\.gov|monster\.com|dice\.com|simplyhired\.com|wellfound\.com|builtin\.com|handshake\.com|joinhandshake\.com|google\.com)$/;
 /**
  * Job boards' own names. A board's og:site_name ("USAJOBS", "LinkedIn") reads
  * like an employer to `interpretPage`, and it is never the one hiring.
  */
 const BOARD_NAME =
-  /^(usajobs|linkedin|indeed(\.com)?|glassdoor|ziprecruiter|monster|dice|simplyhired|wellfound|built ?in|handshake|greenhouse|lever|ashby|workday|smartrecruiters|workable|icims|google)$/i;
+  /^(usajobs|linkedin|indeed(\.com)?|glassdoor|ziprecruiter|monster|dice|simplyhired|wellfound|built ?in|handshake|greenhouse|lever|ashby|workday|smartrecruiters|workable|icims|google|adp)$/i;
 
 function notABoard(name: string | null | undefined): string | null {
   const s = name?.trim();
@@ -181,7 +198,8 @@ export interface RefinedFields {
 export type CaptureFailure =
   | { ok: false; reason: 'bad_url'; message: string }
   | { ok: false; reason: 'no_title'; message: string }
-  | { ok: false; reason: 'no_company'; message: string };
+  | { ok: false; reason: 'no_company'; message: string }
+  | { ok: false; reason: 'bad_salary'; message: string };
 
 export type CaptureResult =
   | {

@@ -445,6 +445,16 @@ export async function submitAnswerAudio(
       ? Math.min(600_000, Number.parseInt(perceivedRaw, 10))
       : null;
 
+  // Every transcription is a paid call, so it claims against the coach's daily
+  // cap before Groq hears anything. When the cap is spent the session carries
+  // on in text (the client says why) rather than transcribing for free.
+  const sttClaim = await claimLlmCalls(supabase, user.id, 1, COACH_DAILY_CALL_CAP);
+  if (sttClaim.error) {
+    console.error(`[coach] transcription claim failed for ${user.id}: ${sttClaim.error}`);
+    return { error: 'voice_limit' };
+  }
+  if (sttClaim.granted === 0) return { error: 'voice_limit' };
+
   const audio = Buffer.from(await file.arrayBuffer());
   const stt = await transcribe(audio, mime);
   if (!stt) return { error: 'stt_failed' };

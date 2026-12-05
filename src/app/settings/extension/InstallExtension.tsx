@@ -31,7 +31,7 @@ export function InstallExtension({ stores }: { stores: StoreUrls }) {
           : 'The Firefox version isn’t in Firefox Add-ons yet. Testers get it from us directly for now.';
       default:
         return store
-          ? 'For Chrome, Edge, Brave and Arc. Once it’s installed, pin it to the toolbar, then connect it below.'
+          ? 'For Chrome, Edge, Brave and Arc. Once it’s installed, pin it to the toolbar, click it, then Connect with Weavio.'
           : 'The extension isn’t in the Chrome Web Store yet. Testers get it from us directly for now.';
     }
   })();

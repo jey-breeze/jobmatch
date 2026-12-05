@@ -285,6 +285,12 @@ export async function runIngestionForGlobalSources(
     /** Paces the rate gates; tests pass a fake one. */
     clock?: Clock;
     fetch?: typeof fetch;
+    /**
+     * Boards to fetch before every other, in their oldest-first order: people's
+     * dream companies (src/lib/ingestion/dream.ts). Each run reaches about a
+     * quarter of all boards, so without this a board waits about two days.
+     */
+    first?: ReadonlySet<string>;
   },
 ): Promise<GlobalIngestRun> {
   const limitPerSource = opts?.limitPerSource ?? DEFAULT_LIMIT_PER_SOURCE;
@@ -313,7 +319,10 @@ export async function runIngestionForGlobalSources(
 
   // Failing boards back off (next_due_at); everything else is due.
   const startedAt = now();
-  const due = sources.filter((s) => !s.next_due_at || Date.parse(s.next_due_at) <= startedAt);
+  const due = prioritize(
+    sources.filter((s) => !s.next_due_at || Date.parse(s.next_due_at) <= startedAt),
+    opts?.first,
+  );
 
   const closeMode = opts?.closeMode ?? 'off';
   const pastDeadline = () => opts?.deadline !== undefined && now() >= opts.deadline;
@@ -372,6 +381,16 @@ export async function runIngestionForGlobalSources(
     platforms: done.map((d) => d.stats),
     avgLaneWaitMs: results.length ? Math.round(lanes.waitedMs / results.length) : 0,
   };
+}
+
+/**
+ * The listed boards first, then the rest, each group keeping its order
+ * (oldest fetched first). The platform pools split this list by type and keep
+ * its order, so the listed boards lead in every pool too.
+ */
+export function prioritize<T extends { id: string }>(boards: readonly T[], first?: ReadonlySet<string>): T[] {
+  if (!first || first.size === 0) return [...boards];
+  return [...boards.filter((b) => first.has(b.id)), ...boards.filter((b) => !first.has(b.id))];
 }
 
 // PostgREST caps a response at 1000 rows regardless of table size — an
@@ -516,6 +535,7 @@ export async function runOneSource(
         inserted: await upsertJobs(supabase, insert, companyId),
         refreshed: await touchJobs(supabase, touch, companyId),
       }));
+      if (companyId && inserted > 0) await fillDisplayName(supabase, companyId, insert);
 
       // Every write succeeded, so the listing is trustworthy: close what it no
       // longer includes. A close failure is reported but doesn't fail the board;
@@ -768,6 +788,40 @@ function closeSummary(close: BoardClose): string {
  * return null, which is correct: those postings really do come from many
  * employers through one feed.
  */
+/**
+ * The company's display name (docs/DREAM-COMPANIES-PLAN.md), the first time
+ * its board yields jobs: the name its postings use most ("ConsumerEdge"),
+ * since `companies.name` is often the board slug. Only fills a missing name,
+ * so it costs a write once per company. A failure is logged and skipped: the
+ * name is for search and display, and the next new posting tries again.
+ */
+async function fillDisplayName(
+  supabase: SupabaseClient<Database>,
+  companyId: string,
+  jobs: readonly IngestedJob[],
+): Promise<void> {
+  const name = mostCommonCompany(jobs);
+  if (!name) return;
+  const { error } = await supabase
+    .from('companies')
+    .update({ display_name: name })
+    .eq('id', companyId)
+    .is('display_name', null);
+  if (error) console.error(`[ingest] display name for company ${companyId} not saved: ${error.message}`);
+}
+
+/** The company name most of these postings give; ties go to the first seen. */
+export function mostCommonCompany(jobs: readonly Pick<IngestedJob, 'company'>[]): string | null {
+  const counts = new Map<string, number>();
+  for (const job of jobs) {
+    const name = job.company.trim();
+    if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  let best: string | null = null;
+  for (const [name, n] of counts) if (best === null || n > (counts.get(best) ?? 0)) best = name;
+  return best;
+}
+
 async function companyIdForSource(
   supabase: SupabaseClient<Database>,
   sourceId: string,
@@ -835,44 +889,22 @@ async function touchJobs(
 }
 
 /** Payload row for the `ingest_jobs` RPC — the job fields plus its fingerprint. */
-type IngestJobRow = Omit<
+export type IngestJobRow = Omit<
   Database['public']['Tables']['jobs']['Insert'],
   'id' | 'first_seen_at' | 'last_seen_at' | 'is_open'
 >;
 
 /**
- * Dedupes a single source's batch by fingerprint (a source can return the same
- * role twice — cross-posted categories, pagination overlap) then persists via
- * the `ingest_jobs` RPC. That RPC inserts new jobs and, on an existing
- * fingerprint, refreshes only `last_seen_at` / `is_open` (staleness tracking,
- * §2) without overwriting first-seen content. Returns the count of new rows.
- * Also the extension capture route's way in (src/lib/ext/save-capture.ts), so a
- * captured job is fingerprinted and fact-extracted exactly like an ingested one.
+ * The stored row for one posting: its text made storable, and every column
+ * derived from it (deal-breaker flags, the deterministic facts). Ingestion
+ * writes these through `ingest_jobs`; editing a saved job (lib/ext/edit-job.ts)
+ * writes the same row in place, so an edited job reads like an ingested one.
  */
-export async function upsertJobs(
-  supabase: SupabaseClient<Database>,
-  ingested: IngestedJob[],
-  companyId: string | null,
-): Promise<number> {
-  const byFingerprint = new Map<string, IngestedJob>();
-  for (const job of ingested) {
-    if (!job.title?.trim() || !job.company?.trim() || !job.url?.trim()) continue;
-    const fp = fingerprint(job);
-    if (!byFingerprint.has(fp)) {
-      byFingerprint.set(fp, job);
-    }
-  }
-
-  if (byFingerprint.size === 0) return 0;
-
+export function jobRowFor(job: IngestedJob, companyId: string | null, fp: string = fingerprint(job)): IngestJobRow {
   // One posting with a character Postgres or JSON can't carry fails the whole
   // batch, so text is cleaned here, after fingerprinting (a hash, unaffected).
   const text = (v: string | null) => (v === null ? null : storableText(v));
-
-  // Sorted by fingerprint so boards writing at once lock shared rows in the
-  // same order and can't deadlock each other.
-  const entries = [...byFingerprint.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  const rows: IngestJobRow[] = entries.map(([fp, job]) => ({
+  return {
     fingerprint: fp,
     source_type: job.source_type,
     source_name: text(job.source_name),
@@ -911,7 +943,38 @@ export async function upsertJobs(
         employment_type: f.employmentType,
       };
     })(),
-  }));
+  };
+}
+
+/**
+ * Dedupes a single source's batch by fingerprint (a source can return the same
+ * role twice — cross-posted categories, pagination overlap) then persists via
+ * the `ingest_jobs` RPC. That RPC inserts new jobs and, on an existing
+ * fingerprint, refreshes only `last_seen_at` / `is_open` (staleness tracking,
+ * §2) without overwriting first-seen content. Returns the count of new rows.
+ * Also the extension capture route's way in (src/lib/ext/save-capture.ts), so a
+ * captured job is fingerprinted and fact-extracted exactly like an ingested one.
+ */
+export async function upsertJobs(
+  supabase: SupabaseClient<Database>,
+  ingested: IngestedJob[],
+  companyId: string | null,
+): Promise<number> {
+  const byFingerprint = new Map<string, IngestedJob>();
+  for (const job of ingested) {
+    if (!job.title?.trim() || !job.company?.trim() || !job.url?.trim()) continue;
+    const fp = fingerprint(job);
+    if (!byFingerprint.has(fp)) {
+      byFingerprint.set(fp, job);
+    }
+  }
+
+  if (byFingerprint.size === 0) return 0;
+
+  // Sorted by fingerprint so boards writing at once lock shared rows in the
+  // same order and can't deadlock each other.
+  const entries = [...byFingerprint.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const rows: IngestJobRow[] = entries.map(([fp, job]) => jobRowFor(job, companyId, fp));
 
   // Chunked so one big board is several short statements rather than one long
   // one: 500 rows measured 0.7 s, but the jobs table has been slow when cold

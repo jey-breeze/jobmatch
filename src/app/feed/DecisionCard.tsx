@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { MatchRing, cx } from '@/components/ui';
 import { CompanyMark } from '@/components/CompanyMark';
-import type { DecisionAction, FeedStatus } from '@/lib/types';
+import type { DecisionAction, DenyReason, FeedStatus } from '@/lib/types';
 import type { FeedGroup } from './group';
-import { getJobDetail, recordDecision, type JobDetail } from './actions';
+import { clearDecision, getJobDetail, recordDecision, type JobDetail } from './actions';
 import {
   levelTile,
   metCount,
@@ -22,6 +22,11 @@ import { DecisionCardSkeleton } from './DecisionCardSkeleton';
 import { WATCH_OUT_LABEL } from './watch-outs';
 import { useTrack } from '@/lib/analytics/useTrack';
 import { announceApplyOpened, onJobApplied } from '@/lib/apply-check';
+import { DenyReasonAsk, DenyUndo } from './DenyReasons';
+import { RemoveAppliedAsk } from './RemoveAppliedAsk';
+import { useDeferredDeny } from './useDeferredDeny';
+import { EditJobButton } from './EditJobButton';
+import { CAPTURED_ORIGIN } from '@/lib/types';
 
 /**
  * The job decision card.
@@ -39,10 +44,16 @@ export function DecisionCard({
   job,
   candidate,
   onDecided,
+  dream = false,
+  onToggleDream,
 }: {
   job: FeedGroup;
   /** What the résumé brings, for the requirements checklist. */
   candidate: CandidateProfile;
+  /** The company is one of the person's dream companies. */
+  dream?: boolean;
+  /** Adds or removes the company; resolves to an error message, or null. */
+  onToggleDream?: (companyId: string) => Promise<string | null>;
   /** Fired once a decision is written, or the user leaves for the posting to
    *  apply, so the caller can tell a considered card from one that was closed
    *  in silence. */
@@ -53,6 +64,8 @@ export function DecisionCard({
   const [status, setStatus] = useState<FeedStatus>(job.status);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  // Bumped after Edit details saves, so the card reads the edited job again.
+  const [edits, setEdits] = useState(0);
 
   // FeedSplit keys this on job_id, so selecting another job remounts it and
   // this refetches. No reset needed.
@@ -70,19 +83,48 @@ export function DecisionCard({
     };
     // job.score too: when the feed refreshes after a background rescore, the
     // checklist and the number are read again together.
-  }, [job.job_id, job.score]);
+  }, [job.job_id, job.score, edits]);
 
   // "Did you apply?" is answered outside this card; show the answer here.
   useEffect(() => onJobApplied(job.job_id, () => setStatus('applied')), [job.job_id]);
 
+  // The status before a deny, to go back to on Undo or a failed save.
+  const beforeDeny = useRef<FeedStatus>(job.status);
+  // Deny asks why first; nothing is denied while the question is open.
+  const [asking, setAsking] = useState(false);
+  const [deniedFor, setDeniedFor] = useState<DenyReason | null>(null);
+  const deny = useDeferredDeny({
+    onFailed: (jobIds, message) => {
+      if (jobIds.length) setStatus(beforeDeny.current);
+      setError(message);
+    },
+  });
+
+  /** The answer to "Why deny this job?": a reason, or none. */
+  function confirmDeny(reason: DenyReason | null) {
+    setAsking(false);
+    setError(null);
+    beforeDeny.current = status;
+    setStatus('deny');
+    setDeniedFor(reason);
+    // Saved after a few seconds, so there's time to undo it (useDeferredDeny).
+    deny.start({ jobIds: [job.job_id], label: 'this job', reasons: reason ? [reason] : [] });
+    onDecided?.('deny');
+  }
+
   function decide(action: DecisionAction, next: FeedStatus) {
     setError(null);
+    if (action === 'deny') {
+      setAskingRemove(false);
+      setAsking((open) => !open);
+      return;
+    }
+    setAsking(false);
     const previous = status;
     setStatus(next); // optimistic; reverted below if the write fails
+    // Save or apply replaces a deny still waiting: it never gets written.
+    deny.undo();
     startTransition(async () => {
-      // No reason tags or notes from this card — the decision is the signal,
-      // and the old pane's reason form was one more thing to dismiss. The
-      // tagged path still exists for the list view.
       const res = await recordDecision(job.job_id, action, [], '');
       if (res?.error) {
         setStatus(previous);
@@ -90,6 +132,23 @@ export function DecisionCard({
         return;
       }
       onDecided?.(action);
+    });
+  }
+
+  // "Remove from Applied" asks first; un-saving doesn't.
+  const [askingRemove, setAskingRemove] = useState(false);
+
+  /** Takes back a save or an apply: the job goes back to the inbox. */
+  function clear(from: 'save' | 'applied') {
+    setError(null);
+    setAsking(false);
+    setAskingRemove(false);
+    const previous = status;
+    setStatus('pending'); // optimistic; put back below if nothing changed
+    startTransition(async () => {
+      const res = await clearDecision(job.job_id, from);
+      if (!res.cleared) setStatus(previous);
+      if (res.error) setError(res.error);
     });
   }
 
@@ -103,8 +162,44 @@ export function DecisionCard({
       status={status}
       pending={isPending}
       error={error}
+      askingWhy={asking}
+      onDenyReason={confirmDeny}
+      onCancelDeny={() => setAsking(false)}
+      denyWaiting={deny.pending !== null}
+      deniedFor={deniedFor}
+      onUndoDeny={() => {
+        deny.undo();
+        setStatus(beforeDeny.current);
+      }}
       onDecide={decide}
+      onClear={clear}
+      askingRemove={askingRemove}
+      onAskRemove={() => {
+        setAsking(false);
+        setAskingRemove((open) => !open);
+      }}
+      onCancelRemove={() => setAskingRemove(false)}
       onApply={() => onDecided?.('applied')}
+      editSlot={
+        // Only jobs the person saved from a page or added by hand; the button
+        // itself says when one is shared with someone else.
+        job.source_type === CAPTURED_ORIGIN ? (
+          <EditJobButton jobId={job.job_id} onSaved={() => setEdits((n) => n + 1)} />
+        ) : undefined
+      }
+      dream={dream}
+      onToggleDream={
+        job.company_id && onToggleDream
+          ? () => {
+              const companyId = job.company_id;
+              if (!companyId) return;
+              setError(null);
+              void onToggleDream(companyId).then((message) => {
+                if (message) setError(message);
+              });
+            }
+          : undefined
+      }
     />
   );
 }
@@ -124,16 +219,50 @@ export function DecisionCardView({
   status,
   pending,
   error,
+  askingWhy = false,
+  onDenyReason,
+  onCancelDeny,
+  denyWaiting = false,
+  deniedFor = null,
+  onUndoDeny,
   onDecide,
+  onClear,
+  askingRemove = false,
+  onAskRemove,
+  onCancelRemove,
   onApply,
+  dream = false,
+  onToggleDream,
+  editSlot,
 }: {
   job: FeedGroup;
   detail: JobDetail | null;
+  /** Edit details, for a job the person saved or added themselves. */
+  editSlot?: React.ReactNode;
+  /** The company is one of the person's dream companies. */
+  dream?: boolean;
+  /** Adds or removes the company. Absent where the job has no company record. */
+  onToggleDream?: () => void;
   candidate: CandidateProfile;
   status: FeedStatus;
   pending: boolean;
   error: string | null;
+  /** Deny was clicked: ask why before denying. */
+  askingWhy?: boolean;
+  /** Deny with this reason, or with none. */
+  onDenyReason?: (reason: DenyReason | null) => void;
+  onCancelDeny?: () => void;
+  /** A deny is waiting to be saved: show what was recorded, and Undo. */
+  denyWaiting?: boolean;
+  deniedFor?: DenyReason | null;
+  onUndoDeny?: () => void;
   onDecide: (action: DecisionAction, next: FeedStatus) => void;
+  /** Takes back a save ("Saved" clicked again) or an apply ("Remove from Applied"). */
+  onClear?: (from: 'save' | 'applied') => void;
+  /** "Applied" was clicked: ask before removing the job from Applied. */
+  askingRemove?: boolean;
+  onAskRemove?: () => void;
+  onCancelRemove?: () => void;
   onApply: () => void;
 }) {
   const track = useTrack();
@@ -158,6 +287,7 @@ export function DecisionCardView({
   ];
 
   const saved = status === 'save';
+  const applied = status === 'applied';
 
   return (
     <article
@@ -185,7 +315,27 @@ export function DecisionCardView({
               <b className="font-bold text-foreground">{job.company}</b>
               {job.variantCount > 1 ? ` · ${job.variantCount} listings` : null}
             </span>
+            {onToggleDream ? (
+              <button
+                type="button"
+                onClick={onToggleDream}
+                aria-pressed={dream}
+                aria-label={dream ? `Remove ${job.company} from dream companies` : `Add ${job.company} to dream companies`}
+                title={dream ? 'One of your dream companies' : 'Add to dream companies'}
+                className={cx(
+                  'inline-flex items-center gap-1 rounded-full border px-2 py-[1px] text-[11.5px] font-semibold transition duration-120',
+                  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground',
+                  dream
+                    ? 'border-accent bg-accent-soft text-accent-dark'
+                    : 'border-border text-muted hover:border-accent hover:text-accent-dark',
+                )}
+              >
+                <span aria-hidden="true">{dream ? '★' : '☆'}</span>
+                Dream company
+              </button>
+            ) : null}
           </p>
+          {editSlot ? <div className="mt-2 flex flex-wrap items-center gap-2">{editSlot}</div> : null}
         </div>
         {/* The score read with the checklist below, so the two always match.
             The feed's own copy can be from before this posting was read. */}
@@ -293,6 +443,20 @@ export function DecisionCardView({
       </p>
 
       <div className="fixed inset-x-0 bottom-0 z-10 flex flex-wrap items-center gap-2 border-t border-border bg-surface px-[18px] pb-[calc(10px+env(safe-area-inset-bottom))] pt-[10px] shadow-[0_-6px_20px_-12px_rgba(42,35,32,.3)] md:static md:mt-[22px] md:border-0 md:border-t md:px-0 md:pb-0 md:pt-[18px] md:shadow-none">
+        {askingRemove && onClear && onCancelRemove ? (
+          <RemoveAppliedAsk onRemove={() => onClear('applied')} onCancel={onCancelRemove} />
+        ) : null}
+        {askingWhy && onDenyReason && onCancelDeny ? (
+          <DenyReasonAsk onPick={onDenyReason} onSkip={() => onDenyReason(null)} onCancel={onCancelDeny} />
+        ) : null}
+        {denyWaiting && onUndoDeny ? (
+          <DenyUndo
+            reason={deniedFor}
+            onUndo={onUndoDeny}
+            dreamCompany={dream ? job.company : undefined}
+            onRemoveDream={dream ? onToggleDream : undefined}
+          />
+        ) : null}
         <a
           href={job.url}
           target="_blank"
@@ -310,27 +474,41 @@ export function DecisionCardView({
         >
           Apply ↗
         </a>
+        {applied && onAskRemove ? (
+          // An applied job can't be saved; this is where it leaves Applied.
+          <button
+            type="button"
+            disabled={pending}
+            aria-expanded={askingRemove}
+            onClick={onAskRemove}
+            className="min-h-[44px] flex-1 rounded-xl border border-accent bg-accent-soft px-4 py-[9px] text-[13.5px] font-semibold text-bad-ink transition duration-120 active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:opacity-50 md:min-h-0 md:flex-none"
+          >
+            Applied ✓
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={pending}
+            aria-pressed={saved}
+            onClick={() => (saved && onClear ? onClear('save') : onDecide('save', 'save'))}
+            className={cx(
+              'min-h-[44px] flex-1 rounded-xl border px-4 py-[9px] text-[13.5px] font-semibold transition duration-120 active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:opacity-50 md:min-h-0 md:flex-none',
+              saved
+                ? 'border-accent bg-accent-soft text-bad-ink'
+                : 'border-border bg-surface text-foreground hover:bg-background',
+            )}
+          >
+            {saved ? 'Saved' : 'Save'}
+          </button>
+        )}
         <button
           type="button"
-          disabled={pending}
-          aria-pressed={saved}
-          onClick={() => onDecide('save', saved ? 'pending' : 'save')}
-          className={cx(
-            'min-h-[44px] flex-1 rounded-xl border px-4 py-[9px] text-[13.5px] font-semibold transition duration-120 active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:opacity-50 md:min-h-0 md:flex-none',
-            saved
-              ? 'border-accent bg-accent-soft text-bad-ink'
-              : 'border-border bg-surface text-foreground hover:bg-background',
-          )}
-        >
-          {saved ? 'Saved' : 'Save'}
-        </button>
-        <button
-          type="button"
-          disabled={pending}
+          disabled={pending || status === 'deny'}
+          aria-expanded={askingWhy}
           onClick={() => onDecide('deny', 'deny')}
           className="min-h-[44px] flex-1 rounded-xl border border-danger/35 bg-transparent px-4 py-[9px] text-[13.5px] font-semibold text-danger transition duration-120 hover:bg-bad-bg active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:opacity-50 md:min-h-0 md:flex-none"
         >
-          Deny
+          {status === 'deny' ? 'Denied' : 'Deny'}
         </button>
         <span className="ml-auto hidden text-[12px] text-muted md:inline">
           <PostingLink url={job.url} jobId={job.job_id} score={job.score ?? 0} />

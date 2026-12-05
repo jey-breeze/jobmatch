@@ -557,6 +557,7 @@ export type Database = {
           last_checked_at: string | null;
           created_at: string;
           discovered_via: Database['public']['Enums']['company_discovery_source'] | null;
+          display_name: string | null;
         };
         Insert: {
           id?: string;
@@ -571,8 +572,27 @@ export type Database = {
           priority?: number;
           last_checked_at?: string | null;
           discovered_via?: Database['public']['Enums']['company_discovery_source'] | null;
+          display_name?: string | null;
         };
         Update: Partial<Database['public']['Tables']['companies']['Insert']>;
+        Relationships: [];
+      };
+      dream_companies: {
+        Row: {
+          id: string;
+          user_id: string;
+          company_id: string | null;
+          requested_name: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          company_id?: string | null;
+          requested_name?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database['public']['Tables']['dream_companies']['Insert']>;
         Relationships: [];
       };
       documents: {
@@ -767,12 +787,29 @@ export type Database = {
           scored_by: Database['public']['Enums']['score_source'] | null;
           scored_at: string | null;
           status: string | null;
-                  salary_period: Database['public']['Enums']['salary_period'] | null;
-};
+          salary_period: Database['public']['Enums']['salary_period'] | null;
+          company_id: string | null;
+        };
         Relationships: [];
       };
     };
     Functions: {
+      search_companies: {
+        Args: { q: string };
+        Returns: { id: string; name: string; open_jobs: number; has_board: boolean }[];
+      };
+      my_dream_companies: {
+        Args: Record<string, never>;
+        Returns: {
+          id: string;
+          company_id: string | null;
+          name: string;
+          requested_name: string | null;
+          open_jobs: number;
+          has_board: boolean;
+          created_at: string;
+        }[];
+      };
       delete_expired_events: {
         Args: { p_retention_days?: number };
         Returns: number;
@@ -904,7 +941,7 @@ export type Database = {
         | 'contract_only'
         | 'security_clearance'
         | 'unpaid_equity_only';
-      decision_action: 'approve' | 'deny' | 'save' | 'applied';
+      decision_action: 'approve' | 'deny' | 'save' | 'applied' | 'clear';
       job_source_type:
         | 'remotive'
         | 'remoteok'

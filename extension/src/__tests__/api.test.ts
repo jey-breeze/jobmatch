@@ -91,6 +91,16 @@ describe('saveJob and trackJob', () => {
     expect(JSON.parse(String(seen!.init?.body))).toEqual({ page: PAGE });
   });
 
+  it("sends the person's own fields with the page when there are any", async () => {
+    let body: unknown = null;
+    const fetchImpl = (async (_url: string, init?: RequestInit) => {
+      body = JSON.parse(String(init?.body));
+      return { ok: true, status: 200, headers: new Headers(), json: async () => SAVED } as Response;
+    }) as typeof fetch;
+    await saveJob(BASE, TOKEN, PAGE, fetchImpl, { title: 'Engagement Associate', company: 'Aleph' });
+    expect(body).toEqual({ page: PAGE, edits: { title: 'Engagement Associate', company: 'Aleph' } });
+  });
+
   it('turns failures into something the popup can act on', async () => {
     expect(await saveJob(BASE, TOKEN, PAGE, respond(401, { ok: false, error: 'auth' }))).toEqual({ kind: 'auth' });
     expect(

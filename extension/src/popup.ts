@@ -4,6 +4,7 @@ import {
   scoreBandOf,
   statusForChoice,
   type ApplicationProfileData,
+  type CaptureEdits,
   type CaptureSaved,
   type TrackChoice,
   type TrackerStage,
@@ -11,10 +12,23 @@ import {
 import { fetchMe, fetchProfile, saveJob, trackJob, withReference, type ApiError, type MeResult } from './api';
 import type { FillReport } from './autofill/fill';
 import { collectPage } from './collect';
+import { previewFromAts, readEmbeddedFrame } from './ats-preview';
+import {
+  corrected,
+  editsFrom,
+  emptyManual,
+  fieldsOf,
+  manualJob,
+  type JobFields,
+  type ManualFields,
+} from '../../src/lib/ext/job-edits';
+import { claimedUrl } from '../../src/lib/ingestion/capture-resolvers';
 import { showDropChip } from './dropchip';
-import { API_BASE, ONE_CLICK_CONNECT, PRIVACY_URL, SETTINGS_URL, connectUrl } from './config';
+import { API_BASE, CONNECT_IN_WINDOW, IN_SIDE_PANEL, PRIVACY_URL, SETTINGS_URL, connectUrl } from './config';
+import { MSG_CONNECT_WINDOW, type ConnectResponse } from '../../src/lib/ext/protocol';
+import { ANY_SITE, isScriptable } from './sites';
 import { recallSaved, rememberSaved } from './saved';
-import { clearToken, getToken, setToken } from './storage';
+import { clearToken, getToken, setToken, TOKEN_KEY } from './storage';
 import {
   DEFAULT_PREFS,
   fromBase64,
@@ -28,7 +42,7 @@ import {
 } from './tailor-jobs';
 
 /**
- * The toolbar popup: connect this browser to a Weavio account, read the job on
+ * The side panel (Chrome, Edge) or toolbar popup (Firefox): connect this browser to a Weavio account, read the job on
  * the current page, save it to Weavio (scored against the user's profile), put
  * it on the tracker as Saved or Applied, tailor a résumé to it as a PDF or Word
  * file (Pro; the background worker runs it, tailor-jobs.ts), fill the
@@ -38,12 +52,26 @@ import {
  * extension a token); pasting a token is the fallback. Rendered with plain DOM
  * calls and textContent (never innerHTML), so nothing from the API or the page
  * is parsed as HTML.
+ *
+ * The side panel stays open while the user moves between tabs, so it reads the
+ * page again whenever the tab in front of them changes or navigates (see "The
+ * side panel follows the page" below). It can read pages on the job sites in
+ * sites.ts, and on any other site once the user grants that from the panel.
+ * Reading stays in the browser; nothing is sent until Save, Tailor or Fill.
  */
 
 type Notice = { tone: 'error' | 'info'; text: string };
 
-/** What the popup read off the active tab. `raw` is what gets sent to Weavio. */
-type PageRead = { kind: 'reading' } | { kind: 'unreadable' } | { kind: 'read'; job: PageJob; raw: RawPage };
+/**
+ * What the panel read off the active tab. `raw` is what gets sent to Weavio,
+ * and only on Save. `no_access`: a site the extension hasn't been allowed to
+ * read (not one of the job sites, and the user hasn't allowed any site).
+ */
+type PageRead =
+  | { kind: 'reading' }
+  | { kind: 'unreadable' }
+  | { kind: 'no_access' }
+  | { kind: 'read'; job: PageJob; raw: RawPage };
 
 /** Saving the page's job to Weavio, then choosing its tracker stage. */
 type SaveState =
@@ -101,16 +129,44 @@ function openSettings() {
   void chrome.tabs.create({ url: SETTINGS_URL });
 }
 
+/** The popup closes itself after sending the user somewhere; the panel stays. */
+function closePopup() {
+  if (!IN_SIDE_PANEL) window.close();
+}
+
 /** Open a Weavio page in a new tab, next to the posting. */
 function openWeave(path: string) {
   void chrome.tabs.create({ url: `${API_BASE}${path}` });
-  window.close();
+  closePopup();
 }
 
 /** Open the Weavio connect page; it finishes the connection in that tab. */
 function openConnect() {
+  if (CONNECT_IN_WINDOW) {
+    // Firefox: the background script opens the sign-in window (this popup
+    // closes as it opens). Success shows up through the stored token; a
+    // failure is reported here if the popup is still open.
+    render({ kind: 'disconnected', notice: { tone: 'info', text: 'Finish connecting in the Weavio window.' } });
+    void (chrome.runtime.sendMessage({ type: MSG_CONNECT_WINDOW }) as Promise<ConnectResponse | undefined>).then(
+      (result) => {
+        if (result && !result.ok) {
+          render({
+            kind: 'disconnected',
+            notice: { tone: 'error', text: 'Weavio didn’t finish connecting. Try again, or paste a token instead.' },
+          });
+        }
+      },
+      (error: unknown) => {
+        render({
+          kind: 'disconnected',
+          notice: { tone: 'error', text: `Couldn’t open the Weavio window: ${error instanceof Error ? error.message : String(error)}` },
+        });
+      },
+    );
+    return;
+  }
   void chrome.tabs.create({ url: connectUrl(chrome.runtime.id) });
-  window.close();
+  closePopup();
 }
 
 /** What to tell the user for each failed connect, in their terms. */
@@ -177,14 +233,58 @@ function render(view: View) {
   app.replaceChildren(header(), body(view));
 }
 
-/** Read the job on the active tab. activeTab grants access because the user clicked the icon. */
+/** Whether the user has let the extension read pages on any site (side panel only). */
+let anySite = false;
+
+async function checkAnySite(): Promise<boolean> {
+  if (!IN_SIDE_PANEL) return false;
+  try {
+    anySite = await chrome.permissions.contains({ origins: [...ANY_SITE] });
+  } catch {
+    anySite = false;
+  }
+  return anySite;
+}
+
+/**
+ * Read the job on the active tab. The popup may because the user clicked the
+ * icon (activeTab). The panel may on the job sites in sites.ts, on any site
+ * once the user allowed it, and on the tab whose icon they clicked.
+ */
 async function readActivePage(): Promise<PageRead> {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (tab?.id === undefined) return { kind: 'unreadable' };
+    // Without the "tabs" permission, Chrome only tells the extension a tab's
+    // address when it may read that tab. No address: not allowed here, unless
+    // it already may read every site, in which case it's a browser page.
+    if (IN_SIDE_PANEL && tab.url === undefined) {
+      return (await checkAnySite()) ? { kind: 'unreadable' } : { kind: 'no_access' };
+    }
+    if (tab.url !== undefined && !isScriptable(tab.url)) return { kind: 'unreadable' };
     const [result] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: collectPage });
-    const raw = result?.result as RawPage | undefined;
-    return raw ? { kind: 'read', job: interpretPage(raw), raw } : { kind: 'unreadable' };
+    const collected = result?.result as RawPage | undefined;
+    if (!collected) return { kind: 'unreadable' };
+    // A job board embedded in the page (Greenhouse on an employer's careers
+    // site) holds the posting in its frame. Only that frame's address is kept,
+    // so Save reads the posting from the board; no other frame leaves the browser.
+    const atsUrl = claimedUrl(collected.url, collected.frames);
+    const frameUrl = atsUrl && atsUrl !== collected.url ? atsUrl : null;
+    const raw: RawPage = { ...collected, frames: frameUrl ? [frameUrl] : [] };
+    const read = interpretPage(raw);
+    if (frameUrl) {
+      const framed = await readEmbeddedFrame(tab.id, frameUrl);
+      if (framed) {
+        const job = interpretPage(framed);
+        return { kind: 'read', job: { ...job, url: raw.url, company: job.company ?? read.company }, raw };
+      }
+      return { kind: 'read', job: read, raw };
+    }
+    // Sites that draw the posting from their own data are previewed from it,
+    // as Save reads them. The company falls back to the page's reading,
+    // because the data doesn't always name one (the server asks then).
+    const ats = await previewFromAts(tab.id, raw.url);
+    return { kind: 'read', job: ats ? { ...ats, company: ats.company ?? read.company } : read, raw };
   } catch {
     // chrome:// pages, the Chrome Web Store, PDFs and the like refuse scripts.
     return { kind: 'unreadable' };
@@ -194,12 +294,34 @@ async function readActivePage(): Promise<PageRead> {
 /** Show the connected view, then fill in the page once it's read. */
 async function showConnected(email: string | null, name: string | null) {
   render({ kind: 'connected', email, name, page: { kind: 'reading' }, save: { kind: 'idle' }, fill: { kind: 'idle' } });
+  await refreshPage();
+}
+
+/** Counts reads, so a slow one that a newer one overtook is dropped. */
+let readSeq = 0;
+
+/**
+ * Read the page in front of the user again and reset what the panel shows for
+ * it: the save, the fill, and the tailor all belong to the page.
+ */
+async function refreshPage() {
+  if (current.kind !== 'connected') return;
+  const seq = ++readSeq;
+  placeNotice = null;
+  tailorFor = null;
+  corrections = null;
+  // A job being added by hand survives: the person may switch tabs to copy
+  // its description. Corrections belong to the page they were made on.
+  if (draft?.mode === 'edit') draft = null;
+  render({ ...current, page: { kind: 'reading' }, save: { kind: 'idle' }, fill: { kind: 'idle' } });
+  await checkAnySite();
   const page = await readActivePage();
   // Saved from this page earlier this session: show that, not a Save button.
   const earlier = page.kind === 'read' ? await recallSaved(page.raw.url) : null;
+  // Only update if nothing else (a newer read, Disconnect) changed the view meanwhile.
+  if (seq !== readSeq || current.kind !== 'connected') return;
   const save: SaveState = earlier ? { kind: 'saved', saved: earlier, tracking: null } : { kind: 'idle' };
-  // Only update if nothing else (e.g. Disconnect) changed the view meanwhile.
-  if (current.kind === 'connected') render({ ...current, page, save });
+  render({ ...current, page, save });
   if (earlier) await watchTailor(earlier.jobId);
 }
 
@@ -217,7 +339,7 @@ async function apiFailure(error: ApiError): Promise<Notice | null> {
         kind: 'disconnected',
         notice: {
           tone: 'error',
-          text: 'This browser was disconnected. Its token was revoked or is no longer valid. Connect again to keep saving jobs.',
+          text: 'This browser was disconnected from your Weavio account. Connect again to keep saving jobs.',
         },
       });
       return null;
@@ -239,7 +361,7 @@ async function saveCurrent() {
     return;
   }
   setSave({ kind: 'saving' });
-  const result = await saveJob(API_BASE, token, raw);
+  const result = await saveJob(API_BASE, token, raw, undefined, corrections);
   if (result.kind === 'ok') {
     await rememberSaved(raw.url, result.saved);
     setSave({ kind: 'saved', saved: result.saved, tracking: null });
@@ -286,17 +408,27 @@ function pageCard(page: PageRead): HTMLElement {
     return h(
       'div',
       { class: 'card' },
-      h('p', { class: 'muted small' }, 'Weavio can’t read this page. Open a job posting and click the icon again.'),
+      h(
+        'p',
+        { class: 'muted small' },
+        IN_SIDE_PANEL
+          ? 'Weavio can’t read this page. Open a job posting and it shows up here.'
+          : 'Weavio can’t read this page. Open a job posting and click the icon again.',
+      ),
     );
   }
+  if (page.kind === 'no_access') return accessCard();
 
-  const { job } = page;
+  const job = corrected(page.job, corrections);
+  const edit = button(job.looksLikeJob ? 'Edit' : 'It’s a job: fix the details', () => startEdit(page.job), 'link');
+  edit.classList.add('btn-inline');
   if (!job.looksLikeJob) {
     return h(
       'div',
       { class: 'card' },
       h('p', { class: 'card-title' }, job.title ?? 'This page'),
       h('p', { class: 'muted small' }, 'This doesn’t look like a job posting.'),
+      edit,
     );
   }
 
@@ -304,15 +436,165 @@ function pageCard(page: PageRead): HTMLElement {
   return h(
     'div',
     { class: 'card' },
-    h('p', { class: 'card-title' }, job.title ?? 'Untitled job'),
+    h('div', { class: 'card-head' }, h('p', { class: 'card-title' }, job.title ?? 'Untitled job'), edit),
     meta ? h('p', { class: 'muted small' }, meta) : null,
     job.description ? h('p', { class: 'excerpt' }, excerpt(job.description)) : null,
     h(
       'p',
       { class: 'tag' },
-      job.source === 'structured' ? 'Read from the posting’s job data' : 'Read from the page text',
+      corrections
+        ? 'Edited by you'
+        : job.source === 'structured'
+          ? 'Read from the posting’s job data'
+          : 'Read from the page text',
     ),
   );
+}
+
+/**
+ * The person's corrections to what the panel read (title, employer,
+ * location), sent with Save. Cleared when the panel reads another page.
+ */
+let corrections: CaptureEdits | null = null;
+
+/** A form being filled in: correcting the reading, or adding a job by hand. */
+type Draft =
+  | { mode: 'edit'; read: PageJob; fields: JobFields }
+  | { mode: 'manual'; fields: ManualFields; busy: boolean; error: string | null };
+let draft: Draft | null = null;
+
+function startEdit(read: PageJob) {
+  draft = { mode: 'edit', read, fields: fieldsOf(corrected(read, corrections)) };
+  if (current.kind === 'connected') render(current);
+}
+
+function finishEdit() {
+  if (draft?.mode !== 'edit') return;
+  corrections = editsFrom(draft.read, draft.fields);
+  draft = null;
+  if (current.kind === 'connected') render(current);
+}
+
+function cancelDraft() {
+  draft = null;
+  if (current.kind === 'connected') render(current);
+}
+
+/** A labeled text field bound to one key of a draft's fields; typing doesn't re-render. */
+function field<T extends object>(
+  fields: T,
+  key: keyof T & string,
+  label: string,
+  opts: { multiline?: boolean; placeholder?: string; required?: boolean; type?: string } = {},
+): HTMLElement {
+  const id = `field-${key}`;
+  const input = h(opts.multiline ? 'textarea' : 'input', {
+    id,
+    ...(opts.multiline ? { rows: '5' } : { type: opts.type ?? 'text' }),
+    ...(opts.placeholder ? { placeholder: opts.placeholder } : {}),
+    ...(opts.required ? { required: '' } : {}),
+    autocomplete: 'off',
+  }) as HTMLInputElement | HTMLTextAreaElement;
+  input.value = String(fields[key] ?? '');
+  input.addEventListener('input', () => {
+    (fields as Record<string, unknown>)[key] = input.value;
+  });
+  return h('div', { class: 'field' }, h('label', { class: 'label', for: id }, label), input);
+}
+
+function editForm(d: Extract<Draft, { mode: 'edit' }>): HTMLElement {
+  const form = h(
+    'form',
+    { class: 'form', 'aria-label': 'Fix the job’s details' },
+    field(d.fields, 'title', 'Job title', { required: true }),
+    field(d.fields, 'company', 'Company', { required: true }),
+    field(d.fields, 'location', 'Location', { placeholder: 'City, region, or Remote' }),
+    field(d.fields, 'salary', 'Salary (optional)', { placeholder: '$120,000 – $150,000, or $40/hr' }),
+    field(d.fields, 'description', 'Description', {
+      multiline: true,
+      placeholder: 'Paste the job description for a better match score.',
+    }),
+    h('p', { class: 'muted small' }, 'Weavio saves the job with these details.'),
+    h('div', { class: 'row' }, button('Done', finishEdit, 'secondary'), button('Cancel', cancelDraft, 'link')),
+  );
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    finishEdit();
+  });
+  return form;
+}
+
+function startManual(page: PageRead) {
+  draft = { mode: 'manual', fields: emptyManual(page.kind === 'read' ? page.raw.url : null), busy: false, error: null };
+  if (current.kind === 'connected') render(current);
+}
+
+function manualForm(d: Extract<Draft, { mode: 'manual' }>): HTMLElement {
+  const form = h(
+    'form',
+    { class: 'form', 'aria-label': 'Add a job by hand' },
+    h('p', { class: 'muted small' }, 'For a job Weavio can’t read, or one you heard about somewhere else.'),
+    field(d.fields, 'title', 'Job title', { required: true }),
+    field(d.fields, 'company', 'Company', { required: true }),
+    field(d.fields, 'location', 'Location', { placeholder: 'City, region, or Remote' }),
+    field(d.fields, 'url', 'Link to the posting', { type: 'url', placeholder: 'https://', required: true }),
+    field(d.fields, 'salary', 'Salary (optional)', { placeholder: '$120,000 – $150,000, or $40/hr' }),
+    field(d.fields, 'description', 'Description (optional)', {
+      multiline: true,
+      placeholder: 'Paste the job description for a better match score.',
+    }),
+    d.error ? notice({ tone: 'error', text: d.error }) : null,
+    h(
+      'div',
+      { class: 'row row-fill' },
+      button(d.busy ? 'Saving…' : 'Save to Weavio', () => void saveManual(), 'primary', d.busy),
+      button('Cancel', cancelDraft, 'link'),
+    ),
+  );
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    void saveManual();
+  });
+  return form;
+}
+
+async function saveManual() {
+  if (current.kind !== 'connected' || draft?.mode !== 'manual' || draft.busy) return;
+  const d = draft;
+  const check = manualJob(d.fields);
+  if (!check.ok) {
+    d.error = check.message;
+    render(current);
+    return;
+  }
+  const token = await getToken();
+  if (!token) {
+    render({ kind: 'disconnected' });
+    return;
+  }
+  d.busy = true;
+  d.error = null;
+  render(current);
+  const result = await saveJob(API_BASE, token, check.raw, undefined, check.edits);
+  if (draft !== d || current.kind !== 'connected') return;
+  if (result.kind === 'ok') {
+    draft = null;
+    await rememberSaved(check.raw.url, result.saved);
+    if (current.kind !== 'connected') return;
+    // The added job takes the page's place, with its tracker choice and tailoring.
+    render({
+      ...current,
+      page: { kind: 'read', job: check.job, raw: check.raw },
+      save: { kind: 'saved', saved: result.saved, tracking: null },
+    });
+    await watchTailor(result.saved.jobId);
+    return;
+  }
+  d.busy = false;
+  const n = await apiFailure(result);
+  if (!n) return;
+  d.error = n.text;
+  if (current.kind === 'connected') render(current);
 }
 
 const STAGE_LABEL: Record<TrackerStage, string> = {
@@ -358,7 +640,7 @@ function saveControls(page: PageRead, save: SaveState): HTMLElement | null {
 
   if (save.kind === 'idle' || save.kind === 'failed' || save.kind === 'saving') {
     const busy = save.kind === 'saving';
-    const likely = page.job.looksLikeJob;
+    const likely = corrected(page.job, corrections).looksLikeJob;
     return h(
       'div',
       { class: 'stack' },
@@ -403,6 +685,104 @@ function saveControls(page: PageRead, save: SaveState): HTMLElement | null {
       stage ? button('View tracker', () => openWeave('/tracker'), 'link') : null,
     ),
   );
+}
+
+// ---------------------------------------------------------------- reading other sites
+
+/** Set when the user turns down the "any site" request, until the page changes. */
+let accessDeclined = false;
+
+/**
+ * Ask to read job pages on any site. Must run straight from the click: Chrome
+ * only shows the permission prompt during a user gesture, so nothing is
+ * awaited before the request.
+ */
+function requestAnySite() {
+  chrome.permissions
+    .request({ origins: [...ANY_SITE] })
+    .then((granted) => {
+      // A grant fires permissions.onAdded, which reads the page again.
+      if (!granted) {
+        accessDeclined = true;
+        rerender();
+      }
+    })
+    .catch((error: unknown) => {
+      console.warn('[weave] permission request', error);
+      accessDeclined = true;
+      rerender();
+    });
+}
+
+/** Take back the "any site" permission; the job sites keep working. */
+function revokeAnySite() {
+  chrome.permissions
+    .remove({ origins: [...ANY_SITE] })
+    .catch((error: unknown) => console.warn('[weave] permission remove', error));
+}
+
+/** A site Weavio may not read yet: what that means, and the one-time way to allow it. */
+function accessCard(): HTMLElement {
+  return h(
+    'div',
+    { class: 'card stack' },
+    h('p', { class: 'card-title' }, 'Weavio can’t read this site yet'),
+    h(
+      'p',
+      { class: 'muted small' },
+      'Weavio reads postings on the main job sites by itself. To use it on company career pages and other sites, let it read the page you’re on while this panel is open. Nothing is sent to Weavio until you press Save.',
+    ),
+    accessDeclined
+      ? notice({ tone: 'info', text: 'No problem. Weavio still works on the main job sites, such as Greenhouse, Lever, Workday and LinkedIn.' })
+      : null,
+    button('Let Weavio read job pages on any site', requestAnySite),
+  );
+}
+
+// ---------------------------------------------------------------- the side panel follows the page
+
+/** The window this panel belongs to; each window has its own panel. */
+let panelWindowId: number | undefined;
+let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Read the page again shortly. The wait lets a page that fills in after its
+ * address changes (LinkedIn's job list, for one) finish before it's read, and
+ * folds a burst of events into one read.
+ */
+function scheduleRefresh() {
+  if (refreshTimer !== undefined) clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => {
+    refreshTimer = undefined;
+    accessDeclined = false;
+    void refreshPage();
+  }, 400);
+}
+
+function followThePage() {
+  void chrome.windows.getCurrent().then((w) => {
+    panelWindowId = w.id;
+  });
+  chrome.tabs.onActivated.addListener((info) => {
+    if (info.windowId === panelWindowId) scheduleRefresh();
+  });
+  chrome.tabs.onUpdated.addListener((_tabId, change, tab) => {
+    if (!tab.active || tab.windowId !== panelWindowId) return;
+    if (!change.url && change.status !== 'complete') return;
+    // A finished load of the page already on screen (a reload, a late frame)
+    // isn't a new page; reading it again would wipe a save or fill in progress.
+    if (!change.url && current.kind === 'connected' && current.page.kind === 'read' && current.page.raw.url === tab.url) return;
+    scheduleRefresh();
+  });
+  chrome.permissions.onAdded.addListener(() => scheduleRefresh());
+  chrome.permissions.onRemoved.addListener(() => scheduleRefresh());
+  // One-click connect finishes in the Weavio tab while the panel stays open:
+  // the background worker stores the token, and the panel picks it up here.
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes[TOKEN_KEY]) return;
+    const connectedNow = typeof changes[TOKEN_KEY].newValue === 'string';
+    if (connectedNow && current.kind !== 'connected') void boot();
+  });
 }
 
 // ---------------------------------------------------------------- tailoring
@@ -474,7 +854,7 @@ async function placeOnPage(job: Extract<TailorJob, { status: 'done' }>) {
       func: showDropChip,
       args: [{ data: job.data, filename: job.filename, mime: job.mime, attachNow: true }],
     });
-    window.close();
+    closePopup();
   } catch (error) {
     console.warn('[weave] could not place the résumé on the page', error);
     placeNotice = { tone: 'error', text: 'Weavio can’t reach this page. Download the file and upload it on the site instead.' };
@@ -564,7 +944,9 @@ function tailorSection(saved: CaptureSaved): HTMLElement {
       ? h(
           'p',
           { class: 'muted small center', role: 'status' },
-          'About a minute. You can close this popup; it keeps going, and the file is here when you reopen it.',
+          IN_SIDE_PANEL
+            ? 'About a minute. It keeps going if you close this panel, and the file is here when you come back to this job.'
+            : 'About a minute. You can close this popup; it keeps going, and the file is here when you reopen it.',
         )
       : null,
   );
@@ -585,8 +967,8 @@ function runFill(profile: ApplicationProfileData) {
 
 /**
  * Fill the application form on the active tab. The filler is injected only
- * now, on the user's click (activeTab), and fills empty fields it is sure of;
- * it never submits. The popup stays open to show what it filled.
+ * now, on the user's click, and fills empty fields it is sure of; it never
+ * submits. The panel or popup stays open to show what it filled.
  */
 async function fillCurrent() {
   if (current.kind !== 'connected') return;
@@ -689,6 +1071,16 @@ function privacyLink(): HTMLElement {
   return link;
 }
 
+/** The page's job and its Save, or a form in their place. */
+function onThisPage(view: Extract<View, { kind: 'connected' }>): Child[] {
+  if (draft?.mode === 'manual') return [manualForm(draft)];
+  if (view.save.kind === 'saved') return [savedCard(view.save), saveControls(view.page, view.save)];
+  if (draft?.mode === 'edit' && view.page.kind === 'read') return [editForm(draft)];
+  const add = button('Add a job by hand', () => startManual(view.page), 'link');
+  add.classList.add('btn-inline');
+  return [pageCard(view.page), saveControls(view.page, view.save), view.page.kind === 'reading' ? null : add];
+}
+
 function body(view: View): HTMLElement {
   switch (view.kind) {
     case 'checking':
@@ -706,13 +1098,21 @@ function body(view: View): HTMLElement {
           'Connected as ',
           h('b', { class: 'who' }, who),
         ),
-        h('p', { class: 'section-label' }, 'On this page'),
-        view.save.kind === 'saved' ? savedCard(view.save) : pageCard(view.page),
-        saveControls(view.page, view.save),
-        view.save.kind === 'saved' ? tailorSection(view.save.saved) : null,
-        view.page.kind === 'read' ? fillSection(view.fill) : null,
-        button('Disconnect this browser', () => void disconnect(), 'link'),
-        privacyLink(),
+        h(
+          'div',
+          { class: 'group' },
+          h('p', { class: 'section-label' }, draft?.mode === 'manual' ? 'Add a job' : 'On this page'),
+          ...onThisPage(view),
+        ),
+        view.save.kind === 'saved' ? h('div', { class: 'group' }, tailorSection(view.save.saved)) : null,
+        view.page.kind === 'read' ? h('div', { class: 'group' }, fillSection(view.fill)) : null,
+        h(
+          'footer',
+          { class: 'footer' },
+          button('Disconnect this browser', () => void disconnect(), 'link'),
+          anySite ? button('Stop reading other sites', revokeAnySite, 'link') : null,
+          privacyLink(),
+        ),
       );
     }
 
@@ -730,8 +1130,11 @@ function body(view: View): HTMLElement {
       );
 
     case 'disconnected':
-      // Firefox has no one-click connect; its popup opens on the paste form.
-      if (!view.paste && ONE_CLICK_CONNECT) {
+      // One click everywhere. Chrome and Edge never show the paste form:
+      // "token" means nothing to someone who just wants to save jobs. Firefox
+      // keeps it as a fallback behind a small link, since its connect runs in
+      // a separate window that can fail in ways Chrome's can't.
+      if (!view.paste) {
         return h(
           'section',
           { class: 'body' },
@@ -739,14 +1142,18 @@ function body(view: View): HTMLElement {
           h(
             'p',
             { class: 'muted small' },
-            'Save jobs to Weavio from any job site. Connecting opens Weavio in a new tab. If you’re signed in, it takes one click.',
+            CONNECT_IN_WINDOW
+              ? 'Save jobs to Weavio from any job site. Connecting opens a Weavio window. If you’re signed in, it takes one click.'
+              : 'Save jobs to Weavio from any job site. Connecting opens Weavio in a new tab. If you’re signed in, it takes one click.',
           ),
           notice(view.notice),
           h(
             'div',
             { class: 'stack' },
             button('Connect with Weavio', openConnect),
-            button('Paste a token instead', () => render({ kind: 'disconnected', paste: true }), 'link'),
+            CONNECT_IN_WINDOW
+              ? button('Trouble connecting? Paste a token instead', () => render({ kind: 'disconnected', paste: true }), 'link')
+              : null,
           ),
           privacyLink(),
         );
@@ -776,9 +1183,7 @@ function body(view: View): HTMLElement {
         h(
           'p',
           { class: 'muted small', id: 'token-help' },
-          ONE_CLICK_CONNECT
-            ? 'Create one in Weavio under Settings → Extension. Each browser gets its own, and you can revoke it any time.'
-            : 'Get a token from Weavio (Settings → Extension), then paste it here. Each browser gets its own, and you can revoke it any time.',
+          'Get a token from Weavio (Settings → Extension), then paste it here. Each browser gets its own, and you can revoke it any time.',
         ),
         h('label', { class: 'label', for: 'token' }, 'Extension token'),
         input,
@@ -789,7 +1194,7 @@ function body(view: View): HTMLElement {
           button(busy ? 'Connecting…' : 'Connect', () => void connect(input.value), 'primary', busy),
           button('Get a token', openSettings, 'link'),
         ),
-        busy || !ONE_CLICK_CONNECT ? null : button('← Back to one-click connect', () => render({ kind: 'disconnected' }), 'link'),
+        busy ? null : button('← Back to one-click connect', () => render({ kind: 'disconnected' }), 'link'),
       );
     }
   }
@@ -817,13 +1222,14 @@ async function disconnect() {
     kind: 'disconnected',
     notice: {
       tone: 'info',
-      text: 'Disconnected this browser. To stop the token working anywhere, revoke it in Weavio settings.',
+      text: 'Disconnected. To remove this browser from your Weavio account too, go to Settings → Extension.',
     },
   });
 }
 
 /** On open: verify a stored token, so a revoked one is caught immediately. */
 async function boot() {
+  if (IN_SIDE_PANEL) document.documentElement.classList.add('panel');
   await loadPrefs();
   const token = await getToken();
   if (!token) {
@@ -841,7 +1247,7 @@ async function boot() {
       kind: 'disconnected',
       notice: {
         tone: 'error',
-        text: 'This browser was disconnected. Its token was revoked or is no longer valid. Connect again to reconnect.',
+        text: 'This browser was disconnected from your Weavio account. Connect again to keep saving jobs.',
       },
     });
   } else {
@@ -850,4 +1256,5 @@ async function boot() {
   }
 }
 
+if (IN_SIDE_PANEL) followThePage();
 void boot();

@@ -464,7 +464,82 @@ export function titleFit(
   for (const w of workWords) if (known.has(w)) covered++;
   const precision = covered / workWords.size;
 
-  return clamp01(recall * (0.5 + 0.5 * precision));
+  const fit = clamp01(recall * (0.5 + 0.5 * precision));
+  return fit * departmentFactor(jobTitle, [...targetTitles, ...resumeTitles]);
+}
+
+/**
+ * Departments a title can put in front of a role: "People Operations
+ * Coordinator" is an HR job, not an operations job, for someone who has never
+ * worked in HR. Each group is one department; its words are synonyms, so a
+ * candidate whose titles say "HR" isn't marked down for "People".
+ *
+ * Deliberately short. Words like data, engineering, customer, client, product
+ * and design name who a job serves more often than what it is, and including
+ * them hurt real matches when this was measured on live accounts (2026-11-13:
+ * "Customer Success Manager (Pharmacy)" fell from rank 13 to 153 for a
+ * customer success candidate under a long list). Clinical words (clinical,
+ * medical, nursing) are left out for the same reason: in "Licensed Clinical
+ * Social Worker" they name the specialty of a social worker's own field.
+ */
+export const DEPARTMENT_GROUPS: Readonly<Record<string, readonly string[]>> = {
+  people: ['people', 'hr', 'human', 'personnel', 'payroll', 'benefits', 'compensation'],
+  talent: ['talent', 'recruiting', 'recruiter', 'recruitment'],
+  marketing: ['marketing'],
+  sales: ['sales'],
+  media: ['media'],
+  legal: ['legal', 'paralegal'],
+  finance: ['finance', 'financial', 'accounting', 'payable', 'receivable', 'tax', 'treasury', 'audit'],
+  event: ['event', 'events', 'conference'],
+  retail: ['retail'],
+};
+
+/** Title fit is multiplied by this for each department the candidate doesn't know. */
+export const UNKNOWN_DEPARTMENT_FACTOR = 0.6;
+
+const DEPARTMENT_OF = new Map<string, string>(
+  Object.entries(DEPARTMENT_GROUPS).flatMap(([group, words]) => words.map((w) => [w, group] as const)),
+);
+
+function departmentsIn(tokens: Iterable<string>): Set<string> {
+  const groups = new Set<string>();
+  for (const t of tokens) {
+    const group = DEPARTMENT_OF.get(t);
+    if (group) groups.add(group);
+  }
+  return groups;
+}
+
+/**
+ * The part of a title that says what the job is: the text before the first
+ * comma, " - ", "(" or ":". "Program Manager, People Operations" is a program
+ * manager job that happens to sit in People; only "Program Manager" is read.
+ * A bracket at the very start ("(Junior) Sales Operations Manager") is skipped
+ * so the head isn't empty.
+ */
+export function titleHead(title: string): string {
+  const rest = title.replace(/^\s*\([^)]*\)\s*/, '');
+  return rest.split(/,| - | – |\(|:/)[0] ?? rest;
+}
+
+/**
+ * How much a department named at the head of a job title costs it, for a
+ * candidate whose own titles (targets and résumé) never name that department.
+ * 1 when nothing applies. Three guards keep it narrow:
+ * - a department counts as known if any of its words is in the candidate's
+ *   titles;
+ * - only the head of the job title is read (see titleHead);
+ * - no penalty at all when the job title also names a department the
+ *   candidate knows, so "Event Marketing Specialist" is fine for a marketer.
+ */
+export function departmentFactor(jobTitle: string, candidateTitles: readonly string[]): number {
+  if (candidateTitles.length === 0) return 1;
+  const known = departmentsIn(candidateTitles.flatMap((t) => tokenize(t)));
+  const inTitle = departmentsIn(tokenize(jobTitle));
+  for (const group of inTitle) if (known.has(group)) return 1;
+  let unknown = 0;
+  for (const group of departmentsIn(tokenize(titleHead(jobTitle)))) if (!known.has(group)) unknown++;
+  return UNKNOWN_DEPARTMENT_FACTOR ** unknown;
 }
 
 // ---------------------------------------------------------------- location
@@ -677,6 +752,15 @@ export function extractFeatures(
  * Namespaced tokens the learning layer keeps per-token affinities for.
  * Namespacing prevents a company called "Staff" colliding with the title token.
  */
+/**
+ * The title tokens (`title:<word>`) for the words in these target titles: the
+ * words the user said they want. Learning never holds these against them
+ * (learning.ts, and tokenBonusFor in heuristic.ts).
+ */
+export function wantedTitleWords(targetTitles: readonly string[]): Set<string> {
+  return new Set(targetTitles.flatMap((t) => tokenize(t)).map((w) => `title:${w}`));
+}
+
 export function learningTokens(job: ScorableJob): string[] {
   const tokens = new Set<string>();
   for (const t of tokenize(job.title).slice(0, 8)) tokens.add(`title:${t}`);

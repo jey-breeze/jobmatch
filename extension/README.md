@@ -25,6 +25,15 @@ preview URL. The build writes a ready-to-load extension to `extension/dist/`.
 After rebuilding, click the reload arrow on the Weavio card in
 `chrome://extensions`.
 
+**The side panel.** In Chrome and Edge the toolbar icon opens Weavio in the
+browser's side panel rather than a popup (`background.ts` sets that). The panel
+stays open across tabs and reads the page in front of you when the tab changes
+or navigates: on the job sites in `src/sites.ts` from install, and on any other
+site after **Let Weavio read job pages on any site** in the panel (an optional
+permission; **Stop reading other sites** in its footer takes it back). Reading
+stays in the browser until you press Save. Firefox keeps the popup. Where this
+README says "the popup", the panel behaves the same way unless noted.
+
 ## Load it in Edge or Firefox
 
 **Edge** runs the Chrome build as is: `edge://extensions`, turn on
@@ -39,22 +48,30 @@ npm run build:firefox   # -> extension/dist-firefox
 
 Open `about:debugging#/runtime/this-firefox`, **Load Temporary Add-on…**, and
 choose `extension/dist-firefox/manifest.json`. It stays until Firefox
-restarts. Firefox doesn't let a web page message an extension, so there's no
-one-click connect: the popup opens on **Paste a token**, with **Get a token**
-opening Settings → Extension in Weavio.
+restarts. A temporary add-on keeps the same id (`GECKO_ID` in `build.mjs`), so
+one-click connect works with it too.
 
 ## Connect it to your account
 
 **One click (Chrome, Edge, Brave):** click the Weavio toolbar icon, then
 **Connect with Weavio**. A Weavio tab opens; if you're signed in, click
 **Connect this browser**. Weavio creates a token and hands it straight to the
-extension — nothing to copy.
+extension, so there is nothing to copy.
 
-**Paste a token (any browser, including Firefox):** in Weavio go to
-**Settings → Extension**, create a token, copy it, then in the popup choose
-**Paste a token instead**.
+**One click (Firefox):** the same button, but Firefox doesn't let a web page
+message an add-on, so the background script opens the connect page in
+Firefox's sign-in window (`identity.launchWebAuthFlow`) with the add-on's own
+redirect address. After **Connect this browser**, the page sends the window to
+that address with the token in the fragment; Firefox hands it to the add-on,
+which verifies it and keeps it (`src/connect-window.ts`). Weavio accepts only
+its own add-on's address (`src/lib/ext/firefox-redirect.ts`).
 
-Either way the popup then says **Connected** with your email. Revoking the
+**Paste a token (Firefox fallback):** "Trouble connecting? Paste a token
+instead" in the popup, with a token from **Settings → Extension** (the form
+shows only in Firefox). Chrome and Edge don't offer this: one click covers
+them, and "token" means nothing to someone who just wants to save jobs.
+
+Either way the panel then says **Connected** with your email. Revoking the
 token in Settings disconnects that browser the next time the popup opens.
 
 ### How one-click connect stays safe
@@ -168,7 +185,7 @@ reading or sending something new.
   tracker changes, 600 reads (`src/lib/ext/route.ts`). Over the limit, Weavio
   answers 429 with a message saying when to try again, which the popup shows.
 
-## Preview the popup without Chrome
+## Preview the popup and panel without Chrome
 
 ```bash
 npm run build:dev
@@ -193,6 +210,11 @@ With `s=connected`, two more parameters pick the rest of the flow:
   for **Fill in my details** (the last three must stay empty, and so must the
   email that's already typed in).
 - `profile=set | none`: whether the user has saved application details.
+- `panel=1`: show it edge to edge, as the side panel. Then `page=blocked` is a
+  site the panel may not read yet (its access card), `grant=no` turns down the
+  permission request, and `anysite=1` starts with it already granted. Tab
+  events can be played from the console with `__tabActivated({ windowId: 1 })`
+  and `__tabUpdated(1, { url }, { active: true, windowId: 1, url })`.
 
 ## Publishing
 

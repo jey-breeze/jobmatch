@@ -102,7 +102,7 @@ export function SessionView({
   }, [sessionId, onComplete]);
 
   const fallbackToText = useCallback(
-    (reason: 'mic_denied' | 'stt_failed' | 'tts_failed' | 'voice_unavailable' | 'user_choice') => {
+    (reason: 'mic_denied' | 'stt_failed' | 'tts_failed' | 'voice_unavailable' | 'voice_limit' | 'user_choice') => {
       track('coach_voice_fallback_to_text', { session_id: sessionId, reason });
       submittingRef.current = false;
       setSubmitting(false);
@@ -164,6 +164,11 @@ export function SessionView({
         URL.revokeObjectURL(blobUrl);
         if (res.error === 'voice_unavailable') return fallbackToText('voice_unavailable');
         if (res.error === 'stt_failed') return fallbackToText('stt_failed');
+        if (res.error === 'voice_limit') {
+          fallbackToText('voice_limit');
+          setError("You've used today's spoken answers. Keep going by typing; speaking comes back tomorrow.");
+          return;
+        }
         // A validation error (empty, too long, bad format): stay in voice and
         // let them record again. recState stays 'stopped', which shows the
         // "Tap to answer" button.

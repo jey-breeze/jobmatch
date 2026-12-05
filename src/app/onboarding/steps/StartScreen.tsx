@@ -11,15 +11,18 @@ import {
   PrimaryButton,
   ScreenBody,
   ScreenTitle,
-  TextLink,
 } from '../components/chrome';
 
 /**
  * Screen 01 — Start. "Let's not make you type your own résumé."
  *
- * The flow's first hard rule: résumé or LinkedIn first, then confirmation.
- * Nothing here asks the user to type what we can extract, so the only inputs
- * are a file and a URL, and Continue stays disabled until one exists.
+ * A résumé is the fastest way in (it fills the next screen for you), so it
+ * leads: a file, or pasted text, and Continue waits for one of them. Not
+ * having one to hand is an equal choice, not a footnote: until 2026-11-25 it
+ * was a small text link, and every signup that stalled in onboarding stopped
+ * on this screen without a résumé. "Answer a few questions instead" goes to
+ * screen 03 empty, and Home and the feed ask for the résumé later
+ * (AddResumeCard).
  *
  * The panel has no count yet — there is nothing to count until we've parsed
  * something — so it shows the em-dash placeholder and the index size instead.
@@ -55,7 +58,7 @@ export function StartScreen({
           <ScreenTitle size={40}>Let&rsquo;s not make you type your own r&eacute;sum&eacute;.</ScreenTitle>
           <ScreenBody>
             Drop the file and we&rsquo;ll pull out your titles, seniority, industries and location.
-            You confirm what we got — that&rsquo;s the whole first step.
+            You confirm what we got, and that&rsquo;s the whole first step.
           </ScreenBody>
         </div>
 
@@ -104,13 +107,25 @@ export function StartScreen({
           </button>
         </div>
 
-        {/* Mobile keeps the escape hatch inline; the sticky bar owns Continue. */}
-        <div className="mt-6 md:hidden">
-          <TextLink onClick={onTypeItMyself}>I&rsquo;d rather type it myself</TextLink>
+        {/* The other way in, as big as the paste box above it: on a phone, or
+            with no résumé to hand, this is the path, not a fallback. */}
+        <div className="mt-6 pt-5" style={{ borderTop: '1px solid var(--wv-line)' }}>
+          <button
+            type="button"
+            onClick={onTypeItMyself}
+            className="block w-full rounded-xl bg-[var(--wv-surface)] px-4 py-[13px] text-left transition-colors duration-150 hover:border-[var(--wv-accent-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--wv-accent-strong)]"
+            style={{ border: '1px solid var(--wv-line-strong)' }}
+          >
+            <span className="block text-[15px] font-semibold text-[var(--wv-ink)]">
+              No r&eacute;sum&eacute; handy? Answer a few questions instead
+            </span>
+            <span className="mt-[2px] block text-[13px] leading-[1.5] text-[var(--wv-muted)]">
+              About two minutes. Add your r&eacute;sum&eacute; any time after for sharper matches.
+            </span>
+          </button>
         </div>
 
         <FooterRow>
-          <TextLink onClick={onTypeItMyself}>I&rsquo;d rather type it myself</TextLink>
           <PrimaryButton className="ml-auto" disabled={!hasInput} onClick={submit}>
             Continue
           </PrimaryButton>

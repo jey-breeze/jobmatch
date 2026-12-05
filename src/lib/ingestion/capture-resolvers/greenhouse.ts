@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { htmlToText, MAX_DESCRIPTION_CHARS, type PageJob } from '@/lib/ext/page-job';
 import { isSafeSegment, sameSiteUrl, type CaptureResolver } from './resolver';
 
@@ -15,20 +15,21 @@ import { isSafeSegment, sameSiteUrl, type CaptureResolver } from './resolver';
  *   { title, company_name, location: { name }, content (HTML-escaped),
  *     absolute_url, first_published, updated_at }   (404 when closed)
  * Fields map exactly as the adapter maps them, so a captured job and the same
- * job ingested from the board look alike. Boards embedded on an employer's own
- * domain (`?gh_jid=`) don't name the board and fall back to the page.
+ * job ingested from the board look alike. A board embedded on an employer's
+ * own site (`?gh_jid=` on the page) is read through its embed frame, whose
+ * address names the board and the posting (claimedUrl in index.ts).
  */
 
 const HOST = /^(job-boards|boards)\.greenhouse\.io$/;
 
 const responseSchema = z.object({
   title: z.string(),
-  company_name: z.string().nullish(),
-  location: z.object({ name: z.string().nullish() }).nullish(),
-  content: z.string().nullish(),
-  absolute_url: z.string().nullish(),
-  first_published: z.string().nullish(),
-  updated_at: z.string().nullish(),
+  company_name: z.nullish(z.string()),
+  location: z.nullish(z.object({ name: z.nullish(z.string()) })),
+  content: z.nullish(z.string()),
+  absolute_url: z.nullish(z.string()),
+  first_published: z.nullish(z.string()),
+  updated_at: z.nullish(z.string()),
 });
 
 function targetOf(url: URL): { board: string; id: string } | null {

@@ -9,13 +9,11 @@ reuse the same text, answers and images; what differs for each is at the end
 
 ## Before the first submission
 
-1. **Decide the domain.** The Weavio address is built into the extension (its
-   API calls and its one host permission). The first package points at
-   `https://jobmatch-phi-azure.vercel.app`. Moving to a custom domain later
-   means a new version, which Chrome installs for users automatically but
-   which needs the old address to keep working until everyone has updated.
-   To ship on the final domain instead, change `PROD_BASE` in
-   `extension/build.mjs` first.
+1. **The domain: done.** Builds point at `https://weavio.app` (its API
+   calls, its one host permission, and the only site allowed to connect to
+   it). Changing it later means a new version, and Chrome only installs that
+   once the new address works and the old one keeps working until everyone
+   has updated. It lives in `PROD_BASE` in `extension/build.mjs`.
 2. **Set `PRIVACY_CONTACT_EMAIL` in Vercel** and redeploy, so `/privacy` lists a
    contact. The store requires a way to reach you.
 3. **Create the developer account** at
@@ -38,7 +36,8 @@ reuse the same text, answers and images; what differs for each is at the end
 2. In Vercel, set `WEAVE_EXTENSION_IDS` to that ID (comma-separate if there are
    several), so one-click connect accepts the store build
    (`src/lib/ext/extension-ids.ts`), and `CHROME_WEB_STORE_URL` to the listing
-   URL, so Settings → Extension shows **Add to Chrome**. Redeploy.
+   URL, so the Browser Extension page (`/extension`) and Settings → Extension
+   show **Add to Chrome** instead of "Coming soon". Redeploy.
 3. Optional: in the dashboard's Package tab, **View public key**, and put it in
    `extension/keys.json` as `prod.key` (and the ID as `prod.id`, and in
    `PINNED_EXTENSION_IDS.prod`), so an unpacked production build shares the
@@ -58,7 +57,7 @@ reuse the same text, answers and images; what differs for each is at the end
 > Weavio brings your whole job search into one place, and this extension brings Weavio to every career site.
 >
 > SAVE ANY JOB
-> On a job posting, from Greenhouse, Lever, Ashby, Workday or an employer's own careers page, click Weavio. It reads the job, adds it to your Weavio feed with a match score against your résumé, and can put it on your application tracker as Saved or Applied.
+> Click Weavio and it opens beside the page in your browser's side panel, and stays open as you move between postings. On Greenhouse, Lever, Ashby, Workday, LinkedIn, Indeed and other job sites it shows the job you're looking at; on an employer's own careers page, allow it once. Save adds the job to your Weavio feed with a match score against your résumé, and can put it on your application tracker as Saved or Applied. If a page is misread, fix the title, company and location before you save, or add any job by hand.
 >
 > A RÉSUMÉ FOR THIS JOB (Weavio Pro)
 > Weavio rewrites your résumé for the role, as a PDF or a Word file, with a light polish or a full rewrite. Attach it to the application in one click, drag it onto the upload box, or download it.
@@ -67,7 +66,7 @@ reuse the same text, answers and images; what differs for each is at the end
 > Save your application details in Weavio once: name, contact details, where you live, your links and your work eligibility answers. On an application form, click Fill in my details and Weavio fills in the fields it's sure of, then shows you what it filled. It never fills passwords, payment details or ID numbers, and it never submits a form: you check it and click submit.
 >
 > PRIVATE BY DESIGN
-> The extension does nothing on a page until you click its icon there. It can't see your browsing history or other tabs. What it sends to Weavio, and why, is in our privacy policy.
+> The panel reads the job page in front of you only while it's open, and only on job sites unless you allow more. Reading happens in your browser: nothing from a page reaches Weavio until you press Save. It can't see your browsing history. What it sends to Weavio, and why, is in our privacy policy.
 >
 > You'll need a Weavio account (free while in beta). Connect the extension from Weavio's settings in one click.
 
@@ -96,10 +95,13 @@ reuse the same text, answers and images; what differs for each is at the end
 
 | Permission | Justification |
 |---|---|
-| `activeTab` | Reads the job posting on the tab where the user clicked the extension's icon, and puts their tailored résumé or saved application details on that page, only after that click. |
-| `scripting` | Runs the extension's own bundled scripts (page reader, résumé card, form filler) in the tab the user clicked the icon on. |
+| `sidePanel` | Weavio's interface is the browser side panel, which the user opens from the toolbar icon. It stays open beside the job posting while they save it, tailor a résumé and fill in the application, which can span several pages and tabs. |
+| `activeTab` | Reads the job posting on the tab where the user clicked the extension's icon, so the panel works on that page even when the site isn't one of the listed job sites. |
+| `scripting` | Runs the extension's own bundled scripts (page reader, résumé card, form filler) in the job page shown beside the panel. The reader only collects the page's title, job data and visible text, in the browser. On job sites whose pages load the posting from the site's own public data (ADP Workforce Now, Workday), it asks that same site for the posting, from the page and without the user's cookies, so the panel shows the job as Weavio will save it. On an employer's careers page that embeds a job board from a listed job site (such as Greenhouse), it reads the posting from that board's frame. Nothing goes to Weavio until Save. |
 | `storage` | Keeps the user's connection token, and until the browser closes, their tailored résumé file and the jobs they saved this session. |
 | Host permission (the Weavio site) | Sends the job the user saves to their Weavio account, and gets their tailored résumé and application details from it. |
+| Host permissions (job sites: Greenhouse, Lever, Ashby, Workday career sites, SmartRecruiters, iCIMS, LinkedIn, Indeed and the others in the manifest) | While the side panel is open, it reads the job posting in front of the user on these job sites so it can show the job without another click as they move between postings. Recruiting hosts only: never an HR suite's employee or payroll pages. Nothing is sent to Weavio until the user presses Save. |
+| Optional host permission (`https://*/*`) | Requested from the panel only when the user asks Weavio to work on a site that isn't a listed job site, such as an employer's own careers page. Same use as above; the user can turn it off from the panel. |
 
 **Are you using remote code?** No. Every script the extension runs is in the
 package.
@@ -114,7 +116,8 @@ package.
 - **Location**: yes. The city, region and postal code in their application
   details.
 - **Website content**: yes. The text and job data of a page the user chooses
-  to save.
+  to save. The panel reads the page in front of the user in the browser to
+  show the job; only a page they save is sent to Weavio.
 - Not collected: health, financial and payment, personal communications, web
   history, user activity.
 
@@ -122,7 +125,7 @@ package.
 parties; isn't used or transferred for purposes unrelated to the single
 purpose; isn't used to determine creditworthiness or for lending.
 
-**Privacy policy URL:** `https://<the Weavio domain>/privacy`
+**Privacy policy URL:** `https://weavio.app/privacy`
 
 ## Distribution tab
 
@@ -162,9 +165,13 @@ reach: Edge users see it in their own store, and Settings → Extension offers
 ## Firefox Add-ons
 
 Firefox gets its own build (`npm run package:firefox`): a Firefox manifest,
-Firefox's `browser.*` API, and no one-click connect (Firefox doesn't let a web
-page message an extension), so its popup opens on pasting a token, with a
-button to get one from Weavio.
+Firefox's `browser.*` API, and one-click connect through Firefox's sign-in
+window, since Firefox doesn't let a web page message an extension. That needs
+the `identity` permission; if a reviewer asks: "Connects the add-on to the
+user's Weavio account: opens Weavio's connect page in the sign-in window and
+receives the account token at the add-on's own redirect address. Used only
+when the user clicks Connect with Weavio." Pasting a token stays as a
+fallback.
 
 1. **Account:** sign in to the Developer Hub
    (<https://addons.mozilla.org/developers/>) with a Mozilla account. Free.

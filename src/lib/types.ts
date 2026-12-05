@@ -144,8 +144,37 @@ export const DEALBREAKER_LABELS: Record<Dealbreaker, string> = {
   unpaid_equity_only: 'Unpaid / equity-only',
 };
 
+/**
+ * The decisions that teach the learning layer. The log also holds `clear`
+ * (a save or apply taken back, see `clearDecision` in app/feed/actions.ts),
+ * which job_feed reads as undecided and which teaches nothing, so it isn't
+ * one of these.
+ */
 export const DECISION_ACTIONS = ['save', 'applied', 'deny'] as const;
 export type DecisionAction = (typeof DECISION_ACTIONS)[number];
+
+/**
+ * Why a job was denied, when the user says. Stored in `decisions.reason_tags`
+ * and used by the learning layer to learn from the part of the job the reason
+ * names (src/lib/matching/learning.ts), instead of from everything about it.
+ * `too_junior`, `too_senior`, `comp_too_low`, `wrong_location` and
+ * `not_my_industry` are the keys the old reason form wrote, kept so earlier
+ * decisions still read the same.
+ */
+export const DENY_REASONS = [
+  'wrong_field',
+  'not_my_industry',
+  'wrong_company',
+  'too_senior',
+  'too_junior',
+  'comp_too_low',
+  'wrong_location',
+] as const;
+export type DenyReason = (typeof DENY_REASONS)[number];
+
+export function isDenyReason(value: string): value is DenyReason {
+  return (DENY_REASONS as readonly string[]).includes(value);
+}
 
 export type ScoreSource = 'llm' | 'heuristic' | 'learned';
 
@@ -590,6 +619,73 @@ export interface FeedItem {
   status: FeedStatus;
   /** Set by the feed page from the user's places; absent where not computed. */
   place_fit?: PlaceFit;
+  /** The employer's company record; null for the few jobs not linked to one. Absent where not loaded. */
+  company_id?: string | null;
+}
+
+// ---------------------------------------------------------------- job field
+
+/**
+ * The line of work a job is in, read from its title (src/lib/jobs/field.ts)
+ * for the feed's Field filter. A job whose title says nothing recognizable is
+ * `other`, so every job has exactly one field.
+ */
+export const JOB_FIELDS = [
+  'engineering',
+  'data',
+  'product',
+  'design',
+  'sales',
+  'marketing',
+  'support',
+  'operations',
+  'finance',
+  'people',
+  'legal',
+  'healthcare',
+  'education',
+  'trades',
+  'hospitality',
+  'other',
+] as const;
+export type JobField = (typeof JOB_FIELDS)[number];
+
+// ---------------------------------------------------------------- dream companies
+
+/**
+ * Companies a person really wants to work for (docs/DREAM-COMPANIES-PLAN.md).
+ * The cap is also enforced by the database trigger `dream_companies_cap`;
+ * change both together.
+ */
+export const DREAM_COMPANY_CAP = 10;
+
+/**
+ * A dream company's job moves to the top of Best match only at or above this
+ * score, so a dream company can't fill the feed with roles in the wrong field.
+ * The score itself is never changed.
+ */
+export const DREAM_FIT_FLOOR = 50;
+
+/** One entry in a person's list: a tracked company, or a request for one Weavio doesn't track yet. */
+export interface DreamCompany {
+  id: string;
+  /** Null while it's a request. */
+  companyId: string | null;
+  name: string;
+  /** Set when this is a request for a company Weavio doesn't track yet. */
+  requestedName: string | null;
+  openJobs: number;
+  /** Weavio fetches this company's own job board. */
+  hasBoard: boolean;
+  createdAt: string;
+}
+
+/** A company search result. */
+export interface CompanyHit {
+  id: string;
+  name: string;
+  openJobs: number;
+  hasBoard: boolean;
 }
 
 // ---------------------------------------------------------------- interview coach

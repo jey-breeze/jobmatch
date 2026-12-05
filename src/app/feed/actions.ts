@@ -1,15 +1,20 @@
 'use server';
 
+import { after } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import type { PostingRequirement } from '@/lib/jobs/read-posting';
 import { createServiceClient, hasServiceRole } from '@/lib/supabase/service';
-import { applyDecisionLearning } from '@/lib/matching/learning';
+import { applyDecisionLearning, applyDecisionsLearning } from '@/lib/matching/learning';
 import { scoreNewJobsForUser } from '@/lib/matching/score';
-import { seedTrackerForDecision } from '@/lib/tracker/seed';
+import { seedTrackerForDecision, stagesClearedBy, type ClearableStatus } from '@/lib/tracker/seed';
 import { MAX_PENDING_APPLIES } from '@/lib/apply-check';
 import { pageTimer } from '@/lib/timing';
-import type { DecisionAction, MatchResult, RequirementVerdict } from '@/lib/types';
+import { manualJob } from '@/lib/ext/job-edits';
+import { saveCapture } from '@/lib/ext/save-capture';
+import { editableJob, editSavedJob, type EditableJob } from '@/lib/ext/edit-job';
+import { trackJob, type TrackStage } from '@/lib/ext/track';
+import { isDenyReason, type DecisionAction, type MatchResult, type RequirementVerdict } from '@/lib/types';
 
 export interface RecordDecisionResult {
   error: string | null;
@@ -54,7 +59,7 @@ export async function recordDecision(
   }
 
   try {
-    await applyDecisionLearning(supabase, user.id, jobId, action);
+    await applyDecisionLearning(supabase, user.id, jobId, action, cleanTags.filter(isDenyReason));
   } catch (err) {
     return {
       error: err instanceof Error ? err.message : 'Failed to update the learning model.',
@@ -66,6 +71,112 @@ export async function recordDecision(
   revalidatePath('/feed');
   revalidatePath('/tracker');
   return { error: null };
+}
+
+export interface DenyJobsResult {
+  error: string | null;
+  /** How many jobs were denied. */
+  denied: number;
+}
+
+/** Most jobs one bulk deny takes: a page of the feed with its grouped listings. */
+const MAX_BULK_DENY = 200;
+const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Denies several jobs at once, with the same optional reasons for all of them.
+ *
+ * One `decisions` row per job (the log stays append-only), then one learning
+ * pass and one rescore for the lot, rather than a rescore of the whole feed
+ * per job. Reasons outside the deny vocabulary are dropped.
+ */
+export async function denyJobs(jobIds: string[], reasons: string[]): Promise<DenyJobsResult> {
+  const ids = [...new Set(jobIds.filter((id) => typeof id === 'string' && JOB_ID.test(id)))];
+  if (ids.length === 0) return { error: 'No jobs to deny.', denied: 0 };
+  if (ids.length > MAX_BULK_DENY) {
+    return { error: `Deny at most ${MAX_BULK_DENY} jobs at a time.`, denied: 0 };
+  }
+  const tags = [...new Set(reasons.filter(isDenyReason))];
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'You must be signed in to do that.', denied: 0 };
+
+  const { error: insertError } = await supabase.from('decisions').insert(
+    ids.map((jobId) => ({ user_id: user.id, job_id: jobId, action: 'deny' as const, reason_tags: tags, notes: null })),
+  );
+  if (insertError) return { error: `Failed to record decisions: ${insertError.message}`, denied: 0 };
+
+  try {
+    await applyDecisionsLearning(
+      supabase,
+      user.id,
+      ids.map((jobId) => ({ jobId, action: 'deny' as const, reasons: tags })),
+    );
+  } catch (err) {
+    // The denies are recorded; only the learning step failed.
+    revalidatePath('/feed');
+    return {
+      error: `Denied, but updating your matches failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+      denied: ids.length,
+    };
+  }
+
+  revalidatePath('/feed');
+  revalidatePath('/home');
+  return { error: null, denied: ids.length };
+}
+
+export interface ClearDecisionResult {
+  /** Whether the job left Saved or Applied. False means nothing changed. */
+  cleared: boolean;
+  error: string | null;
+}
+
+/**
+ * Takes back a save or an apply: "Saved" clicked again, or "Remove from
+ * Applied". The job goes back to the inbox.
+ *
+ * `decisions` stays append-only: this inserts a `clear` row, which the
+ * job_feed view reads as undecided, and an apply after it counts again. It
+ * teaches the learning layer nothing; the earlier save or apply already did.
+ * The job's tracker card comes off too while it is still at the stage the
+ * feed put it in (stagesClearedBy); one moved on to Interview or later stays.
+ */
+export async function clearDecision(jobId: string, from: ClearableStatus): Promise<ClearDecisionResult> {
+  if (typeof jobId !== 'string' || !JOB_ID.test(jobId)) return { cleared: false, error: 'Missing job id.' };
+  if (from !== 'save' && from !== 'applied') return { cleared: false, error: 'Nothing to remove.' };
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { cleared: false, error: 'You must be signed in to do that.' };
+
+  const { error: insertError } = await supabase
+    .from('decisions')
+    .insert({ user_id: user.id, job_id: jobId, action: 'clear', reason_tags: [], notes: null });
+  if (insertError) return { cleared: false, error: `Couldn't remove it: ${insertError.message}` };
+
+  const { error: cardError } = await supabase
+    .from('applications')
+    .delete()
+    .eq('user_id', user.id)
+    .eq('job_id', jobId)
+    .in('stage', stagesClearedBy(from));
+
+  revalidatePath('/feed');
+  revalidatePath('/tracker');
+  revalidatePath('/home');
+  if (cardError) {
+    return {
+      cleared: true,
+      error: `Removed, but its tracker card is still there: ${cardError.message}. You can close it from the tracker.`,
+    };
+  }
+  return { cleared: true, error: null };
 }
 
 /**
@@ -304,3 +415,122 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
   };
 }
 
+
+export interface AddJobInput {
+  title: string;
+  company: string;
+  location: string;
+  url: string;
+  /** Pay as typed ("$120k – $150k"); optional. */
+  salary: string;
+  description: string;
+  /** Where it lands: Saved, or Applied when the person already applied. */
+  stage: TrackStage;
+}
+
+export type AddJobResult =
+  | { error: string; jobId: null }
+  | { error: null; jobId: string; title: string; company: string; alreadyExisted: boolean };
+
+/**
+ * Adds a job the person typed in (Feed and Tracker, Add a job): the same path
+ * as a job saved from the browser extension, built the same way as the
+ * panel's own add-by-hand form (`manualJob`). It is private to the person
+ * (a capture), scored against their profile, and put on their tracker at
+ * Saved or Applied, which records the decision like the feed's buttons do.
+ *
+ * Uses the service-role client because `jobs` is written only by it; every
+ * read and write is scoped to the signed-in person's id, and saveCapture and
+ * trackJob check the job is in their feed.
+ */
+export async function addJobByHand(input: AddJobInput): Promise<AddJobResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'You must be signed in to do that.', jobId: null };
+  if (!hasServiceRole()) return { error: 'Adding jobs is not configured on the server yet.', jobId: null };
+  if (input.stage !== 'saved' && input.stage !== 'applied') return { error: 'Choose Saved or Applied.', jobId: null };
+
+  const check = manualJob(input);
+  if (!check.ok) return { error: check.message, jobId: null };
+
+  const service = createServiceClient();
+  try {
+    const saved = await saveCapture(service, user.id, check.raw, check.edits);
+    if (!saved.ok) return { error: saved.message, jobId: null };
+
+    const tracked = await trackJob(service, user.id, saved.jobId, input.stage);
+    if (!tracked.ok) return { error: tracked.message, jobId: null };
+    if (tracked.recorded) {
+      // Learning rescores the person's whole feed; the form shouldn't wait on it.
+      after(async () => {
+        try {
+          await applyDecisionLearning(service, user.id, saved.jobId, tracked.action);
+        } catch (err) {
+          console.error(`[add-job] learning after ${tracked.action} on ${saved.jobId} failed`, err);
+        }
+      });
+    }
+
+    revalidatePath('/feed');
+    revalidatePath('/tracker');
+    revalidatePath('/home');
+    return {
+      error: null,
+      jobId: saved.jobId,
+      title: saved.title,
+      company: saved.company,
+      alreadyExisted: saved.alreadyExisted,
+    };
+  } catch (err) {
+    console.error('[add-job] saving failed', err);
+    return { error: "Couldn't add this job. Try again in a moment.", jobId: null };
+  }
+}
+
+export type EditableJobResult =
+  | { error: null; job: EditableJob }
+  | { error: string; job: null };
+
+/**
+ * A job's details for the Edit details form, or why it can't be edited: only
+ * jobs the person saved from a page or added by hand, while they're theirs
+ * alone (lib/ext/edit-job.ts).
+ */
+export async function getEditableJob(jobId: string): Promise<EditableJobResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'You must be signed in to do that.', job: null };
+  if (!hasServiceRole()) return { error: 'Editing jobs is not configured on the server yet.', job: null };
+  try {
+    const result = await editableJob(createServiceClient(), user.id, jobId);
+    return result.ok ? { error: null, job: result.job } : { error: result.message, job: null };
+  } catch (err) {
+    console.error('[edit-job] reading failed', err);
+    return { error: "Couldn't load this job. Try again in a moment.", job: null };
+  }
+}
+
+/** Saves the person's edits to a job they saved or added (lib/ext/edit-job.ts), then rescores it. */
+export async function editMyJob(jobId: string, fields: Omit<AddJobInput, 'stage'>): Promise<{ error: string | null }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: 'You must be signed in to do that.' };
+  if (!hasServiceRole()) return { error: 'Editing jobs is not configured on the server yet.' };
+  try {
+    const result = await editSavedJob(createServiceClient(), user.id, jobId, fields);
+    if (!result.ok) return { error: result.message };
+    revalidatePath('/feed');
+    revalidatePath('/tracker');
+    revalidatePath('/home');
+    return { error: null };
+  } catch (err) {
+    console.error('[edit-job] saving failed', err);
+    return { error: "Couldn't save your changes. Try again in a moment." };
+  }
+}

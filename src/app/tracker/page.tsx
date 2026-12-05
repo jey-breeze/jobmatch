@@ -28,6 +28,7 @@ import { TrackerEmpty } from './TrackerEmpty';
 import { TrackerTable } from './TrackerTable';
 import { ViewToggle, type TrackerView } from './ViewToggle';
 import { TrackView } from '@/lib/analytics/TrackView';
+import { AddJobButton } from '@/components/AddJobButton';
 
 export default async function TrackerPage({
   searchParams,
@@ -151,7 +152,10 @@ export default async function TrackerPage({
             </span>
           ) : null}
         </div>
-        {cards.length > 0 ? <ViewToggle view={view} /> : null}
+        <div className="flex items-center gap-2">
+          <AddJobButton after="refresh" />
+          {cards.length > 0 ? <ViewToggle view={view} /> : null}
+        </div>
       </div>
       <p className="mb-5 text-xs text-muted">
         Cards appear automatically when you save or apply to a job from your feed. Drag between

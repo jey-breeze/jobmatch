@@ -3,7 +3,7 @@ import type { RawPage } from '@/lib/ext/page-job';
 
 vi.mock('@/lib/llm', () => ({ structured: vi.fn(async () => null) }));
 
-const { resolveKnownAts, RESOLVERS } = await import('../capture-resolvers');
+const { claimedUrl, resolveKnownAts, RESOLVERS } = await import('../capture-resolvers');
 const { ashbyResolver } = await import('../capture-resolvers/ashby');
 const { greenhouseResolver } = await import('../capture-resolvers/greenhouse');
 const { workdayEmployer, workdayResolver } = await import('../capture-resolvers/workday');
@@ -217,7 +217,7 @@ describe('ashbyResolver', () => {
 
 describe('resolveKnownAts', () => {
   it('has a resolver for each ATS it claims', () => {
-    expect(RESOLVERS.map((r) => r.name)).toEqual(['workday', 'greenhouse', 'ashby']);
+    expect(RESOLVERS.map((r) => r.name)).toEqual(['workday', 'greenhouse', 'ashby', 'adp']);
   });
 
   it('makes one bounded, no-redirect request and returns the posting', async () => {
@@ -283,6 +283,81 @@ describe('captureJob with a known ATS', () => {
     const claim = vi.fn(async () => false);
     const result = await captureJob(splitViewPage, claim, async () => jsonResponse({}, 503));
     expect(claim).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ ok: true, extraction: 'page' });
+  });
+});
+
+// A Greenhouse board embedded on the employer's own careers site, as
+// artisight.com/positions/ showed it on 2026-12-03: the page names nothing,
+// the frame names the board and the posting.
+const EMBED_PAGE = 'https://artisight.com/positions/?gh_jid=4519712009';
+// Saved links are cleaned the same way for every capture (canonicalJobUrl).
+const EMBED_SAVED = 'https://artisight.com/positions?gh_jid=4519712009';
+const EMBED_FRAME =
+  'https://job-boards.greenhouse.io/embed/job_app?for=artisight&validityToken=abc123&token=4519712009';
+
+describe('claimedUrl', () => {
+  it("prefers the page's own address when a resolver claims it", () => {
+    const page = 'https://job-boards.greenhouse.io/acme/jobs/123';
+    expect(claimedUrl(page, [EMBED_FRAME])).toBe(page);
+  });
+  it('otherwise takes the first frame a resolver claims', () => {
+    expect(claimedUrl(EMBED_PAGE, ['https://www.youtube.com/embed/x', EMBED_FRAME])).toBe(EMBED_FRAME);
+  });
+  it('is null when nothing is claimed, including a board list with no posting open', () => {
+    expect(claimedUrl(EMBED_PAGE)).toBeNull();
+    expect(claimedUrl(EMBED_PAGE, ['https://job-boards.greenhouse.io/embed/job_board?for=artisight', 'not a url'])).toBeNull();
+  });
+});
+
+describe('captureJob with an embedded Greenhouse board', () => {
+  const embedPage: RawPage = {
+    url: EMBED_PAGE,
+    docTitle: 'Open Positions at Artisight | Healthcare AI Careers',
+    ogTitle: null,
+    ogSiteName: 'Artisight',
+    h1: 'Open Positions',
+    jsonLd: [],
+    mainText: 'CAREERS\nOpen Positions\nHealthcare through the lens of possibility.',
+    frames: [EMBED_FRAME],
+  };
+  const job = {
+    ...GREENHOUSE_JOB,
+    id: 4519712009,
+    title: 'Client Success Manager',
+    company_name: 'Artisight',
+    location: { name: 'United States' },
+    absolute_url: EMBED_PAGE,
+  };
+
+  it("reads the posting from the board the frame names, with the posting's own link", async () => {
+    const claim = vi.fn(async () => true);
+    const fetchImpl = vi.fn(async () => jsonResponse(job));
+    const result = await captureJob(embedPage, claim, fetchImpl);
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'https://boards-api.greenhouse.io/v1/boards/artisight/jobs/4519712009',
+      expect.anything(),
+    );
+    expect(claim).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      ok: true,
+      extraction: 'ats',
+      looksLikeJob: true,
+      job: { title: 'Client Success Manager', company: 'Artisight', location: 'United States', url: EMBED_SAVED },
+    });
+  });
+
+  it("links to the page, not the frame, when the board doesn't name the posting's address", async () => {
+    const result = await captureJob(embedPage, async () => false, async () =>
+      jsonResponse({ ...job, absolute_url: null }),
+    );
+    expect(result).toMatchObject({ ok: true, extraction: 'ats', job: { url: EMBED_SAVED } });
+  });
+
+  it('reads the page as before when no frame is claimed', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(job));
+    const result = await captureJob({ ...embedPage, frames: [] }, async () => false, fetchImpl);
+    expect(fetchImpl).not.toHaveBeenCalled();
     expect(result).toMatchObject({ ok: true, extraction: 'page' });
   });
 });

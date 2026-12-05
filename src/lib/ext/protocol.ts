@@ -23,6 +23,34 @@ export type ConnectError = 'origin' | 'malformed' | 'auth' | 'network' | 'server
 
 export type ConnectResponse = { ok: true; email: string | null } | { ok: false; error: ConnectError };
 
+// ---------------------------------------------------------------- Firefox connect
+
+/**
+ * Firefox can't take a message from a web page, so its connect runs in the
+ * browser's sign-in window (`identity.launchWebAuthFlow`): the connect page,
+ * opened with the extension's own redirect address, sends the browser there
+ * with the token in the fragment. Firefox hands that address to the
+ * extension and never loads it, and a fragment never reaches any server.
+ */
+export const MSG_CONNECT_WINDOW = 'weave:connect-window';
+
+export function redirectWithToken(redirectUri: string, token: string): string {
+  return `${redirectUri}#token=${encodeURIComponent(token)}`;
+}
+
+/** The token from the address the sign-in window ended on, or null. */
+export function tokenFromRedirect(url: string | undefined): string | null {
+  if (!url) return null;
+  let hash: string;
+  try {
+    hash = new URL(url).hash;
+  } catch {
+    return null;
+  }
+  const token = new URLSearchParams(hash.replace(/^#/, '')).get('token')?.trim();
+  return token ? token : null;
+}
+
 // ---------------------------------------------------------------- API shapes
 
 /** A job's status in the user's feed, as `job_feed` derives it. */
@@ -35,6 +63,21 @@ export type TrackerStage = 'saved' | 'applied' | 'interview' | 'offer' | 'closed
 export type TrackChoice = 'saved' | 'applied';
 
 /** 200 from POST /api/ext/capture. */
+/**
+ * The person's own title, employer and location, sent with Save: corrections
+ * to what the panel read, or every field of a job added by hand. Each given
+ * field wins over Weavio's reading; an empty location clears it.
+ */
+export interface CaptureEdits {
+  title?: string;
+  company?: string;
+  location?: string | null;
+  /** The job description as the person pasted or corrected it. */
+  description?: string;
+  /** Pay as typed ("$120k – $150k", "$40/hr"); Weavio reads it like a posting's pay line. */
+  salary?: string;
+}
+
 export interface CaptureSaved {
   ok: true;
   jobId: string;

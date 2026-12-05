@@ -1,15 +1,16 @@
-/**
- * Fixed reason-tag set offered alongside free-text notes when recording a
- * decision. Not part of the domain model in src/lib/types.ts (decisions.
- * reason_tags is just text[]) — this is UI-only vocabulary.
- */
-export const REASON_TAGS = [
-  { key: 'too_junior', label: 'Too junior' },
-  { key: 'too_senior', label: 'Too senior' },
-  { key: 'comp_too_low', label: 'Comp too low' },
-  { key: 'wrong_location', label: 'Wrong location' },
-  { key: 'not_my_industry', label: 'Not my industry' },
-  { key: 'great_fit', label: 'Great fit' },
-] as const;
+import type { DenyReason } from '@/lib/types';
 
-export type ReasonTagKey = (typeof REASON_TAGS)[number]['key'];
+/**
+ * What the deny reasons say on screen. The keys and what each one teaches the
+ * learning layer live in src/lib/types.ts (DENY_REASONS) and
+ * src/lib/matching/learning.ts (DENY_REASON_SCOPE).
+ */
+export const DENY_REASON_LABELS: { key: DenyReason; label: string }[] = [
+  { key: 'wrong_field', label: 'Not the work I want' },
+  { key: 'not_my_industry', label: 'Not my industry' },
+  { key: 'wrong_company', label: 'Not this company' },
+  { key: 'too_senior', label: 'Too senior' },
+  { key: 'too_junior', label: 'Too junior' },
+  { key: 'comp_too_low', label: 'Pay too low' },
+  { key: 'wrong_location', label: 'Wrong location' },
+];

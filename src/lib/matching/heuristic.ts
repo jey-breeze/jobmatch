@@ -133,11 +133,21 @@ export function scoreWithWeights(
 export function tokenBonusFor(
   tokens: string[],
   affinities: TokenAffinities,
+  /**
+   * Tokens never counted against the job: the words of the user's own target
+   * titles (wantedTitleWords). Their positive affinity still counts. Without
+   * this, denying "People Operations Coordinator" a few times lowered
+   * "operations" and "coordinator" for someone looking for exactly that, and
+   * every plain Operations Coordinator job paid for it.
+   */
+  protectedTokens?: ReadonlySet<string>,
 ): number {
   let sum = 0;
   for (const t of tokens) {
     const a = affinities[t];
-    if (typeof a === 'number' && Number.isFinite(a)) sum += a;
+    if (typeof a !== 'number' || !Number.isFinite(a)) continue;
+    if (a < 0 && protectedTokens?.has(t)) continue;
+    sum += a;
   }
   return Math.max(-15, Math.min(15, sum * 12));
 }

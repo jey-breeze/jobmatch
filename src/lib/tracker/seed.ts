@@ -52,3 +52,16 @@ export async function seedTrackerForDecision(
 
   return (insertError ?? advanceError)?.message ?? null;
 }
+
+/** A feed status a person can take back: Saved, or Applied. */
+export type ClearableStatus = 'save' | 'applied';
+
+/**
+ * The tracker stages a card can be at and still come off when its job leaves
+ * Saved or Applied in the feed. Un-saving takes only a card still at Saved;
+ * removing from Applied takes a card at Saved or Applied. A card someone has
+ * moved on to Interview or later stays: the tracker is where they manage it.
+ */
+export function stagesClearedBy(status: ClearableStatus): ApplicationStage[] {
+  return status === 'save' ? ['saved'] : ['saved', 'applied'];
+}

@@ -4,7 +4,8 @@ import type { RawPage } from '@/lib/ext/page-job';
 const structuredMock = vi.fn();
 vi.mock('@/lib/llm', () => ({ structured: (...args: unknown[]) => structuredMock(...args) }));
 
-const { canonicalJobUrl, captureJob, companyFromUrl, pageToIngestedJob, rawPageSchema, urlLookupVariants } = await import('../capture');
+const { canonicalJobUrl, captureEditsSchema, captureJob, companyFromUrl, pageToIngestedJob, rawPageSchema, urlLookupVariants } =
+  await import('../capture');
 
 const LONG_BODY =
   'About the role\nYou will own our pricing strategy.\n\nResponsibilities\n• Build models\n• Present to leadership\n\nQualifications\n• 3+ years of experience in finance\n\nSalary: $120,000 - $150,000 per year\n\nFull-time. Apply below.';
@@ -50,8 +51,9 @@ describe('canonicalJobUrl', () => {
     expect(canonicalJobUrl('https://acme.com/careers?gh_jid=42&utm_medium=email')).toBe(
       'https://acme.com/careers?gh_jid=42',
     );
+    // LinkedIn's id goes further: the link becomes the posting's own page.
     expect(canonicalJobUrl('https://www.linkedin.com/jobs/search/?currentJobId=99&trk=abc')).toBe(
-      'https://www.linkedin.com/jobs/search?currentJobId=99',
+      'https://www.linkedin.com/jobs/view/99',
     );
   });
 
@@ -231,6 +233,94 @@ describe('captureJob', () => {
     structuredMock.mockResolvedValue(null);
     const result = await captureJob(raw(), async () => true);
     expect(result).toMatchObject({ ok: true, extraction: 'page', job: { title: 'Pricing Analyst' } });
+  });
+});
+
+describe('captureJob with the person\'s own fields', () => {
+  it('takes a corrected title and company over the reading, with no LLM call', async () => {
+    const claim = vi.fn(async () => true);
+    const result = await captureJob(raw(), claim, fetch, { title: 'Senior Pricing Analyst', company: 'Acme Holdings' });
+    expect(claim).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      ok: true,
+      looksLikeJob: true,
+      job: { title: 'Senior Pricing Analyst', company: 'Acme Holdings' },
+    });
+  });
+
+  it('wins over structured data too, and a cleared location removes it', async () => {
+    const result = await captureJob(raw({ jsonLd: [jsonLdPosting()] }), async () => false, fetch, {
+      company: 'Acme Corp Labs',
+      location: null,
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      extraction: 'structured',
+      job: { title: 'Senior Pricing Analyst', company: 'Acme Corp Labs', location: null },
+    });
+  });
+
+  it("wins over the LLM's reading when only some fields were corrected", async () => {
+    structuredMock.mockResolvedValue({ is_job_posting: false, title: 'Careers', company: 'Getaleph', location: null });
+    const result = await captureJob(raw(), async () => true, fetch, { title: 'Engagement Associate' });
+    expect(result).toMatchObject({
+      ok: true,
+      extraction: 'page+llm',
+      looksLikeJob: true,
+      job: { title: 'Engagement Associate', company: 'Getaleph' },
+    });
+  });
+
+  it('saves a job added by hand: a page built from the form', async () => {
+    const manual = raw({
+      url: 'https://acme.example/jobs/77',
+      docTitle: 'Pricing Analyst',
+      h1: 'Pricing Analyst',
+      mainText: LONG_BODY,
+    });
+    const result = await captureJob(manual, async () => true, fetch, {
+      title: 'Pricing Analyst',
+      company: 'Acme',
+      location: 'Denver, CO',
+    });
+    expect(structuredMock).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      ok: true,
+      looksLikeJob: true,
+      job: { title: 'Pricing Analyst', company: 'Acme', location: 'Denver, CO', url: 'https://acme.example/jobs/77' },
+    });
+  });
+
+  it('takes typed pay over what the description says', async () => {
+    const result = await captureJob(raw(), async () => false, fetch, {
+      title: 'Pricing Analyst',
+      company: 'Acme',
+      salary: '$140k – $160k',
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      job: { salary_min: 140000, salary_max: 160000, salary_currency: 'USD', salary_period: 'year' },
+    });
+  });
+
+  it('refuses pay it cannot read, rather than dropping it', async () => {
+    const result = await captureJob(raw(), async () => false, fetch, { title: 'Pricing Analyst', company: 'Acme', salary: 'competitive' });
+    expect(result).toMatchObject({ ok: false, reason: 'bad_salary' });
+  });
+
+  it('uses a pasted description, and reads its pay when none was typed', async () => {
+    const result = await captureJob(raw({ mainText: 'Careers' }), async () => false, fetch, {
+      title: 'Pricing Analyst',
+      company: 'Acme',
+      description: LONG_BODY,
+    });
+    expect(result).toMatchObject({ ok: true, job: { salary_min: 120000, salary_max: 150000 } });
+    if (result.ok) expect(result.job.description).toContain('own our pricing strategy');
+  });
+
+  it('bounds and trims what it accepts', () => {
+    expect(captureEditsSchema.parse({ title: '  Analyst  ', location: null })).toEqual({ title: 'Analyst', location: null });
+    expect(captureEditsSchema.safeParse({ title: 'x'.repeat(301) }).success).toBe(false);
   });
 });
 

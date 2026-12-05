@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db';
 import { isLlmEnabled } from '@/lib/llm';
 import { boardFromUrl } from '@/lib/ingestion/board-url';
-import { captureJob, urlLookupVariants, type CaptureFailure } from '@/lib/ingestion/capture';
+import { captureJob, hasEdits, urlLookupVariants, type CaptureEdits, type CaptureFailure } from '@/lib/ingestion/capture';
 import { fingerprint } from '@/lib/ingestion/normalize';
 import { upsertJobs } from '@/lib/ingestion/runner';
 import { scoreJobWithLlm } from '@/lib/matching/llm';
@@ -40,7 +40,7 @@ type ServiceClient = SupabaseClient<Database>;
 export type SavedCapture = CaptureSaved;
 
 /** Claims one LLM call from the user's daily budget, only when a key exists. */
-function llmClaimer(supabase: ServiceClient, userId: string) {
+export function llmClaimer(supabase: ServiceClient, userId: string) {
   return async (): Promise<boolean> => {
     if (!isLlmEnabled()) return false;
     const claim = await claimLlmCalls(supabase, userId, 1, EXTENSION_DAILY_CALL_CAP);
@@ -59,10 +59,17 @@ interface ExistingJob {
 
 const EXISTING_COLUMNS = 'id, source_type, title, company, location';
 
+/**
+ * `corrected`: the person fixed the title, employer or location. Then an
+ * earlier private capture of the same address isn't reused, since it may be
+ * the misreading they're correcting (and another person's capture must not
+ * change). A feed's listing still is: its data stands for everyone.
+ */
 async function findExistingJob(
   supabase: ServiceClient,
   job: IngestedJob,
   pageUrl: string,
+  corrected = false,
 ): Promise<ExistingJob | null> {
   const byUrl = await supabase
     .from('jobs')
@@ -72,7 +79,7 @@ async function findExistingJob(
     .order('is_open', { ascending: false })
     .limit(5);
   if (byUrl.error) throw new Error(`job lookup by URL failed: ${byUrl.error.message}`);
-  const rows = byUrl.data ?? [];
+  const rows = (byUrl.data ?? []).filter((r) => !corrected || r.source_type !== CAPTURED_ORIGIN);
   const found = rows.find((r) => r.source_type !== CAPTURED_ORIGIN) ?? rows[0];
   if (found) return found;
 
@@ -98,11 +105,17 @@ async function insertCapturedJob(supabase: ServiceClient, job: IngestedJob): Pro
   return data.id;
 }
 
+/**
+ * The user's score for the job, written to their job_matches row. `rescore`:
+ * compute it again even when they already have one (the job's details just
+ * changed); otherwise an existing score is kept, so a re-save doesn't move it.
+ */
 async function scoreForUser(
   supabase: ServiceClient,
   userId: string,
   jobId: string,
   claimLlm: () => Promise<boolean>,
+  rescore = false,
 ): Promise<number | null> {
   const { data: existing, error: matchError } = await supabase
     .from('job_matches')
@@ -112,7 +125,7 @@ async function scoreForUser(
     .maybeSingle();
   if (matchError) throw new Error(`reading the match failed: ${matchError.message}`);
   // Already in their feed: keep the score they have been seeing.
-  if (existing) return existing.score;
+  if (existing && !rescore) return existing.score;
 
   const [matchProfile, state, { data: jobRow, error: jobError }] = await Promise.all([
     loadMatchProfile(supabase, userId),
@@ -140,6 +153,16 @@ async function scoreForUser(
   );
   if (error) throw new Error(`saving the match failed: ${error.message}`);
   return result.score;
+}
+
+/** Score the job again for this user after its details changed (lib/ext/edit-job.ts). */
+export function rescoreForUser(
+  supabase: ServiceClient,
+  userId: string,
+  jobId: string,
+  claimLlm: () => Promise<boolean>,
+): Promise<number | null> {
+  return scoreForUser(supabase, userId, jobId, claimLlm, true);
 }
 
 const FEED_STATUSES: readonly string[] = ['pending', 'save', 'applied', 'deny'] satisfies FeedStatus[];
@@ -182,12 +205,13 @@ export async function saveCapture(
   supabase: ServiceClient,
   userId: string,
   raw: RawPage,
+  edits: CaptureEdits | null = null,
 ): Promise<SavedCapture | CaptureFailure> {
   const claimLlm = llmClaimer(supabase, userId);
-  const captured = await captureJob(raw, claimLlm);
+  const captured = await captureJob(raw, claimLlm, fetch, edits);
   if (!captured.ok) return captured;
 
-  const existing = await findExistingJob(supabase, captured.job, raw.url);
+  const existing = await findExistingJob(supabase, captured.job, raw.url, hasEdits(edits));
   let jobId: string;
   if (!existing) {
     jobId = await insertCapturedJob(supabase, captured.job);

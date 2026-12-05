@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Alert } from '@/components/ui';
 import { createClient } from '@/lib/supabase/server';
@@ -21,7 +22,7 @@ export default async function ExtensionSettingsPage() {
     .order('created_at', { ascending: false });
 
   if (error) {
-    return <Alert tone="error">Failed to load your extension tokens: {error.message}</Alert>;
+    return <Alert tone="error">Couldn’t load your connected browsers: {error.message}</Alert>;
   }
 
   const tokens: TokenRow[] = (data ?? []).map((t) => ({
@@ -36,8 +37,11 @@ export default async function ExtensionSettingsPage() {
     <div className="space-y-3.5">
       <TrackView event="settings_viewed" props={{ tab: 'extension' }} />
       <p className="m-0 px-[3px] text-[12.5px] text-muted">
-        Connect the Weavio browser extension to your account. Each token lets one browser save jobs
-        to Weavio as you. Revoke a token any time and that browser disconnects immediately.
+        The Weavio extension saves jobs to your account from any job site. Disconnect a browser any
+        time and it stops right away.{' '}
+        <Link href="/extension" className="font-semibold text-accent-dark underline-offset-2 hover:underline">
+          See what it does
+        </Link>
       </p>
       <InstallExtension stores={{ chrome: chromeWebStoreUrl(), edge: edgeAddonsUrl(), firefox: firefoxAddonsUrl() }} />
       <ExtensionTokens tokens={tokens} />

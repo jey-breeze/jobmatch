@@ -24,16 +24,32 @@ list points back here for the reasoning.
 and tracker, a tailored résumé (Pro/lifetime, PDF or DOCX) put onto the
 application, autofill (Greenhouse, Lever, Ashby), rate limits and request ids,
 the privacy policy and Delete account, and the store package, listing and
-images. Not yet run in real Chrome. **Publishing is the owners' part now**:
+images. Chrome now opens it as a docked side panel, and it was first run in
+real Chrome on 2026-11-29 (connect works; Chrome and Edge no longer mention
+tokens anywhere). **Publishing is the owners' part now**:
 the steps are on the launch list, in order, with the details in
-`extension/store/LISTING.md`. The domain comes first: the API origin is baked
-into every build, so publishing on `jobmatch-phi-azure.vercel.app` and moving
-later forces an update. After the unlisted Chrome listing: public, then Edge,
+`extension/store/LISTING.md`. The domain is settled: builds point at
+`https://weavio.app` (2026-11-24), the API origin baked into every build. After the unlisted Chrome listing: public, then Edge,
 Firefox and Safari. Still to build: Workday autofill (lead with Workday's own
 Autofill with Resume).
 
+**One-click connect for Firefox** (built 2026-11-30, not yet tried in real
+Firefox). The Firefox panel's Connect with Weavio opens the connect page in
+Firefox's sign-in window (`identity.launchWebAuthFlow`); the page sends the
+token to the add-on's own redirect address, which the server allowlists
+(`src/lib/ext/firefox-redirect.ts`). Pasting a token stays as a fallback
+behind "Trouble connecting?". Once it has worked in real Firefox, remove the
+paste form and Create token in Settings → Extension.
+
 The résumé and cover letter builder (`/studio/resume`, `/studio/cover-letter`)
 and the interview coach (`/studio/coach`) are built.
+
+**Dream companies** (`docs/DREAM-COMPANIES-PLAN.md`), phases 1 and 2 built
+2026-11-29 on staging: up to 10 companies a person really wants, ranked first
+when they fit, ★ on the card and rows, a feed filter, "New at your dream
+companies" on Home, and their boards fetched first and on Home visits. Needs
+the privacy policy update and notice in the release batch before it reaches
+live. Phase 3, email alerts, is not started.
 
 ---
 
@@ -72,9 +88,14 @@ a throwaway branch matched live. Keep it that way with the rules in
 
 ### Full-duplex voice for the interview coach
 
+**Now planned:** `docs/COACH-VOICE-PLAN.md` (2026-11-04, revised 2026-11-17)
+phases this work. Phase 0 switches on the turn-based voice described below,
+Phase 1 is the streaming step, and Phase 2 the full-duplex layer. The coach is
+voice only from here; text mode retires once voice is solid.
+
 The coach ships turn-based in v1 (tap to answer, tap to stop, hear the next
-question). Full-duplex — barge-in, voice-activity detection, the interviewer and
-candidate able to talk over each other — needs a WebRTC layer (LiveKit or
+question). Full-duplex (barge-in, voice-activity detection, the interviewer and
+candidate able to talk over each other) needs a WebRTC layer (LiveKit or
 Pipecat) and a persistent worker, which is a materially larger surface with more
 failure modes.
 
@@ -82,8 +103,18 @@ failure modes.
 optimizations (measure with `npm run coach-latency`), or user feedback that the
 turn-taking feels mechanical. The cheaper intermediate step to try first is
 **streaming STT during the answer** (transcribe as they speak rather than after
-they stop) — it cuts 1 to 2 seconds off the perceived wait but needs a
+they stop). It cuts 1 to 2 seconds off the perceived wait but needs a
 temp-token endpoint and a vendor origin added to `connect-src` in the CSP.
+
+### Video in the interview coach
+
+**Planned separately:** `docs/COACH-VIDEO-PLAN.md` (2026-11-17). Optional
+on-device camera coaching (where the candidate looks and how much they move,
+tied to moments in their answers). The video avatar was considered and
+dropped; that plan's "Decided" section says why and when to revisit.
+
+**Trigger to build it:** the voice coach passes its Phase 1 gate and the team
+picks video as the next coach work.
 
 ### Batch retrain from decision history (`replayLearning`)
 

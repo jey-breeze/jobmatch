@@ -42,16 +42,33 @@
 body {
   margin: 0;
   width: 340px;
-  background: var(--background);
+  background: var(--surface);
   color: var(--foreground);
   font: 14px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+/* The side panel fills the browser's height and whatever width the user
+   gives it; the footer (Disconnect, Privacy) sits at the bottom. */
+html.panel body {
+  width: auto;
+  min-width: 300px;
+}
+
+html.panel #app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+html.panel .body {
+  flex: 1;
 }
 
 .header {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 16px;
+  padding: 14px 18px;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
@@ -95,8 +112,35 @@ body {
 .body {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px 14px;
+}
+
+/* One part of the page (the job, the résumé, the application), divided by a
+   hairline rather than boxed. */
+.group {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
-  padding: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.footer .btn-link {
+  padding: 4px 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
 }
 
 .body p {
@@ -141,6 +185,7 @@ input:focus {
 
 .row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-top: 4px;
@@ -167,10 +212,10 @@ input:focus {
 .btn {
   white-space: nowrap;
   font: inherit;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
-  border-radius: 10px;
-  padding: 7px 14px;
+  border-radius: 8px;
+  padding: 9px 14px;
   cursor: pointer;
   border: 1px solid transparent;
 }
@@ -187,7 +232,11 @@ input:focus {
 
 .btn-primary {
   color: var(--accent-fg);
-  background: linear-gradient(180deg, var(--accent-strong), var(--accent-dark));
+  background: var(--accent-strong);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-dark);
 }
 
 .btn-secondary {
@@ -206,12 +255,7 @@ input:focus {
   text-decoration: underline;
 }
 
-.body > .btn-link {
-  align-self: flex-start;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--muted);
-}
+
 
 .notice {
   font-size: 12.5px;
@@ -261,22 +305,16 @@ input:focus {
 }
 
 .section-label {
-  margin-top: 6px !important;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--muted);
 }
 
+/* What's on the page, as text under its label: no box around it. */
 .card {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
 }
 
 .card p {
@@ -284,7 +322,7 @@ input:focus {
 }
 
 .card-title {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 650;
   line-height: 1.3;
   overflow-wrap: anywhere;
@@ -421,13 +459,86 @@ input:focus {
 }
 
 .privacy {
-  align-self: flex-start;
-  margin-top: 2px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
   text-decoration: none;
 }
 
 .privacy:hover {
   text-decoration: underline;
+}
+
+/* The tailored file is a thing you act on, so it keeps a light outline. */
+.card.file {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.body > .privacy {
+  align-self: flex-start;
+}
+
+/* The job's own fields: correcting what the panel read, or adding a job by
+   hand. Ordinary text, unlike the monospace token field. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.form p {
+  margin: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.field .label {
+  margin-top: 0;
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--foreground);
+  font: 13.5px/1.4 inherit;
+  font-family: inherit;
+}
+
+.field textarea {
+  resize: vertical;
+  min-height: 96px;
+}
+
+.field textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* The title with its Edit link beside it. */
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* A small text link that sits with the content, not centered in a stack. */
+.btn-inline {
+  align-self: flex-start;
+  padding: 2px 0;
+  font-size: 12.5px;
+}
+
+.card-head .btn-inline {
+  flex-shrink: 0;
 }

@@ -4,6 +4,7 @@ import {
   TAILOR_HEADERS,
   type ApiFailure,
   type ApplicationProfileData,
+  type CaptureEdits,
   type CaptureSaved,
   type ResumeFormat,
   type TailorModeChoice,
@@ -130,14 +131,19 @@ function failure(status: number, json: unknown, ref: string | null): ApiError {
 }
 
 
-/** Send the page to Weavio: it is read, saved (or found), and scored. */
+/**
+ * Send the page to Weavio: it is read, saved (or found), and scored. `edits`
+ * are the person's own title, employer and location, which win over Weavio's
+ * reading; only the fields they gave are sent.
+ */
 export async function saveJob(
   apiBase: string,
   token: string,
   page: RawPage,
   fetchImpl: typeof fetch = fetch,
+  edits: CaptureEdits | null = null,
 ): Promise<SaveResult> {
-  const res = await postJson(apiBase, '/api/ext/capture', token, { page }, fetchImpl);
+  const res = await postJson(apiBase, '/api/ext/capture', token, edits ? { page, edits } : { page }, fetchImpl);
   if ('kind' in res) return res;
   const { status, json, ref } = res;
   if (status === 200 && isRecord(json) && json.ok === true && typeof json.jobId === 'string') {

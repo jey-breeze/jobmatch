@@ -68,5 +68,6 @@ export function mapFeedRow(row: FeedListRow): FeedItem | null {
     scored_by: row.scored_by ?? 'heuristic',
     scored_at: row.scored_at ?? new Date(0).toISOString(),
     status: (row.status as FeedStatus | null) ?? 'pending',
+    company_id: row.company_id ?? null,
   };
 }

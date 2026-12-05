@@ -397,6 +397,32 @@ const SALARY_WINDOW_CHARS = 420;
 const MIN_PLAUSIBLE_ANNUAL_SALARY = 15_000;
 const MAX_PLAUSIBLE_ANNUAL_SALARY = 800_000;
 
+/**
+ * A salary someone typed into a form ("$120k – $150k", "95,000", "$40/hr",
+ * "GBP 60,000 - 70,000"), read with the same rules as a posting's pay line.
+ * A single figure is both the minimum and the maximum. Null when it holds no
+ * plausible pay.
+ */
+export function parseSalaryInput(text: string | null | undefined): ParsedSalary | null {
+  const typed = text?.trim();
+  if (!typed) return null;
+  // The posting reader wants a pay word and a currency mark before a range.
+  const marked = /[$£€]|\b[A-Z]{3}\b/.test(typed) ? typed : `$${typed}`;
+  const range = extractSalaryFromDescription(`Salary: ${marked}`);
+  if (range) return range;
+
+  const single = /(?:\b([A-Z]{3})\s*)?([$£€])?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*([kK])?/.exec(typed);
+  if (!single) return null;
+  const amount = Number.parseFloat(single[3].replace(/,/g, '')) * (single[4] ? 1000 : 1);
+  if (!Number.isFinite(amount)) return null;
+  const hourly = /\b(per\s*hour|hourly)\b|\/\s*(hr|hour)\b/i.test(typed) || amount <= 200;
+  const unit: SalaryUnit = hourly ? 'hour' : 'year';
+  const annual = Math.round(annualize(amount, unit));
+  if (annual < MIN_PLAUSIBLE_ANNUAL_SALARY || annual > MAX_PLAUSIBLE_ANNUAL_SALARY) return null;
+  const currency = single[1]?.toUpperCase() || detectCurrency(typed) || 'USD';
+  return { min: annual, max: annual, currency, period: unit };
+}
+
 /** Extracts a min/max salary from a full job description, or null if none found. */
 export function extractSalaryFromDescription(text: string | null | undefined): ParsedSalary | null {
   if (!text) return null;
