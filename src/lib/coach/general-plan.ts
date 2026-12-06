@@ -2,7 +2,7 @@
  * The question plan for general practice: a session with no job behind it.
  *
  * With no posting there are no gaps or strengths to aim at, so the eight
- * questions come from the résumé and from what most interviews ask anyway.
+ * questions come from the resume and from what most interviews ask anyway.
  * "Tell me about yourself" opens and "a time you failed" closes, as in a job
  * session; "why this role" is left out because there is no role. Deterministic
  * and needs no key; `seed` rotates the middle so back-to-back sessions differ.
@@ -16,7 +16,7 @@ const PLAN_LENGTH = 8;
 /** Classics that need a specific job to make sense. */
 const NEEDS_A_JOB = new Set(['why_this_role']);
 
-/** Questions that fit anyone, used after the résumé-based ones. */
+/** Questions that fit anyone, used after the resume-based ones. */
 export const GENERAL_QUESTIONS: CoachQuestion[] = [
   {
     id: 'general_end_to_end',
@@ -62,7 +62,7 @@ function rotate<T>(items: T[], seed: number): T[] {
   return items.map((_, i) => items[(i + shift) % items.length]);
 }
 
-/** Up to two questions drawn from the résumé itself: the latest title, the top skill. */
+/** Up to two questions drawn from the resume itself: the latest title, the top skill. */
 export function resumeQuestions(candidate: ResumeSignal): CoachQuestion[] {
   const out: CoachQuestion[] = [];
   const title = candidate.titles[0]?.trim();
@@ -115,7 +115,7 @@ export function generalPlan(candidate: ResumeSignal, seed: number): CoachPlan {
   };
 }
 
-/** The one question a general-practice drill asks: a résumé question when there is one. */
+/** The one question a general-practice drill asks: a resume question when there is one. */
 export function generalDrillQuestion(plan: CoachPlan): CoachQuestion | undefined {
   return plan.questions.find((q) => q.source === 'strength') ?? plan.questions[1] ?? plan.questions[0];
 }

@@ -165,7 +165,7 @@ export type TailorModeChoice = (typeof TAILOR_MODES)[number];
 
 /**
  * Why POST /api/ext/tailor refused, for the popup to act on: `upgrade` offers
- * Pro, `no_resume` links to the résumé upload, `not_found` means save the job
+ * Pro, `no_resume` links to the resume upload, `not_found` means save the job
  * first, `limit` is a spent allowance.
  */
 export type TailorFailureCode = 'upgrade' | 'not_found' | 'no_resume' | 'unavailable' | 'limit' | 'tailor_failed';
@@ -184,7 +184,7 @@ export const TAILOR_HEADERS = {
 
 /**
  * The user's application profile (Settings → Applications, table
- * application_profiles): what forms ask that the résumé doesn't carry.
+ * application_profiles): what forms ask that the resume doesn't carry.
  * Every field may be null, meaning "not set": autofill leaves it for the user.
  * No answers to voluntary self-identification questions are stored;
  * `eeo_decline` only asks autofill to choose "I don't wish to answer".

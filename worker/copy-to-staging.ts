@@ -8,7 +8,7 @@
  *   3. the most recently seen open jobs, excluding extension captures
  *
  * Never copies anything a user owns: no profiles, decisions, matches,
- * résumés, user-added sources or captured jobs. Staging accounts sign up fresh.
+ * resumes, user-added sources or captured jobs. Staging accounts sign up fresh.
  *
  * Every write is an upsert on id, so re-running refreshes what's there. It
  * refuses to start unless the staging settings are present and point at a

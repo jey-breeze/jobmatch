@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cleanResumeTitle, cleanResumeTitles } from '../titles';
 
 describe('cleanResumeTitle', () => {
-  it('strips the date ranges résumés put after a title', () => {
+  it('strips the date ranges resumes put after a title', () => {
     // The titles one account was onboarded with on 2026-11-07.
     expect(cleanResumeTitle('Project Manager 12/2014 – 08/2016')).toBe('Project Manager');
     expect(cleanResumeTitle('Chief Procurement Specialist 06/2012 – 07/2013')).toBe('Chief Procurement Specialist');

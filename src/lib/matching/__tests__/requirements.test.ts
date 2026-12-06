@@ -167,7 +167,7 @@ describe('a strong title match with mostly unmet requirements', () => {
     expect(read.score).toBeLessThan(65);
   });
 
-  it('scores the same job high again when the résumé does cover the asks', () => {
+  it('scores the same job high again when the resume does cover the asks', () => {
     const qualified: MatchProfile = {
       ...matchProfile,
       resume: {
@@ -201,7 +201,7 @@ describe('one years ask, read two ways', () => {
 
 /**
  * The Pathward card: "Minimum of 8 years relevant experience", read with no
- * field named, showed "8+ years experience, your résumé shows 9" in green
+ * field named, showed "8+ years experience, your resume shows 9" in green
  * while the score's experience bar sat at 25. Both now count the same years.
  */
 describe('years asks that name no field', () => {
@@ -228,7 +228,7 @@ describe('years asks that name no field', () => {
     expect(row).toEqual({
       label: '8+ years relevant experience',
       status: 'unmet',
-      reason: 'your résumé shows 3 in program management',
+      reason: 'your resume shows 3 in program management',
     });
   });
 
@@ -239,12 +239,12 @@ describe('years asks that name no field', () => {
 
   it('counts every year for a plain ask when no field can be found', () => {
     const [row] = qualificationRows(facts('Partner Risk Lead'), candidate, plain);
-    expect(row).toMatchObject({ status: 'met', reason: 'your résumé shows 9' });
+    expect(row).toMatchObject({ status: 'met', reason: 'your resume shows 9' });
   });
 
   it('agrees with the score: a plain ask in a titled field counts that field', () => {
     const [row] = qualificationRows(facts('Senior Program Manager'), candidate, plain);
-    expect(row).toMatchObject({ status: 'unmet', reason: 'your résumé shows 3 in program management' });
+    expect(row).toMatchObject({ status: 'unmet', reason: 'your resume shows 3 in program management' });
   });
 
   it('uses the same rule for the bare number when the posting was not read', () => {

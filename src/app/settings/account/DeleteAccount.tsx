@@ -29,7 +29,7 @@ export function DeleteAccount({ email }: { email: string }) {
     <div className="rounded-[11px] border border-danger/30 bg-surface px-[15px] py-[13px] shadow-[0_1px_2px_rgba(60,40,20,.05)]">
       <h2 className="m-0 text-[14px] font-semibold">Delete your account</h2>
       <p className="m-0 mt-1 text-[12.5px] text-muted">
-        Permanently deletes your account and everything in it: your profile, résumé files, feed and
+        Permanently deletes your account and everything in it: your profile, resume files, feed and
         scores, decisions, tracker, contacts, saved documents, interview practice, application details
         and extension tokens. Any browser connected with the extension stops working. This can&rsquo;t
         be undone.

@@ -119,9 +119,9 @@ describe('requirementRows', () => {
     expect(rows.map((r) => r.status)).toEqual(['unmet', 'met', 'met']);
   });
 
-  it('compares years against the résumé', () => {
+  it('compares years against the resume', () => {
     const [row] = requirementRows(facts({ yearsExperienceMin: 5 }), candidate);
-    expect(row).toMatchObject({ status: 'met', reason: 'your résumé shows 8' });
+    expect(row).toMatchObject({ status: 'met', reason: 'your resume shows 8' });
   });
 
   it('treats "or equivalent" as unclear without the degree, not as a miss and not as met', () => {
@@ -129,12 +129,12 @@ describe('requirementRows', () => {
       facts({ educationLevel: 'masters', educationEquivalentOk: true }),
       candidate,
     );
-    // Experience can stand in, but nothing on the résumé proves it does.
+    // Experience can stand in, but nothing on the resume proves it does.
     expect(row.status).toBe('unknown');
     expect(row.label).toBe("Master's or equivalent");
   });
 
-  it('marks a stated ask unknown when the résumé cannot answer it', () => {
+  it('marks a stated ask unknown when the resume cannot answer it', () => {
     const [row] = requirementRows(facts({ yearsExperienceMin: 5 }), {
       yearsExperience: null,
       educationLevel: null,
@@ -239,20 +239,20 @@ describe('requirements extracted from the description', () => {
   const noFacts = facts({ yearsExperienceMin: null });
 
   // The bug this whole feature exists for: a posting wanting six years OF
-  // FINANCE was told "met, your résumé shows 6" by someone with three.
+  // FINANCE was told "met, your resume shows 6" by someone with three.
   it('checks scoped years against that area, not the career total', () => {
     const [row] = requirementRows(noFacts, candidate, [
       { label: '6+ years in finance', kind: 'credential', area: 'finance', years: 6 },
     ]);
     expect(row.status).toBe('unmet');
-    expect(row.reason).toBe('your résumé shows 3 in finance');
+    expect(row.reason).toBe('your resume shows 3 in finance');
   });
 
   it('still meets an unscoped years bar on the career total', () => {
     const [row] = requirementRows(noFacts, candidate, [
       { label: '6+ years experience', kind: 'credential', area: null, years: 6 },
     ]);
-    expect(row).toMatchObject({ status: 'met', reason: 'your résumé shows 6' });
+    expect(row).toMatchObject({ status: 'met', reason: 'your resume shows 6' });
   });
 
   it('counts adjacent work but says that is what it did', () => {
@@ -260,7 +260,7 @@ describe('requirements extracted from the description', () => {
       { label: '3+ years in accounting', kind: 'credential', area: 'accounting', years: 3 },
     ]);
     expect(row.status).toBe('met');
-    expect(row.reason).toBe('your résumé shows 3 in work related to accounting');
+    expect(row.reason).toBe('your resume shows 3 in work related to accounting');
   });
 
   it('admits when it cannot attribute the years at all', () => {
@@ -279,13 +279,13 @@ describe('requirements extracted from the description', () => {
       { label: 'Pharmacy fulfilment', kind: 'domain', area: 'healthcare', years: null },
       { label: 'NetSuite', kind: 'tool', area: null, years: null },
     ]);
-    expect(domain).toMatchObject({ status: 'unmet', reason: 'nothing on your résumé mentions it' });
+    expect(domain).toMatchObject({ status: 'unmet', reason: 'nothing on your resume mentions it' });
     expect(tool.status).toBe('unknown');
     expect(tool.reason).toContain('add it if you have it');
   });
 
   it('finds a tool the parsed skills list never captured', () => {
-    // "sql" is in the résumé text but would not survive a 15-skill cap.
+    // "sql" is in the resume text but would not survive a 15-skill cap.
     const [row] = requirementRows(noFacts, candidate, [
       { label: 'SQL', kind: 'tool', area: null, years: null },
     ]);

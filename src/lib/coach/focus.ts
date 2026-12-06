@@ -23,16 +23,16 @@ export interface CoachWeakFeature {
 }
 
 export interface CoachFocus {
-  /** Asks the posting states that the résumé does not meet. */
+  /** Asks the posting states that the resume does not meet. */
   gaps: RequirementRow[];
-  /** Asks the résumé clearly meets — the session's evidence to draw on. */
+  /** Asks the resume clearly meets — the session's evidence to draw on. */
   strengths: RequirementRow[];
   /** Candidate-controlled features the scorer rated weak, worst first. */
   weakFeatures: CoachWeakFeature[];
 }
 
 /** Below this a candidate-controlled feature is weak enough to practise toward.
- *  Same threshold the résumé tailor uses to choose what to sharpen. */
+ *  Same threshold the resume tailor uses to choose what to sharpen. */
 const WEAK_THRESHOLD = 0.6;
 const MAX_WEAK_FEATURES = 4;
 

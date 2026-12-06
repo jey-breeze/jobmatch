@@ -10,7 +10,7 @@ import { bearerMatches, isUserId, runUserCycle } from '@/lib/ingestion/user-cycl
  * `after()`, which keeps running for this route's `maxDuration`.
  *
  * 120, up from 60, because the cycle now also reads the top postings and
- * judges their requirements against the résumé — up to 50 model calls, most
+ * judges their requirements against the resume — up to 50 model calls, most
  * of the time spent waiting on the network. The project is on Vercel Pro,
  * which allows it.
  */

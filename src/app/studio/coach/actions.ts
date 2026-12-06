@@ -109,7 +109,7 @@ function nextAdvanceLine(plan: CoachPlan, askedQuestionId: string | null): { tex
 // ─────────────────────────────────────────────────────────────── start
 
 /**
- * Start a session. `jobId` null is general practice: questions from the résumé
+ * Start a session. `jobId` null is general practice: questions from the resume
  * and the ones most interviews ask, with no job or application behind them.
  */
 export async function startSession(
@@ -128,7 +128,7 @@ export async function startSession(
   if (!user) return { error: 'You must be signed in to practice.' };
 
   // A job session plans from the job's brief; general practice from the
-  // résumé alone, rotated by how many general sessions came before.
+  // resume alone, rotated by how many general sessions came before.
   let plan: CoachPlan;
   if (jobId) {
     const loaded = await loadCoachBrief(supabase, user.id, jobId);
@@ -596,7 +596,7 @@ export async function endSession(sessionId: string): Promise<{ feedback: Session
   // cap. When the budget is spent, end the session unscored rather than skip
   // the cap.
   // A job session is scored against that job's brief; general practice (no
-  // job) against the résumé alone. Scoring only needs the candidate side, and
+  // job) against the resume alone. Scoring only needs the candidate side, and
   // the plan carries the role it was built for.
   const scoreClaim = await claimLlmCalls(supabase, user.id, 1, COACH_DAILY_CALL_CAP);
   let scoringInput: { candidate: ResumeSignal; resumeText: string } | null = null;

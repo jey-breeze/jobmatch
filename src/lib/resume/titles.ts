@@ -1,8 +1,8 @@
 /**
- * Job titles read off a résumé, cleaned before they become target titles.
+ * Job titles read off a resume, cleaned before they become target titles.
  *
- * Onboarding offers the résumé's titles as the user's target titles, and the
- * nightly scoring searches job titles with them. A résumé line like "Project
+ * Onboarding offers the resume's titles as the user's target titles, and the
+ * nightly scoring searches job titles with them. A resume line like "Project
  * Manager 12/2014 – 08/2016" or "Certificate of Achievement: Course
  * "JavaScript Specialist"" went through whole (an account on 2026-11-07), so
  * its target titles matched nothing. This strips dates and drops lines that

@@ -19,7 +19,7 @@ export interface PlacePrefs {
   country: string | null;
 }
 
-/** The country from their first location that names one, else their résumé's. */
+/** The country from their first location that names one, else their resume's. */
 export function placePrefs(
   locations: readonly string[] | null | undefined,
   remoteModes: readonly string[] | null | undefined,

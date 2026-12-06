@@ -1,5 +1,5 @@
 /**
- * The five stages shown while a résumé is being read.
+ * The five stages shown while a resume is being read.
  *
  * Named for the steps of setting up a loom, because that is the brand — and
  * because generic "Analyzing…" copy tells the user nothing about what the

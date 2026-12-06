@@ -21,7 +21,7 @@ export function heuristicParseResume(text: string): ResumeSignal {
     const titles = cleanResumeTitles(extractTitles(safeText));
     const seniority = inferSeniority(safeText, titles);
     const location = extractLocation(safeText);
-    // A résumé states what the person HAS, so the highest degree present is the
+    // A resume states what the person HAS, so the highest degree present is the
     // answer — no required-vs-preferred reading applies here.
     const education_level = highestDegreeMentioned(safeText);
 
@@ -142,13 +142,13 @@ function inferSeniority(text: string, titles: string[]): SeniorityLevel | null {
 const LOCATION_RE = /\b([A-Z][a-z]+(?:[ -][A-Z][a-z]+){0,2}),\s*([A-Z]{2}|[A-Z][a-z]+(?:\s[A-Z][a-z]+)?)\b/;
 
 /**
- * Best-effort "where are they based" from the résumé header.
+ * Best-effort "where are they based" from the resume header.
  *
- * Only the first ~600 characters are considered: a résumé's own location sits
+ * Only the first ~600 characters are considered: a resume's own location sits
  * in the contact block at the top, while the body is full of employer cities
  * that would otherwise win. Deliberately conservative — a wrong location is
  * worse than none, since onboarding pre-selects it and marks it as read from
- * the résumé.
+ * the resume.
  */
 export function extractLocation(text: string): string | null {
   const header = text.slice(0, 600);
@@ -160,7 +160,7 @@ export function extractLocation(text: string): string | null {
   // An all-caps two-letter region is a state code, and is accepted as-is. The
   // check must come first and be case-SENSITIVE: "CO" (Colorado) collides with
   // the company suffix "Co", so a case-insensitive suffix test would throw away
-  // every Colorado résumé.
+  // every Colorado resume.
   if (/^[A-Z]{2}$/.test(region)) return `${city}, ${region}`;
 
   // Otherwise the pair is two title-cased words, which "Acme, Inc" also

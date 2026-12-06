@@ -65,7 +65,7 @@ export default async function FeedPage({
   const jobParam = Array.isArray(sp.job) ? sp.job[0] : sp.job;
   const openJobId = typeof jobParam === 'string' && jobParam.length > 0 ? jobParam : null;
 
-  // The active résumé, for the decision card's requirements checklist. Two
+  // The active resume, for the decision card's requirements checklist. Two
   // small columns off one row — the card compares the posting's stated asks
   // against these rather than re-deriving them per job.
   const [{ data: resume }, { data: profileRow }, { data: applicationRow }, dreamLoad] = await Promise.all([

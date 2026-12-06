@@ -1,5 +1,5 @@
 /**
- * The posting's stated asks, checked against the résumé — shared by the
+ * The posting's stated asks, checked against the resume — shared by the
  * decision card and the scorer.
  *
  * This used to live only in the card (src/app/feed/decision-card.ts), which
@@ -32,21 +32,21 @@ export interface RequirementRow {
   /** Why we said that, in the user's terms. Omitted when it adds nothing. */
   reason?: string;
   /**
-   * Degree rows only: the posting's ask against the résumé degree it was
+   * Degree rows only: the posting's ask against the resume degree it was
    * judged on, level and specialty separately, so the card can show which
    * part matched.
    */
   degree?: DegreeComparison;
 }
 
-/** What the résumé brings, for comparison. Only the fields requirements read. */
+/** What the resume brings, for comparison. Only the fields requirements read. */
 export interface CandidateProfile {
   yearsExperience: number | null;
   educationLevel: string | null;
   /** Years split by kind of work — see ResumeSignal.experience_areas. */
   experienceAreas?: { area: string; years: number }[];
   /**
-   * The résumé's full text, lowercased.
+   * The resume's full text, lowercased.
    *
    * Searched rather than the parsed `skills` array, which caps at 15 entries.
    * A posting asking for NetSuite should find it in the third bullet of a role
@@ -54,12 +54,12 @@ export interface CandidateProfile {
    */
   resumeText?: string | null;
   /**
-   * Subjects of the résumé's degrees ("political science"). Read from
+   * Subjects of the resume's degrees ("political science"). Read from
    * `resumeText` when not given, so callers needn't compute it.
    */
   degreeFields?: string[];
   /**
-   * The résumé's degrees, each with its level, subject and whether it's
+   * The resume's degrees, each with its level, subject and whether it's
    * finished. Read from `resumeText` when not given.
    */
   degrees?: ResumeDegree[];
@@ -91,11 +91,11 @@ export interface RequirementFacts {
 }
 
 /**
- * Years the résumé shows in a particular area, or null when it cannot say.
+ * Years the resume shows in a particular area, or null when it cannot say.
  *
  * Null is a real answer and matters: it means "we cannot tell whether your
  * years are the right years", which is the state that used to be reported as
- * "met, your résumé shows 6" against a posting wanting six years of finance
+ * "met, your resume shows 6" against a posting wanting six years of finance
  * from someone with three.
  */
 export function yearsInArea(
@@ -150,7 +150,7 @@ const RELEVANT_YEARS = /\b(relevant|related|similar|applicable|comparable)\b/i;
  * The field is the one the posting names, else the one the job title points
  * to: the same choice the score's experience factor makes, so the row and the
  * bar agree. "8+ years relevant experience" used to count every year on the
- * résumé, whatever the work, and showed green beside an experience bar of 25.
+ * resume, whatever the work, and showed green beside an experience bar of 25.
  *
  * When no field can be found: a "relevant" ask is unclear, since we can't
  * tell which years count; a plain one counts them all.
@@ -173,11 +173,11 @@ function yearsCheck(
         label,
         status: found.years >= asked ? 'met' : 'unmet',
         reason: found.exact
-          ? `your résumé shows ${found.years} in ${areaName}`
-          : `your résumé shows ${found.years} in work related to ${areaName}`,
+          ? `your resume shows ${found.years} in ${areaName}`
+          : `your resume shows ${found.years} in work related to ${areaName}`,
       };
     }
-    // No per-field split on this résumé. A named field or a "relevant" ask
+    // No per-field split on this resume. A named field or a "relevant" ask
     // can't be answered; a plain one falls back to the total, as the score does.
     if (namedArea || relevant) {
       return { label, status: 'unknown', reason: `we cannot tell how much of your experience is ${areaName}` };
@@ -194,7 +194,7 @@ function yearsCheck(
   return {
     label,
     status: has === null ? 'unknown' : has >= asked ? 'met' : 'unmet',
-    reason: has === null ? 'we could not read years of experience from your résumé' : `your résumé shows ${has}`,
+    reason: has === null ? 'we could not read years of experience from your resume' : `your resume shows ${has}`,
   };
 }
 
@@ -210,13 +210,13 @@ function educationRow(facts: RequirementFacts, candidate: CandidateProfile): Req
   );
 }
 
-/** The candidate's degrees, read from the résumé text when not given. */
+/** The candidate's degrees, read from the resume text when not given. */
 function degreesOf(candidate: CandidateProfile): ResumeDegree[] {
   return candidate.degrees ?? candidateDegrees(candidate.resumeText, candidate.educationLevel);
 }
 
 /**
- * The posting's stated asks, checked against the résumé, for display.
+ * The posting's stated asks, checked against the resume, for display.
  *
  * Source order is preserved and unmet rows are never regrouped to the top —
  * the handoff locks that, and the reasoning holds: the list reads as the
@@ -225,7 +225,7 @@ function degreesOf(candidate: CandidateProfile): ResumeDegree[] {
  * Only rows with a real basis appear. A posting silent on education produces
  * no education row, because "no degree required" and "did not say" are
  * different claims and only one of them is true. `unknown` is reserved for
- * asks the posting DID state that the résumé cannot answer.
+ * asks the posting DID state that the resume cannot answer.
  *
  * Rows extracted from the description by `readPosting` are appended after the
  * deterministic ones, so the facts we are certain of lead.
@@ -287,7 +287,7 @@ function internshipRow(facts: RequirementFacts, candidate: CandidateProfile): Re
   return {
     label: 'Internship',
     status: 'unmet',
-    reason: `aimed at students; your résumé shows ${candidate.yearsExperience} years`,
+    reason: `aimed at students; your resume shows ${candidate.yearsExperience} years`,
   };
 }
 
@@ -364,7 +364,7 @@ function extractedRows(
     if (words.length === 0) return false;
     const found = words.filter((w) => text.includes(w)).length;
     // Short asks need every significant word: that keeps "vendor management"
-    // from matching a résumé that only says "management". Longer asks need
+    // from matching a resume that only says "management". Longer asks need
     // three quarters, because one missing filler word used to fail a clear
     // match — "cross-functional leadership and stakeholder alignment" against
     // "led cross-functional teams and stakeholder alignment" lost on the word
@@ -390,7 +390,7 @@ function extractedRows(
     const verdict = byLabel.get(req.label);
 
     // A degree is checked for level AND subject. The subject read from the
-    // résumé decides when there is one; the AI verdict only when there isn't,
+    // resume decides when there is one; the AI verdict only when there isn't,
     // since a quoted line can't overrule what the degree is actually in.
     const ask = parseDegreeAsk(req.label);
     if (ask) {
@@ -408,12 +408,12 @@ function extractedRows(
       ? {
           label: req.label,
           status: 'unmet' as const,
-          reason: 'nothing on your résumé mentions it',
+          reason: 'nothing on your resume mentions it',
         }
       : {
           label: req.label,
           status: 'unknown' as const,
-          reason: 'not on your résumé — add it if you have it',
+          reason: 'not on your resume — add it if you have it',
         };
   });
 }
@@ -422,16 +422,16 @@ function extractedRows(
 function verdictRow(req: PostingRequirement, verdict: RequirementVerdict): RequirementRow {
   if (verdict.status === 'met') {
     return verdict.evidence
-      ? { label: req.label, status: 'met', reason: `your résumé: "${verdict.evidence}"` }
+      ? { label: req.label, status: 'met', reason: `your resume: "${verdict.evidence}"` }
       : { label: req.label, status: 'met' };
   }
   if (verdict.status === 'unmet') {
-    return { label: req.label, status: 'unmet', reason: 'nothing on your résumé shows it' };
+    return { label: req.label, status: 'unmet', reason: 'nothing on your resume shows it' };
   }
-  return { label: req.label, status: 'unknown', reason: 'not on your résumé — add it if you have it' };
+  return { label: req.label, status: 'unknown', reason: 'not on your resume — add it if you have it' };
 }
 
-/** Words too common to carry meaning when matching a requirement to a résumé. */
+/** Words too common to carry meaning when matching a requirement to a resume. */
 const STOP = new Set([
   'and', 'the', 'for', 'with', 'you', 'your', 'our', 'are', 'has', 'have',
   'from', 'that', 'this', 'about', 'into', 'over', 'across', 'using', 'use',
@@ -448,8 +448,8 @@ export function metCount(rows: RequirementRow[]): { met: number; total: number }
 /** Credit each status earns toward the requirements score. */
 const STATUS_CREDIT: Record<RequirementStatus, number> = {
   met: 1,
-  // "Not on your résumé — add it if you have it." The candidate may well have
-  // it, so a thin résumé is not punished like a clear miss — but it is not
+  // "Not on your resume — add it if you have it." The candidate may well have
+  // it, so a thin resume is not punished like a clear miss — but it is not
   // free either, or a posting full of certifications they lack would sail
   // through.
   unknown: 0.5,
@@ -464,7 +464,7 @@ const STATUS_CREDIT: Record<RequirementStatus, number> = {
 export const MIN_ROWS_FOR_CEILING = 3;
 
 /**
- * Share of the posting's qualifications the résumé covers, 0-1, or null when
+ * Share of the posting's qualifications the resume covers, 0-1, or null when
  * the posting states none we can check.
  *
  * Null, not 0.5, so the caller can tell "nothing to check" apart from "half

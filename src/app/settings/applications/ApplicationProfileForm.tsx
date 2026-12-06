@@ -16,7 +16,7 @@ type AnswerKey = 'work_authorized' | 'needs_sponsorship' | 'willing_to_relocate'
 
 /**
  * The details applications ask for. A draft (nothing saved yet) arrives
- * pre-filled from the account and the résumé, and says so, so saving it is a
+ * pre-filled from the account and the resume, and says so, so saving it is a
  * deliberate check rather than a surprise.
  */
 export function ApplicationProfileForm({
@@ -89,7 +89,7 @@ export function ApplicationProfileForm({
     <div className="space-y-3.5 pb-24">
       {isDraft && draftUnsaved ? (
         <Alert tone="info">
-          We filled this in from your profile and résumé. Check it, then save; the extension only uses
+          We filled this in from your profile and resume. Check it, then save; the extension only uses
           what you&rsquo;ve saved.
         </Alert>
       ) : null}

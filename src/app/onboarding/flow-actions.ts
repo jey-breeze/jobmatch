@@ -58,7 +58,7 @@ const SCORE_PAGE = 1000;
 /**
  * Columns the scorer needs. Notably NOT `description`: it is the largest
  * column by far (~4.8KB a row) and the only feature that reads it is the
- * résumé-skills overlap, which this count deliberately leaves out — see
+ * resume-skills overlap, which this count deliberately leaves out — see
  * `strongCount`. Dealbreakers read the stored flags instead of rescanning
  * prose, so nothing else here needs the text.
  */
@@ -159,7 +159,7 @@ function applyPanelFilters<Q extends PanelQuery<Q>>(query: Q, filter: CountFilte
  * weighted feature model in SQL would be a second definition, free to drift
  * from the one the feed actually uses.
  *
- * The résumé's skills are deliberately withheld. That feature is the only one
+ * The resume's skills are deliberately withheld. That feature is the only one
  * needing the job description, and shipping descriptions costs ~3.8MB per
  * refresh on a screen retriggered by every chip tap. Measured against 400 real
  * matches, holding skills neutral moves a score by 2.8 points on average and

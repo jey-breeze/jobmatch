@@ -67,7 +67,7 @@ export async function runUserCycle(
       deadline: started + budget * READ_SHARE,
     });
 
-    // With the requirements known, check them against the résumé properly —
+    // With the requirements known, check them against the resume properly —
     // whether "Program Manager, 2019-2024" meets "program management
     // experience" is a judgment word matching can't make — and rescore.
     const judgments = await judgeTopForUser(supabase, userId, {

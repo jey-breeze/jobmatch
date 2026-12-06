@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { hiddenByPlace, jobPlaceFit, placePrefs, samePlaces } from '../feed-places';
 
 describe('placePrefs', () => {
-  it('takes the country from the first location that names one, then the résumé', () => {
+  it('takes the country from the first location that names one, then the resume', () => {
     expect(placePrefs(['Austin, TX', 'Toronto, Canada'], [], null).country).not.toBeNull();
     expect(placePrefs([], [], null).country).toBeNull();
     expect(placePrefs(null, null).locations).toEqual([]);

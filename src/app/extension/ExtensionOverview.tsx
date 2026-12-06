@@ -30,9 +30,9 @@ const SITES = [
 const FEATURES = [
   {
     image: '/extension/tailor.png',
-    title: 'Tailor your résumé on the spot',
-    body: 'Weavio writes a version of your résumé for the job you’re looking at, as a PDF or Word file. One more click attaches it to the application on the page.',
-    alt: 'The side panel with a tailored résumé ready to attach to the application',
+    title: 'Tailor your resume on the spot',
+    body: 'Weavio writes a version of your resume for the job you’re looking at, as a PDF or Word file. One more click attaches it to the application on the page.',
+    alt: 'The side panel with a tailored resume ready to attach to the application',
   },
   {
     image: '/extension/fill.png',

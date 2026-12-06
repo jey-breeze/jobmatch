@@ -41,7 +41,7 @@ describe('matchOptions', () => {
   });
 
   it('returns nothing for a query that matches no field', () => {
-    // The vocabulary is closed: both the résumé parser and the job reader must
+    // The vocabulary is closed: both the resume parser and the job reader must
     // name an area with the same word or the two never meet. A field the user
     // invented could not match any posting, so there is nothing to offer.
     expect(matchOptions(options, 'underwater basketry', [])).toEqual([]);

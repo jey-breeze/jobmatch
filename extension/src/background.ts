@@ -13,7 +13,7 @@ import { MSG_TAILOR_START, runTailor, tailorKey, type TailorJob, type TailorStar
  *   token here (the popup is closed by then, so it can't receive it). Chrome
  *   only delivers messages from origins listed in the manifest's
  *   `externally_connectable`, and handleExternalMessage checks the origin again.
- * - Tailoring: the panel asks for a tailored résumé and the worker runs it, so
+ * - Tailoring: the panel asks for a tailored resume and the worker runs it, so
  *   the minute it takes survives the panel closing (tailor-jobs.ts).
  */
 
@@ -120,7 +120,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         format,
         mode,
         code: 'server',
-        message: 'Weavio had a problem tailoring your résumé. Try again in a moment.',
+        message: 'Weavio had a problem tailoring your resume. Try again in a moment.',
       });
       sendResponse({ ok: false });
     })

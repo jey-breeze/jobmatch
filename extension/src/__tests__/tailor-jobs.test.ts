@@ -32,14 +32,14 @@ function deps(result: TailorResult, overrides: Partial<TailorDeps> = {}) {
 
 describe('runTailor', () => {
   it('records running, then the finished file', async () => {
-    const bytes = new TextEncoder().encode('%PDF-1.4 résumé');
+    const bytes = new TextEncoder().encode('%PDF-1.4 resume');
     const { d, writes } = deps({ kind: 'ok', file: { bytes, filename: 'A_Resume.pdf', mime: 'application/pdf', atsScore: 77 } });
     expect(await runTailor(REQUEST, d)).toBe(true);
     expect(writes.map((w) => w.status)).toEqual(['running', 'done']);
     const done = writes[1];
     if (done.status !== 'done') throw new Error('not done');
     expect(done).toMatchObject({ filename: 'A_Resume.pdf', atsScore: 77, format: 'pdf', mode: 'polish' });
-    expect(new TextDecoder().decode(fromBase64(done.data))).toBe('%PDF-1.4 résumé');
+    expect(new TextDecoder().decode(fromBase64(done.data))).toBe('%PDF-1.4 resume');
     expect(d.tailor).toHaveBeenCalledWith('wv_ext_token', REQUEST);
   });
 

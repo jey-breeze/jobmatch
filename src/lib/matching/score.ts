@@ -75,7 +75,7 @@ export interface ColdStart {
   score: number;
   reasoning: string;
   /**
-   * coldStartKey() of the profile and résumé the score was made from. A stored
+   * coldStartKey() of the profile and resume the score was made from. A stored
    * first impression is reused only while this still matches; see
    * reusableColdStart.
    */
@@ -94,11 +94,11 @@ function fnv1a(text: string): string {
 
 /**
  * A fingerprint of everything the LLM first impression is shown about the
- * candidate (see describeProfile in llm.ts), plus which résumé it was.
+ * candidate (see describeProfile in llm.ts), plus which resume it was.
  *
  * Rescoring reuses a stored first impression rather than paying for a new
  * one. Without this check it reused it forever: change your target titles,
- * salary floor or résumé, and the jobs it had scored kept a number made for
+ * salary floor or resume, and the jobs it had scored kept a number made for
  * the old you. Keep this in step with describeProfile: a field it shows the
  * model belongs here too.
  */
@@ -266,7 +266,7 @@ export function explainMatch(input: ExplainInput): string {
     const unclear = rows.filter((r) => r.status === 'unknown').length;
     sentences.push(
       unclear > 0
-        ? `You meet ${met} of ${total} listed requirements; ${unclear} ${unclear === 1 ? "isn't" : "aren't"} clear from your résumé.`
+        ? `You meet ${met} of ${total} listed requirements; ${unclear} ${unclear === 1 ? "isn't" : "aren't"} clear from your resume.`
         : `You meet ${met} of ${total} listed requirements.`,
     );
   }
@@ -333,7 +333,7 @@ export async function loadMatchProfile(
       : null;
 
   // Corrections from Settings sit on top of the parse. Applied here because
-  // this is the one place scoring reads the résumé from — anywhere else and
+  // this is the one place scoring reads the resume from — anywhere else and
   // the feed would score against a profile the user has already fixed.
   const overrides = readOverrides((profile as Profile).resume_overrides);
   const corrected = Object.keys(overrides).length > 0;
@@ -371,7 +371,7 @@ const VERDICT_CHUNK = 100;
 
 /**
  * This user's AI requirement verdicts for these jobs, by job id — only those
- * made against the résumé that is active now.
+ * made against the resume that is active now.
  *
  * Never throws. Verdicts refine a score; they are not needed to produce one,
  * so a failed read (including the table not existing yet, between a deploy
@@ -688,7 +688,7 @@ export function sameSignals(stored: unknown, fresh: unknown): boolean {
 }
 
 /**
- * Recompute every stored match for a user against the current profile, résumé
+ * Recompute every stored match for a user against the current profile, resume
  * signal and learned weights.
  *
  * Paginates by `job_id`. It used to take `limit = 300` and issue one query,

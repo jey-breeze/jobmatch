@@ -1,15 +1,15 @@
 /**
  * Degree subjects: what a posting asks a degree to be IN, and what the
- * résumé's degree is in.
+ * resume's degree is in.
  *
  * Until this existed the checklist compared degree LEVEL only. "Bachelor's in
- * Business, Finance, IT/Data, or Engineering" against a résumé with a
+ * Business, Finance, IT/Data, or Engineering" against a resume with a
  * bachelor's in something else showed a green "Bachelor's" row (right level)
  * and a grey "add it if you have it" row (field never checked), so the job
  * kept scoring 84 for someone without the degree it asked for.
  *
- * Pure, and deliberately deterministic: the résumé's subject is read from its
- * text with patterns, so every existing résumé gets it without being parsed
+ * Pure, and deliberately deterministic: the resume's subject is read from its
+ * text with patterns, so every existing resume gets it without being parsed
  * again, and the card and the scorer read the same answer.
  */
 
@@ -116,7 +116,7 @@ export function parseDegreeAsk(label: string): DegreeAsk | null {
   return { level: askedLevel(label), fields, relatedOk, equivalentOk };
 }
 
-// ---------------------------------------------------------------- the résumé
+// ---------------------------------------------------------------- the resume
 
 /** Ends a subject: punctuation, a dash, a date, or the school. */
 const FIELD_END = /[\n,;|()•·]| - | – | — |\s(?:from|at|with|minor|concentration|emphasis|cum|magna|summa|gpa|honors|expected)\b|\d/i;
@@ -129,7 +129,7 @@ function cleanField(raw: string): string | null {
 }
 
 /**
- * The subjects of the degrees a résumé lists, lowercased: ["political
+ * The subjects of the degrees a resume lists, lowercased: ["political
  * science", "business administration"]. Empty when none can be read, which
  * the caller treats as "can't tell", never as "no degree".
  */
@@ -147,7 +147,7 @@ export function degreeFieldsFrom(resumeText: string | null | undefined): string[
 
   // "B.A. Political Science", "B.S., Data Science", "BS in Computer Science".
   // Case-insensitive, because the scorer reads a lowercased copy of the
-  // résumé and the card reads the original: both must find the same subject.
+  // resume and the card reads the original: both must find the same subject.
   // Undotted two-letter forms only count before "in", so "as" and "ms" in
   // ordinary prose never match.
   const dotted = /\b(?:b\.\s?a\.|b\.\s?s\.|m\.\s?a\.|m\.\s?s\.|bsc|msc)[\s,:–-]+(?:in\s+)?([a-z][^\n]{2,80})/gi;
@@ -169,10 +169,10 @@ export function degreeFieldsFrom(resumeText: string | null | undefined): string[
   return [...found];
 }
 
-// ---------------------------------------------------------------- the résumé's degrees
+// ---------------------------------------------------------------- the resume's degrees
 
 /**
- * One degree on the résumé: its level, its subject, and whether it's done.
+ * One degree on the resume: its level, its subject, and whether it's done.
  *
  * Level and subject are kept TOGETHER. Checking them separately let a
  * bachelor's in Computer Science plus an MBA "meet" a master's in Computer
@@ -232,7 +232,7 @@ function futureYear(line: string, now: Date): boolean {
 }
 
 /**
- * Every degree the résumé lists, read line by line. Works on the original
+ * Every degree the resume lists, read line by line. Works on the original
  * text and the lowercased copy scoring uses alike.
  *
  * Empty when none can be read; callers treat that as "can't tell", never as
@@ -321,7 +321,7 @@ function wordIn(haystack: string, needle: string): boolean {
   return new RegExp(`\\b${escaped}`, 'i').test(haystack);
 }
 
-/** Whether any of the résumé's subjects satisfies any subject the posting names. */
+/** Whether any of the resume's subjects satisfies any subject the posting names. */
 export function subjectMatches(asked: readonly string[], have: readonly string[]): boolean {
   for (const ask of asked) {
     const terms = new Set([ask, ...(SUBJECT_ALIASES[ask] ?? [])]);
@@ -385,7 +385,7 @@ export type DegreePart = 'met' | 'unmet' | 'unknown';
 
 /** What the card shows for a degree row, beyond the overall status. */
 export interface DegreeComparison {
-  /** The résumé degree it was judged against, for display. Null: none found. */
+  /** The resume degree it was judged against, for display. Null: none found. */
   have: string | null;
   /** Level against the posting's bar. Null when the posting names no level. */
   level: DegreePart | null;
@@ -474,7 +474,7 @@ function closest(judged: Judged[]): Judged {
 
 /**
  * The checklist row for a degree requirement: the posting's ask as written,
- * against the résumé degree that comes closest to it, checked for level AND
+ * against the resume degree that comes closest to it, checked for level AND
  * specialty on that same degree.
  *
  * - Only finished degrees satisfy it. One in progress is shown, and misses.
@@ -497,7 +497,7 @@ export function degreeRow(
     return {
       label,
       status: 'unknown',
-      reason: 'no degree found on your résumé',
+      reason: 'no degree found on your resume',
       degree: { have: null, level: ask.level ? 'unknown' : null, field: ask.fields.length ? 'unknown' : null, related: false },
     };
   }
@@ -516,9 +516,9 @@ export function degreeRow(
   } else if (best.field === 'unmet') {
     reason = `your degree is in ${titleCase(best.degree.field ?? '')}, not ${listSubjects(ask.fields)}`;
   } else if (best.field === 'unknown') {
-    reason = "we couldn't read your degree's specialty from your résumé";
+    reason = "we couldn't read your degree's specialty from your resume";
   } else {
-    reason = "we couldn't read your degree's level from your résumé";
+    reason = "we couldn't read your degree's level from your resume";
   }
 
   const status: DegreePart =
@@ -529,7 +529,7 @@ export function degreeRow(
 }
 
 /**
- * The résumé's degrees, with a fallback for text the patterns can't read:
+ * The resume's degrees, with a fallback for text the patterns can't read:
  * the parsed education level, paired with any subjects found the old way.
  */
 export function candidateDegrees(

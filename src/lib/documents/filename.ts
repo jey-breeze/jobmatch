@@ -1,10 +1,10 @@
 /**
- * The file name of a tailored résumé, shared by the browser extension and the
- * Résumé Studio so both hand out the same name:
+ * The file name of a tailored resume, shared by the browser extension and the
+ * Resume Studio so both hand out the same name:
  *
  *   JesseBriggsNSept26.docx
  *
- * The name on the résumé, each word capitalized and run together; the
+ * The name on the resume, each word capitalized and run together; the
  * company's initials (Nike -> N, Anduril Industries -> AI), legal endings
  * like Inc or LLC left out; the month it was made, abbreviated; and the
  * year's last two digits. ASCII letters and digits only, so it survives every

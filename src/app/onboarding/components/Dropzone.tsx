@@ -5,7 +5,7 @@ import { WeaveMark } from '@/components/WeaveMark';
 import { cx } from '@/components/ui';
 
 /**
- * Résumé dropzone for screen 01.
+ * Resume dropzone for screen 01.
  *
  * Validation runs here, on selection, rather than after an upload round-trip:
  * the handoff's edge-state list calls for an inline error under the dropzone
@@ -92,7 +92,7 @@ export function Dropzone({
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
-        aria-label="Drop your résumé here, or browse your files"
+        aria-label="Drop your resume here, or browse your files"
         className={cx(
           'flex w-full flex-col items-center gap-3 rounded-2xl px-[26px] py-[34px] text-center transition-colors duration-150',
           dragging
@@ -122,7 +122,7 @@ export function Dropzone({
         ) : (
           <>
             <span className="text-[17px] font-bold text-[var(--wv-ink)]">
-              Drop your résumé here
+              Drop your resume here
             </span>
             <span className="text-[13.5px] text-[var(--wv-muted)]">
               or{' '}

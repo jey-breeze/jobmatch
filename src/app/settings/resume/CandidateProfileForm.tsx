@@ -21,7 +21,7 @@ const SKILLS_CAP = 15;
  * offers nothing but "re-upload and hope" is a diagnosis without a treatment.
  *
  * Fields you have corrected keep a quiet `reset`. It is not decoration: your
- * corrections survive a re-upload, so after uploading a new résumé a corrected
+ * corrections survive a re-upload, so after uploading a new resume a corrected
  * field still shows your value rather than what the new file says. Without a
  * way back, that reads as the parser being broken and the natural response is
  * to upload again, which changes nothing.

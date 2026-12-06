@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 /**
  * Recoverable error boundary for the onboarding segment.
  *
- * A failure in the résumé upload action (a timeout, an oversized or unusual
+ * A failure in the resume upload action (a timeout, an oversized or unusual
  * file, or any uncaught server error) would otherwise fall through to Next's
  * bare "This page couldn't load" screen. This catches it and offers a way
  * forward instead, and logs the error digest so it can be matched to the
@@ -26,8 +26,8 @@ export default function OnboardingError({
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-6 text-center">
       <p className="text-lg font-semibold text-foreground">Something went wrong on that step</p>
       <p className="max-w-sm text-sm text-muted">
-        Your account is fine — nothing was lost. This can happen with a large or unusual résumé
-        file. Try again, or start over and paste your résumé as text instead.
+        Your account is fine — nothing was lost. This can happen with a large or unusual resume
+        file. Try again, or start over and paste your resume as text instead.
       </p>
       <div className="flex flex-wrap items-center justify-center gap-2.5">
         <button

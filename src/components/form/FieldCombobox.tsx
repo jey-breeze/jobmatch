@@ -8,7 +8,7 @@ import { matchOptions, nextHighlight, type ComboOption } from './combobox';
  * Pick one field from a closed vocabulary.
  *
  * There is deliberately no "press Enter to add" escape. The area vocabulary is
- * shared by the résumé parser and the job reader, and both sides must name a
+ * shared by the resume parser and the job reader, and both sides must name a
  * field with the same word or a match can never happen. A field somebody typed
  * themselves would match no posting ever written, and would quietly score as
  * zero years against whatever the job actually asked for. Offering it would be

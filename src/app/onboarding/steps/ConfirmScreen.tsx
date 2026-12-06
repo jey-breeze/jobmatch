@@ -24,7 +24,7 @@ import {
  * Screen 03 — Confirm. "Here's what we read. Fix anything we got wrong."
  *
  * The confirmation half of the flow's first rule: we extracted, now the user
- * corrects. ✦ marks everything that came from the résumé, so it stays obvious
+ * corrects. ✦ marks everything that came from the resume, so it stays obvious
  * what was read versus what they chose.
  *
  * The panel counts for real from here on. Counts refetch on a debounce and the
@@ -35,7 +35,7 @@ import {
 
 const COUNT_DEBOUNCE_MS = 250;
 
-/** The levels the handoff shows. Anything read off the résumé is added to it. */
+/** The levels the handoff shows. Anything read off the resume is added to it. */
 const BASE_SENIORITY = ['junior', 'mid', 'senior', 'staff', 'principal', 'director'] as const;
 
 
@@ -56,7 +56,7 @@ export function ConfirmScreen({
   onNext,
 }: {
   signal: ResumeSignal | null;
-  /** Values that came from the résumé — drives ✦. */
+  /** Values that came from the resume — drives ✦. */
   resumeSourced: string[];
   value: ConfirmValue;
   onChange: (next: ConfirmValue) => void;
@@ -118,7 +118,7 @@ export function ConfirmScreen({
           <p className="mb-[22px] mt-1.5 text-[15px] leading-[1.55] text-[var(--wv-muted)]">
             Tap to turn a value off or on.{' '}
             <span className="font-bold text-[var(--wv-accent-strong)]">✦</span> marks what came from
-            your résumé.
+            your resume.
           </p>
         </div>
 

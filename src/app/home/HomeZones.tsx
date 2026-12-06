@@ -141,12 +141,12 @@ export function YourSearch({ counts }: { counts: HomeData['counts'] }) {
 }
 
 const TOOLKIT: { href: string; name: string; does: string }[] = [
-  { href: '/feed', name: 'Feed', does: 'Jobs scored against your résumé. Open one to see which requirements you meet and which you don\u2019t.' },
-  { href: '/studio/resume', name: 'Resume Builder', does: 'A version of your résumé tailored to one saved job. Your original isn\u2019t changed.' },
+  { href: '/feed', name: 'Feed', does: 'Jobs scored against your resume. Open one to see which requirements you meet and which you don\u2019t.' },
+  { href: '/studio/resume', name: 'Resume Builder', does: 'A version of your resume tailored to one saved job. Your original isn\u2019t changed.' },
   { href: '/studio/cover-letter', name: 'Cover Letter Builder', does: 'Three cover letters for one saved job, in different styles. Pick one and download it.' },
   { href: '/studio/coach', name: 'Interview Coach', does: 'Practice questions built from the job\u2019s gaps, with feedback on each answer.' },
   { href: '/tracker', name: 'Tracker', does: 'Every application in one place, with what\u2019s due next.' },
-  { href: '/extension', name: 'Browser Extension', does: 'Save jobs from any job site, tailor your résumé and fill in applications without leaving the page.' },
+  { href: '/extension', name: 'Browser Extension', does: 'Save jobs from any job site, tailor your resume and fill in applications without leaving the page.' },
 ];
 
 /**

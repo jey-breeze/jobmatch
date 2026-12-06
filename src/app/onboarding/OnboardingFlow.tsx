@@ -32,7 +32,7 @@ export interface FlowState {
   resumeFile: File | null;
   pastedText: string;
   signal: ResumeSignal | null;
-  /** Which values came from the résumé — drives the ✦ marker on screen 03. */
+  /** Which values came from the resume — drives the ✦ marker on screen 03. */
   resumeSourced: string[];
   confirm: ConfirmValue;
   intent: IntentValue;
@@ -56,7 +56,7 @@ const EMPTY: FlowState = {
 export function OnboardingFlow({ indexSize }: { indexSize: number }) {
   const [screen, setScreen] = useState<Screen>('start');
   const [state, setState] = useState<FlowState>(EMPTY);
-  const [fileName, setFileName] = useState('your résumé');
+  const [fileName, setFileName] = useState('your resume');
   const [failure, setFailure] = useState<string | null>(null);
   const [counts, setCounts] = useState<MatchCounts | null>(null);
   const [, startTransition] = useTransition();
@@ -82,7 +82,7 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
   }, [screen, track]);
 
   /**
-   * Everything the résumé gave us, as flat chip values. Screen 03 marks these
+   * Everything the resume gave us, as flat chip values. Screen 03 marks these
    * with ✦, so it is recorded at extraction time rather than re-derived later
    * — once the user edits their answers, provenance can no longer be inferred.
    */
@@ -98,7 +98,7 @@ export function OnboardingFlow({ indexSize }: { indexSize: number }) {
   function handleContinue({ file, pastedText }: { file: File | null; pastedText: string }) {
     setState((s) => ({ ...s, resumeFile: file, pastedText }));
     setFailure(null);
-    setFileName(file ? file.name : 'your pasted résumé');
+    setFileName(file ? file.name : 'your pasted resume');
     setScreen('parsing');
 
     startTransition(async () => {

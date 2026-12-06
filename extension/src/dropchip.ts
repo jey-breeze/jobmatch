@@ -1,18 +1,18 @@
 /**
- * The tailored résumé, on the job site's own page (extension plan Step 2.6).
+ * The tailored resume, on the job site's own page (extension plan Step 2.6).
  *
  * Injected on click (`activeTab` + `scripting`, like collect.ts), so it must be
  * self-contained: no imports, no module scope. It adds a small card in the
  * corner of the page, inside a shadow root so the site's styles can't reach it.
  *
  * One click: the popup's **Attach to this application** injects this with
- * `attachNow`, so the file goes straight into the résumé field and the card
- * only confirms where it went. When the page has no résumé field yet (the
+ * `attachNow`, so the file goes straight into the resume field and the card
+ * only confirms where it went. When the page has no resume field yet (the
  * posting rather than its form) or none clearly is one, the card stays with
  * three ways to get the file in:
  *
- * - **Attach to this application** puts the file into the page's résumé upload
- *   field directly. It picks the field whose label or surroundings say résumé
+ * - **Attach to this application** puts the file into the page's resume upload
+ *   field directly. It picks the field whose label or surroundings say resume
  *   or CV and not cover letter, transcript, portfolio or photo; if nothing
  *   clearly matches, it says so instead of guessing. Verified live 2026-09-24:
  *   Greenhouse, Lever and Ashby all take the file as if the user had chosen it
@@ -75,7 +75,7 @@ export function showDropChip(input: DropChipFile): { ok: true; outcome: AttachOu
     if (RESUME.test(own)) s += 3;
     if (RESUME.test(around)) s += 2;
     if (NOT_RESUME.test(own) || NOT_RESUME.test(around)) s -= 5;
-    // Ashby's "Autofill from resume" uploader fills the form; the résumé field
+    // Ashby's "Autofill from resume" uploader fills the form; the resume field
     // is the one the application keeps.
     if (AUTOFILL.test(own) || AUTOFILL.test(around)) s -= 2;
     return s;
@@ -88,7 +88,7 @@ export function showDropChip(input: DropChipFile): { ok: true; outcome: AttachOu
       .map((field) => ({ field, score: score(field) }))
       .filter((r) => r.score > -Infinity)
       .sort((a, b) => b.score - a.score);
-    // A clear résumé field, or the only file field on a page with no other.
+    // A clear resume field, or the only file field on a page with no other.
     const pick = ranked[0] && (ranked[0].score > 0 || (fields.length === 1 && ranked[0].score === 0)) ? ranked[0].field : null;
     if (!pick) return { attached: false, reason: 'unclear' };
 
@@ -148,11 +148,11 @@ export function showDropChip(input: DropChipFile): { ok: true; outcome: AttachOu
       .status.ok { color: var(--ok); }
       .status.warn { color: var(--muted); }
     </style>
-    <div class="card" draggable="true" role="group" aria-label="Your tailored résumé">
-      <div class="top"><span class="mark" aria-hidden="true"></span><span class="title">Your tailored résumé</span>
+    <div class="card" draggable="true" role="group" aria-label="Your tailored resume">
+      <div class="top"><span class="mark" aria-hidden="true"></span><span class="title">Your tailored resume</span>
         <button class="close" type="button" aria-label="Close">×</button></div>
       <p class="file"></p>
-      <p class="hint">Attach puts it in the application's résumé field. You can also drag this card onto an upload box.</p>
+      <p class="hint">Attach puts it in the application's resume field. You can also drag this card onto an upload box.</p>
       <div class="row">
         <button class="btn primary attach" type="button">Attach to this application</button>
         <a class="btn download">Download</a>
@@ -180,7 +180,7 @@ export function showDropChip(input: DropChipFile): { ok: true; outcome: AttachOu
   const report = (outcome: AttachOutcome) => {
     if (outcome.attached) {
       // Done: the card becomes a receipt. Download stays as a spare copy.
-      title.textContent = 'Résumé attached';
+      title.textContent = 'Resume attached';
       hint.hidden = true;
       attachButton.remove();
       say(`Added to “${outcome.field}”. Check it shows there before you submit.`, 'ok');
@@ -195,7 +195,7 @@ export function showDropChip(input: DropChipFile): { ok: true; outcome: AttachOu
       );
     } else {
       hint.hidden = true;
-      say('Couldn’t tell which field is the résumé. Drag this card onto the right upload box.', 'warn');
+      say('Couldn’t tell which field is the resume. Drag this card onto the right upload box.', 'warn');
     }
   };
   attachButton.addEventListener('click', () => report(attach()));

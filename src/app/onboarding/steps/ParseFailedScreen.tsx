@@ -10,7 +10,7 @@ import { OnboardingCard, ContentColumn, ScreenTitle } from '../components/chrome
  * never blames the user, states what happened in plain terms, and offers three
  * ways forward with the one that always works as the primary.
  *
- * The uploaded file is kept: the résumé row and storage object are already
+ * The uploaded file is kept: the resume row and storage object are already
  * written by the time parsing fails, so coming back to it costs nothing.
  */
 export function ParseFailedScreen({

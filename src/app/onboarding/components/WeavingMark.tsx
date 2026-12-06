@@ -2,7 +2,7 @@
  * The Weavio mark with strands that arrive one at a time.
  *
  * Screen 02 draws a strand per extracted row, so the mark finishes weaving
- * exactly as the résumé finishes being read — that's the whole conceit of the
+ * exactly as the resume finishes being read — that's the whole conceit of the
  * screen, and it's why the handoff asks for no spinner and no percentage. The
  * progress indicator IS the logo assembling itself.
  *

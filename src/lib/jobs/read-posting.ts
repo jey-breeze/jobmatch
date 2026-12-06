@@ -13,9 +13,9 @@ import { EXPERIENCE_AREAS } from '@/lib/experience-areas';
  * text we already paid for. Synopsis and requirements come out together.
  *
  * The output describes the POSTING only — never the reader. Whether someone
- * meets a requirement is decided in code against their résumé, so this result
+ * meets a requirement is decided in code against their resume, so this result
  * is generated once per job and shared by every user, and stays correct when
- * a résumé changes.
+ * a resume changes.
  */
 
 /** How a requirement can be checked, which decides how a miss is reported. */
@@ -78,7 +78,7 @@ Each label must be AT MOST 60 CHARACTERS and read as one short line on a card. C
 SaaS environment" becomes "6+ years in engineering or finance". Keep the posting's nouns, drop its
 qualifiers.
 
-Classify each by how it could be checked against a résumé — this decides how a miss is reported, so
+Classify each by how it could be checked against a resume — this decides how a miss is reported, so
 it matters more than the wording:
 
   "credential" — ONLY a countable or documented bar: a number of years, a degree, a named
@@ -94,14 +94,14 @@ it matters more than the wording:
     One degree requirement per posting, the most specific one.
 
   "domain" — the kind of business or work the experience must be in: healthcare, B2B SaaS, supply
-    chain. Use this only when someone who had it would show it on a résumé through their employers or
+    chain. Use this only when someone who had it would show it on a resume through their employers or
     titles. Set "area" to the closest match.
 
   "tool" — a named technology, system or method: NetSuite, SQL, Figma, Scrum. People routinely know
     tools they never list, so a missing one is treated as unknown rather than a miss.
 
 Omit anything unfalsifiable. "Strong communicator", "self-starter", "thrives in ambiguity", "passion
-for our mission" cannot be checked against a résumé and would fill the card with noise. If the
+for our mission" cannot be checked against a resume and would fill the card with noise. If the
 posting is mostly that, return fewer requirements — an empty list is a valid answer.`;
 
 /**

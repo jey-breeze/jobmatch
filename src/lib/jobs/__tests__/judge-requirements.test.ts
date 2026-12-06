@@ -29,7 +29,7 @@ describe('judgeableRequirements', () => {
 describe('checkedVerdicts', () => {
   const asked = [req('Program management experience'), req('Cross-functional leadership'), req('Cloud SaaS experience')];
 
-  it('keeps a met whose quote is really in the résumé', () => {
+  it('keeps a met whose quote is really in the resume', () => {
     const out = checkedVerdicts(asked, [{ index: 0, status: 'met', evidence: 'Program Manager, Veterans Community Center' }], RESUME);
     expect(out).toEqual([{ label: 'Program management experience', status: 'met', evidence: 'Program Manager, Veterans Community Center' }]);
   });
@@ -39,7 +39,7 @@ describe('checkedVerdicts', () => {
     expect(out[0].status).toBe('met');
   });
 
-  it('downgrades a met whose quote is not in the résumé', () => {
+  it('downgrades a met whose quote is not in the resume', () => {
     // A paraphrase: true in spirit, but not a quote, so it can't be trusted.
     const out = checkedVerdicts(asked, [{ index: 2, status: 'met', evidence: 'Built SaaS products in the cloud' }], RESUME);
     expect(out).toEqual([{ label: 'Cloud SaaS experience', status: 'unknown', evidence: null }]);
@@ -74,7 +74,7 @@ describe('verdicts on the checklist', () => {
   ];
 
   it('lets a verdict decide a row word matching got wrong', () => {
-    // Word matching needs "technical", which the résumé never uses, so
+    // Word matching needs "technical", which the resume never uses, so
     // without a verdict a program manager reads as missing it.
     const facts = { yearsExperienceMin: null, educationLevel: null, educationEquivalentOk: false };
     const plain = qualificationRows(facts, candidate, extracted);
@@ -87,7 +87,7 @@ describe('verdicts on the checklist', () => {
     expect(judged[0]).toEqual({
       label: 'Technical program management experience',
       status: 'met',
-      reason: 'your résumé: "Program Manager, Veterans Community Center"',
+      reason: 'your resume: "Program Manager, Veterans Community Center"',
     });
   });
 

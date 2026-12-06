@@ -32,7 +32,7 @@ export default async function SignupPage({
     >
       <SignupForm next={next} />
       <p className="mt-4 text-center text-[12.5px] text-muted">
-        Free while in beta. Your résumé stays yours.
+        Free while in beta. Your resume stays yours.
       </p>
     </AuthShell>
   );

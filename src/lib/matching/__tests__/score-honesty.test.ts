@@ -129,7 +129,7 @@ describe('reusing a stored first impression', () => {
     expect(reusableColdStart({ llm_score: 88, llm_key: key }, changed)).toBeNull();
   });
 
-  it('drops it when a new résumé is uploaded', () => {
+  it('drops it when a new resume is uploaded', () => {
     const changed = coldStartKey({ ...matchProfile, resumeId: 'resume-2' });
     expect(reusableColdStart({ llm_score: 88, llm_key: key }, changed)).toBeNull();
   });
@@ -177,7 +177,7 @@ describe('the explanation under the score', () => {
       ceiling: 100,
       locationCeiling: 100,
     });
-    expect(text).toBe("You meet 1 of 3 listed requirements; 1 isn't clear from your résumé. Strong on title.");
+    expect(text).toBe("You meet 1 of 3 listed requirements; 1 isn't clear from your resume. Strong on title.");
   });
 
   it('names the location cap when that is the one that bit', () => {
