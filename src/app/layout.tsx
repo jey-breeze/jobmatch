@@ -38,11 +38,15 @@ export default async function RootLayout({
 }>) {
   // Explicit theme from the cookie (default light), set on <html> before paint
   // so there's no flash and Tailwind's `dark:` variant resolves server-side.
-  const theme = (await cookies()).get("theme")?.value === "dark" ? "dark" : "light";
+  // With no cookie the visitor never chose, and data-theme-default says so:
+  // the signed-out landing then follows the OS setting (globals.css).
+  const stored = (await cookies()).get("theme")?.value;
+  const theme = stored === "dark" ? "dark" : "light";
   return (
     <html
       lang="en"
       data-theme={theme}
+      data-theme-default={stored === "dark" || stored === "light" ? undefined : ""}
       className={`${baloo.variable} ${chewy.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
