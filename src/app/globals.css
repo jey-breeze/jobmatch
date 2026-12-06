@@ -61,6 +61,13 @@
   --dim-line: #ece4d9; /* quiet bubble edge — "Your search", Tracker's Closed */
   --dim-dot: #cdc2b5; /* quiet bubble's header dot */
   --streak-off: #e2d7c9; /* an unworked day in the streak */
+  /* The landing page's one button. Clay in light; cream in dark, because the
+     numerals and logo already use clay there and the button has to be the
+     brightest thing on the page. */
+  --cta: #a84a24;
+  --cta-hover: #8f3e1d;
+  --cta-fg: #ffffff;
+  --cta-shadow: rgba(42, 35, 32, 0.12);
 }
 
 /* Loom — dark theme (warm brown-blacks, brighter clay). */
@@ -105,6 +112,33 @@
   --dim-line: #332c26;
   --dim-dot: #5b5149;
   --streak-off: #3b332c;
+  --cta: #f5ede6;
+  --cta-hover: #ffffff;
+  --cta-fg: #1a1613;
+  --cta-shadow: transparent;
+}
+
+/* The signed-out landing follows the OS setting when the visitor has never
+   picked a theme (no cookie, so the layout marks <html> data-theme-default).
+   Scoped to the landing with :has(), so the signed-in app keeps its light
+   default. The landing styles itself only through these tokens, never `dark:`,
+   which keys off data-theme alone. */
+@media (prefers-color-scheme: dark) {
+  :root[data-theme-default]:has([data-landing]) {
+    color-scheme: dark;
+    --background: #1a1613;
+    --surface: #241e1a;
+    --border: #3a302a;
+    --foreground: #f5ede6;
+    --muted: #b0a398;
+    --accent: #e7714b;
+    --mark-a: #e7714b;
+    --mark-b: #f2b48c;
+    --cta: #f5ede6;
+    --cta-hover: #ffffff;
+    --cta-fg: #1a1613;
+    --cta-shadow: transparent;
+  }
 }
 
 @theme inline {
@@ -143,6 +177,10 @@
   --color-dim-line: var(--dim-line);
   --color-dim-dot: var(--dim-dot);
   --color-streak-off: var(--streak-off);
+  --color-cta: var(--cta);
+  --color-cta-hover: var(--cta-hover);
+  --color-cta-fg: var(--cta-fg);
+  --color-cta-shadow: var(--cta-shadow);
   --font-sans: var(--font-baloo-2);
   --font-mono: var(--font-geist-mono);
   --font-wordmark: var(--font-chewy);

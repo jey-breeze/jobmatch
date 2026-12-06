@@ -25,6 +25,7 @@ export function ThemeToggle({
     const next: Theme = theme === 'dark' ? 'light' : 'dark';
     setTheme(next);
     document.documentElement.setAttribute('data-theme', next);
+    document.documentElement.removeAttribute('data-theme-default');
     document.cookie = `theme=${next}; path=/; max-age=31536000; samesite=lax`;
   }
 
