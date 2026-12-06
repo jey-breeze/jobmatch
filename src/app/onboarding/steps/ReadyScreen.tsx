@@ -19,7 +19,7 @@ import { ContentColumn, OnboardingCard } from '../components/chrome';
  * here and has to walk all six screens again.
  *
  * Every CTA points somewhere that exists. The prototype's "Draft my
- * application", "Sharpen my résumé" and "Import applications" describe features
+ * application", "Sharpen my resume" and "Import applications" describe features
  * this app doesn't have yet, so rather than ship three buttons that do nothing,
  * each one keeps its intent and points at the real surface that serves it.
  * Flagged in the PR — they should become the drafted-application flow once that

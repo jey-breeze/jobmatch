@@ -41,7 +41,7 @@ export type UploadResumeResult =
   | { ok: false; error: string };
 
 /**
- * Reads a résumé into a ResumeSignal, falling back to a visual read when the
+ * Reads a resume into a ResumeSignal, falling back to a visual read when the
  * file carries no usable text layer.
  *
  * A scanned or photographed PDF extracts to (near) nothing, which would send a
@@ -66,11 +66,11 @@ async function readResume(
   if (hasServiceRole()) {
     const claim = await claimLlmCalls(createServiceClient(), userId, 1, OCR_DAILY_CALL_CAP);
     if (claim.error) {
-      // The message below tells the user their résumé is an unreadable scan.
+      // The message below tells the user their resume is an unreadable scan.
       // That is true when OCR was tried and failed, and a lie when OCR was
       // never reachable, so the two cannot share a path.
       throw new Error(
-        'We could not reach the service that reads scanned résumés. Please try again in a moment.',
+        'We could not reach the service that reads scanned resumes. Please try again in a moment.',
       );
     }
     if (claim.granted >= 1) {
@@ -217,16 +217,16 @@ export async function uploadResume(formData: FormData): Promise<UploadResumeResu
 }
 
 /**
- * Bring existing matches in line with a résumé that just changed.
+ * Bring existing matches in line with a resume that just changed.
  *
- * The résumé feeds skills, experience and education matching, so a new one
+ * The resume feeds skills, experience and education matching, so a new one
  * makes every stored score stale. Nothing used to trigger this: scores were
  * only recomputed for NEW jobs, or on a decision. The result was a feed scored
- * against whatever résumé happened to be active when those rows were first
- * written — in practice, against no résumé at all, since the DOCX path had
+ * against whatever resume happened to be active when those rows were first
+ * written — in practice, against no resume at all, since the DOCX path had
  * never parsed. `skills_match` sat at a constant 0.5 across every match.
  *
- * A failure here is logged, not thrown: the résumé is saved and correct either
+ * A failure here is logged, not thrown: the resume is saved and correct either
  * way, and the next decision will rescore. Losing the upload over a scoring
  * hiccup would be the worse trade.
  */
@@ -238,15 +238,15 @@ async function rescoreAfterResumeChange(
     await rescoreExistingMatches(supabase, userId);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'unknown error';
-    console.error(`[resume] rescore after résumé change failed: ${message}`);
+    console.error(`[resume] rescore after resume change failed: ${message}`);
   }
 }
 
-/** Upper bound on pasted résumé text — generous for a CV, cheap to reject. */
+/** Upper bound on pasted resume text — generous for a CV, cheap to reject. */
 const MAX_PASTED_CHARS = 60_000;
 
 /**
- * Parses a résumé the user pasted as text rather than uploading.
+ * Parses a resume the user pasted as text rather than uploading.
  *
  * Screen 01's second input. It replaced a LinkedIn URL import, which cannot be
  * built honestly: profile access needs LinkedIn's Partner Program (job
@@ -255,11 +255,11 @@ const MAX_PASTED_CHARS = 60_000;
  * hand — and works today.
  *
  * The text is stored as a .txt in the same per-user folder as uploads, so it
- * behaves like any other résumé afterwards (Settings lists it, re-upload
+ * behaves like any other resume afterwards (Settings lists it, re-upload
  * replaces it) without needing file_path to become nullable.
  *
  * No OCR path here: pasted text is already text. If it is too short to be a
- * résumé we say so rather than parsing noise into a confident-looking profile.
+ * resume we say so rather than parsing noise into a confident-looking profile.
  */
 export async function saveResumeText(raw: string): Promise<UploadResumeResult> {
   let userId: string;
@@ -271,15 +271,15 @@ export async function saveResumeText(raw: string): Promise<UploadResumeResult> {
 
   const text = typeof raw === 'string' ? raw.trim() : '';
   if (!text) {
-    return { ok: false, error: 'Paste your résumé text first.' };
+    return { ok: false, error: 'Paste your resume text first.' };
   }
   if (text.length > MAX_PASTED_CHARS) {
-    return { ok: false, error: 'That is longer than we can read. Paste just the résumé itself.' };
+    return { ok: false, error: 'That is longer than we can read. Paste just the resume itself.' };
   }
   if (looksLikeScan(text)) {
     return {
       ok: false,
-      error: `That is only ${text.length} characters — too short to read as a résumé. Paste the whole thing, or upload the file instead.`,
+      error: `That is only ${text.length} characters — too short to read as a resume. Paste the whole thing, or upload the file instead.`,
     };
   }
 
@@ -309,7 +309,7 @@ export async function saveResumeText(raw: string): Promise<UploadResumeResult> {
     .insert({
       user_id: userId,
       file_path: path,
-      file_name: 'Pasted résumé',
+      file_name: 'Pasted resume',
       mime_type: 'text/plain',
       raw_text: text,
       parsed: signal as unknown as Json,

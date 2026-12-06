@@ -8,7 +8,7 @@ import type { Database } from '@/lib/db';
  * Account; the privacy policy points here).
  *
  * Two steps, in this order:
- * 1. The résumé files in Storage (`resumes/<userId>/...`). Storage objects
+ * 1. The resume files in Storage (`resumes/<userId>/...`). Storage objects
  *    can't be removed from SQL, and the user's own session may delete them
  *    (bucket policy "own resume objects delete").
  * 2. `delete_my_account()`: the jobs only this user captured with the browser
@@ -17,7 +17,7 @@ import type { Database } from '@/lib/db';
  *
  * Files first, so a failure leaves the account intact rather than an account
  * whose files are gone, or files nobody can reach. If step 2 fails after step
- * 1, the account remains without its résumé files; the user can upload again
+ * 1, the account remains without its resume files; the user can upload again
  * or retry the deletion.
  *
  * `supabase` must be the user-session client (RLS applies): both steps act
@@ -39,13 +39,13 @@ export async function deleteAccountData(
   const paths: string[] = [];
   for (let offset = 0; ; offset += PAGE) {
     const { data, error } = await storage.list(userId, { limit: PAGE, offset });
-    if (error) return { error: `Couldn't read your résumé files: ${error.message}` };
+    if (error) return { error: `Couldn't read your resume files: ${error.message}` };
     paths.push(...(data ?? []).map((f) => `${userId}/${f.name}`));
     if (!data || data.length < PAGE) break;
   }
   for (let i = 0; i < paths.length; i += PAGE) {
     const { error } = await storage.remove(paths.slice(i, i + PAGE));
-    if (error) return { error: `Couldn't delete your résumé files: ${error.message}` };
+    if (error) return { error: `Couldn't delete your resume files: ${error.message}` };
   }
 
   const { error } = await supabase.rpc('delete_my_account');

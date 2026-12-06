@@ -12,25 +12,25 @@ import type { RequirementVerdict } from '@/lib/types';
 import type { PostingRequirement } from './read-posting';
 
 /**
- * Judge, with Claude, whether a résumé meets each of a posting's requirements.
+ * Judge, with Claude, whether a resume meets each of a posting's requirements.
  *
  * Word matching (requirements.ts) decides a requirement by whether its words
- * appear in the résumé. That misses equivalents a person sees at once — a
+ * appear in the resume. That misses equivalents a person sees at once — a
  * "Program Manager, 2019-2024" line meets "program management experience" —
  * and it can be fooled the other way by a word used in a different sense.
  * This asks the model instead, for the jobs that matter most, and stores the
  * answers so the score and the card both use them.
  *
- * The result is per user AND per job: it depends on this person's résumé, so
+ * The result is per user AND per job: it depends on this person's resume, so
  * unlike the posting read it cannot be shared. It is stored against the
- * active résumé's id and goes stale the moment a new résumé is uploaded.
+ * active resume's id and goes stale the moment a new resume is uploaded.
  */
 
 // ---------------------------------------------------------------- pure
 
 /**
  * Requirements the model judges. Years asks are left to arithmetic: they are
- * countable, and the résumé's per-area years already answer them exactly.
+ * countable, and the resume's per-area years already answer them exactly.
  */
 export function judgeableRequirements(requirements: readonly PostingRequirement[]): PostingRequirement[] {
   return requirements.filter((r) => !(r.kind === 'credential' && r.years !== null));
@@ -47,7 +47,7 @@ function normalizeForQuote(text: string): string {
 /**
  * The model's answers, made safe to store.
  *
- * A `met` must carry a quote that is actually in the résumé. One that doesn't
+ * A `met` must carry a quote that is actually in the resume. One that doesn't
  * — a paraphrase, or an invented line — is downgraded to `unknown` rather than
  * trusted, because a false "met" is the error this whole change exists to
  * stop: it is what put a 90 beside "4 of 10 met". Answers for requirements
@@ -94,33 +94,33 @@ const answerSchema = z.object({
   // answer would fail the whole judgment. checkedVerdicts drops extras.
 });
 
-const SYSTEM_PROMPT = `You check a résumé against a job posting's requirements, one requirement at a time, the
-way a careful recruiter would. You judge only what the résumé shows. Not potential, not what the person
+const SYSTEM_PROMPT = `You check a resume against a job posting's requirements, one requirement at a time, the
+way a careful recruiter would. You judge only what the resume shows. Not potential, not what the person
 could learn.
 
 For each numbered requirement, answer:
 
-"met": the résumé shows it, directly or through clearly equivalent work. A "Program Manager" role meets
+"met": the resume shows it, directly or through clearly equivalent work. A "Program Manager" role meets
 "program management experience". "Led cross-functional teams" meets "cross-functional leadership". Give
-"evidence": a short quote copied EXACTLY from the résumé, at most 20 words, that shows it. Copy the words
+"evidence": a short quote copied EXACTLY from the resume, at most 20 words, that shows it. Copy the words
 as they appear; do not paraphrase or join separate lines. If you cannot quote it, it is not "met".
 
-"unmet": the kind of experience or domain the résumé would plainly show if the person had it, and it
+"unmet": the kind of experience or domain the resume would plainly show if the person had it, and it
 does not. A career in nonprofit program management does not meet "10 years in cybersecurity" or
 "cloud-native SaaS environment experience". Adjacent is not equivalent: managing stakeholders is not SaaS
 experience. evidence: null.
 
 "unknown": things people often have without listing: specific tools, software, certifications, or a
-degree field the résumé doesn't state; or when the résumé is genuinely ambiguous. evidence: null.
+degree field the resume doesn't state; or when the resume is genuinely ambiguous. evidence: null.
 
-Degrees: a degree requirement names a level and often a subject. If the résumé shows a degree in a
+Degrees: a degree requirement names a level and often a subject. If the resume shows a degree in a
 DIFFERENT subject than the ones asked for, it is "unmet", unless the posting accepts related fields
 or equivalent experience, in which case "unknown". The right level in the wrong subject is not met.
 
 Answer every requirement once, by its number. When unsure between "met" and "unknown", choose "unknown".`;
 
 /**
- * One Claude call judging one posting's requirements against one résumé.
+ * One Claude call judging one posting's requirements against one resume.
  * Null when the LLM is off or the call fails; the caller keeps word matching.
  */
 export async function judgeRequirements(
@@ -136,7 +136,7 @@ export async function judgeRequirements(
     schema: answerSchema,
     model: HAIKU_MODEL,
     system: SYSTEM_PROMPT,
-    prompt: `RÉSUMÉ:\n${resumeText.slice(0, 8000)}\n\nREQUIREMENTS:\n${list}`,
+    prompt: `RESUME:\n${resumeText.slice(0, 8000)}\n\nREQUIREMENTS:\n${list}`,
     maxTokens: 1200,
     label: 'judge-requirements',
   });
@@ -168,7 +168,7 @@ interface ReadMatchRow {
  *
  * Top of the feed first, for the same reason as the nightly read: the
  * judgment matters most where the user looks, and a job far down the list is
- * not worth a call. A job is judged again only when the résumé changes or the
+ * not worth a call. A job is judged again only when the resume changes or the
  * posting's requirements were re-read into different wording.
  *
  * Never throws.
@@ -201,7 +201,7 @@ export async function judgeTopForUser(
       .select('raw_text')
       .eq('id', resumeId)
       .maybeSingle();
-    if (resumeError) return { judged: 0, rescored: 0, error: `reading résumé: ${resumeError.message}` };
+    if (resumeError) return { judged: 0, rescored: 0, error: `reading resume: ${resumeError.message}` };
     const resumeText = typeof resumeRow?.raw_text === 'string' ? resumeRow.raw_text : '';
     if (!resumeText.trim()) return { judged: 0, rescored: 0, error: null };
 

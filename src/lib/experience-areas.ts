@@ -1,9 +1,9 @@
 /**
- * A fixed vocabulary of work areas, shared by the job reader and the résumé
+ * A fixed vocabulary of work areas, shared by the job reader and the resume
  * parser.
  *
  * Both sides must name an area with the same word or the matching is theatre:
- * a posting saying "finance" and a résumé saying "FP&A" would never meet if
+ * a posting saying "finance" and a resume saying "FP&A" would never meet if
  * either side wrote free text. So both are constrained to this list, and the
  * model picks the closest entry rather than inventing a label.
  *
@@ -74,7 +74,7 @@ export const AREA_LABELS: Record<ExperienceArea, string> = {
 /**
  * Areas close enough that experience in one counts toward the other.
  *
- * Symmetric and deliberately short. This exists so a résumé saying
+ * Symmetric and deliberately short. This exists so a resume saying
  * `accounting` is not treated as a total stranger to a posting asking for
  * `finance` — the alternative is telling someone they do not meet a bar they
  * clearly clear. Anything less obvious than these pairs is left to fail, and
@@ -98,13 +98,13 @@ export function areasRelated(a: string, b: string): boolean {
 }
 
 /**
- * Years a résumé can put toward an ask in one area.
+ * Years a resume can put toward an ask in one area.
  *
  * `exact: false` means the years come from an ADJACENT area, not the asked one
  * — real evidence, but weaker, and callers say so (the card labels it
  * "adjacent"; the scorer dampens it) rather than passing it off as a match.
  *
- * Null means "cannot answer": the résumé carries no per-area split (or no
+ * Null means "cannot answer": the resume carries no per-area split (or no
  * total, when no area was asked). Zero-exact means the opposite — the split
  * exists and this area is simply not in it. The distinction matters: one is
  * missing evidence, the other is evidence of absence.
@@ -135,7 +135,7 @@ export function yearsToward(
  * captures the number but not the field, so without this the scorer compares
  * the bar against whole-career years and hands out near-perfect experience
  * scores to career changers (measured live: 0.98 on a job whose field the
- * résumé showed 2 of the asked 5 years in).
+ * resume showed 2 of the asked 5 years in).
  *
  * Deliberately conservative, mirroring the seniority rule: only explicit
  * keywords count, and a title matching keywords from TWO different areas

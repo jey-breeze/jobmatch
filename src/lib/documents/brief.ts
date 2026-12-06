@@ -1,5 +1,5 @@
 /**
- * The brief: everything the résumé and cover-letter builder needs about one
+ * The brief: everything the resume and cover-letter builder needs about one
  * (person, role) pair, assembled once.
  *
  * This is the contract between Weavio and the builder. It exists so the builder
@@ -10,7 +10,7 @@
  * the product contradicts itself between two screens.
  *
  * So nothing here is re-derived. `requirementRows` is the same function the
- * card renders, and the merged résumé signal is the same one scoring reads.
+ * card renders, and the merged resume signal is the same one scoring reads.
  *
  * Pure assembly: no database, no network. Callers fetch, this composes.
  */
@@ -21,11 +21,11 @@ import { postingRequirementsFrom } from '@/lib/matching/features';
 import type { RequirementRow } from '@/app/feed/decision-card';
 
 /**
- * The match features a candidate can actually move — by tailoring a résumé or
+ * The match features a candidate can actually move — by tailoring a resume or
  * by choosing where to apply — paired with the human phrase used when we
  * surface the gap. Location, salary, remote, company size and recency are left
  * out on purpose: they are properties of the posting, not things practice or a
- * rewrite can change. Shared by the résumé tailor and the interview coach so
+ * rewrite can change. Shared by the resume tailor and the interview coach so
  * both draw the "what can you actually improve" line in the same place.
  */
 export const CANDIDATE_CONTROLLED_FEATURES: Partial<Record<FeatureName, string>> = {

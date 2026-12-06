@@ -26,7 +26,7 @@ const role = {
 const rows: RequirementRow[] = [
   { label: '5+ years in finance', status: 'met' },
   { label: "Bachelor's degree", status: 'met' },
-  { label: 'NetSuite', status: 'unmet', reason: 'not found on your résumé' },
+  { label: 'NetSuite', status: 'unmet', reason: 'not found on your resume' },
   { label: 'CPA or CFA', status: 'unknown' },
 ];
 

@@ -108,7 +108,7 @@ export function provenanceFor(field: EditableField, value: unknown): string {
 
   switch (field) {
     case 'location':
-      return empty ? 'No location found' : 'From your résumé header';
+      return empty ? 'No location found' : 'From your resume header';
     case 'education_level':
       return empty ? 'No degree found' : 'Highest completed degree';
     case 'years_experience':

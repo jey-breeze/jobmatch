@@ -1,9 +1,9 @@
 /**
- * Degree vocabulary, shared by job postings and résumés.
+ * Degree vocabulary, shared by job postings and resumes.
  *
  * The two ask different questions of the same words. A posting states what it
  * REQUIRES, so it needs required-vs-preferred logic ("Master's preferred" is
- * not a requirement). A résumé states what someone HAS, where that distinction
+ * not a requirement). A resume states what someone HAS, where that distinction
  * is meaningless and the answer is simply the highest degree present.
  *
  * The patterns live here so both readings share one definition. They are the
@@ -51,7 +51,7 @@ export const DEGREE_PATTERNS: { level: EducationLevel; re: RegExp }[] = [
     ),
   },
   // Dotted abbreviations are unambiguous and need no context: Microsoft is
-  // written "MS", never "M.S.". This matters for résumés, which routinely write
+  // written "MS", never "M.S.". This matters for resumes, which routinely write
   // "M.S. Statistics" with no "in" — the context rule below would reject that,
   // and a degree the candidate holds would go unread.
   { level: 'masters', re: new RegExp(String.raw`\b(m\.s\.?c?|m\.a\.)(?![A-Za-z])`, 'i') },
@@ -90,9 +90,9 @@ export function degreeMentions(text: string): { level: EducationLevel; index: nu
 }
 
 /**
- * The highest degree a text claims — the résumé reading.
+ * The highest degree a text claims — the resume reading.
  *
- * No required-vs-preferred logic: a résumé listing a BS and an MS describes
+ * No required-vs-preferred logic: a resume listing a BS and an MS describes
  * someone who holds both, and the MS is the answer. Contrast
  * `extractEducation` in ingestion/job-facts.ts, which reads a posting and must
  * discard degrees it merely prefers.

@@ -92,7 +92,7 @@ B.S. Computer Science, 2010`;
     expect(degreeFieldsFrom('Served as program manager. Worked with MS Excel and as a lead.')).toEqual([]);
   });
 
-  it('finds nothing in an empty résumé', () => {
+  it('finds nothing in an empty resume', () => {
     expect(degreeFieldsFrom(null)).toEqual([]);
   });
 });

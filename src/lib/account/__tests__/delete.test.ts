@@ -19,7 +19,7 @@ beforeEach(() => {
 });
 
 describe('deleteAccountData', () => {
-  it("removes the user's résumé files, then deletes the account", async () => {
+  it("removes the user's resume files, then deletes the account", async () => {
     expect(await deleteAccountData(supabase, 'u1')).toEqual({ error: null });
     expect(from).toHaveBeenCalledWith('resumes');
     expect(list).toHaveBeenCalledWith('u1', { limit: 1000, offset: 0 });
@@ -45,9 +45,9 @@ describe('deleteAccountData', () => {
 
   it('keeps the account when the files can not be listed or removed', async () => {
     list.mockResolvedValueOnce({ data: null, error: { message: 'down' } });
-    expect(await deleteAccountData(supabase, 'u1')).toEqual({ error: "Couldn't read your résumé files: down" });
+    expect(await deleteAccountData(supabase, 'u1')).toEqual({ error: "Couldn't read your resume files: down" });
     remove.mockResolvedValueOnce({ data: null, error: { message: 'denied' } });
-    expect(await deleteAccountData(supabase, 'u1')).toEqual({ error: "Couldn't delete your résumé files: denied" });
+    expect(await deleteAccountData(supabase, 'u1')).toEqual({ error: "Couldn't delete your resume files: denied" });
     expect(rpc).not.toHaveBeenCalled();
   });
 

@@ -1,7 +1,7 @@
 import 'server-only';
 
 /**
- * The résumé tailor, callable for an explicit user (extension plan Step 2.2).
+ * The resume tailor, callable for an explicit user (extension plan Step 2.2).
  *
  * Moved out of src/app/studio/resume/actions.ts unchanged except that the user
  * and the client are parameters. It can't live in that 'use server' file:
@@ -119,9 +119,9 @@ export async function tailorResumeForUser(
       .eq('job_id', jobId)
       .maybeSingle(),
 
-    // The ACTIVE résumé, the one scoring reads (loadMatchProfile). It used to
+    // The ACTIVE resume, the one scoring reads (loadMatchProfile). It used to
     // take the most recently uploaded one, so after switching back to an
-    // older résumé the feed scored one and the tailor rewrote the other.
+    // older resume the feed scored one and the tailor rewrote the other.
     supabase
       .from('resumes')
       .select('parsed, raw_text')

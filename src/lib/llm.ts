@@ -19,7 +19,7 @@ import type { z } from 'zod';
 export const HAIKU_MODEL = 'claude-haiku-4-5';
 /**
  * Escalation model for vision work Haiku can't read — a skewed, photographed
- * or dense two-column résumé scan. Roughly 2x Haiku's cost per page, so it is
+ * or dense two-column resume scan. Roughly 2x Haiku's cost per page, so it is
  * only reached after Haiku returns nothing usable, never by default.
  */
 export const SONNET_MODEL = 'claude-sonnet-4-6';
@@ -46,7 +46,7 @@ function getClient(): Anthropic {
 /**
  * Every structured call in this app is an extraction: pull what the document
  * says into a fixed schema. There is a right answer, so sampling variance is
- * pure downside — the same résumé parsed twice produced two different home
+ * pure downside — the same resume parsed twice produced two different home
  * cities and two different degrees, both of which feed matching. Temperature
  * defaults to 0 for that reason; a caller wanting range has to ask for it.
  */
@@ -128,7 +128,7 @@ export interface StructuredPdfOptions<T extends z.ZodType> {
  * Structured call over a PDF the model reads visually.
  *
  * This is the OCR path: Claude renders each page and reads it, so it works on
- * scanned résumés that carry no text layer and would otherwise extract to an
+ * scanned resumes that carry no text layer and would otherwise extract to an
  * empty string. Going straight to the structured shape (rather than PDF -> raw
  * text -> a second parse call) halves the cost, since the output is a handful
  * of fields instead of the whole document.

@@ -4,7 +4,7 @@ import type { ApplicationProfileData } from '@/lib/ext/protocol';
 /**
  * The application profile: validation for the Settings form, and a first draft
  * built from what Weavio already knows (the account's name and email, and the
- * name and contact lines at the top of the résumé), so most users only check
+ * name and contact lines at the top of the resume), so most users only check
  * it rather than type it. Pure; the page and the action do the I/O.
  */
 
@@ -85,7 +85,7 @@ export function splitName(full: string | null | undefined): { first: string | nu
 }
 
 /**
- * Phone, LinkedIn and GitHub from a résumé's text. Only the first 1,500
+ * Phone, LinkedIn and GitHub from a resume's text. Only the first 1,500
  * characters, where the contact lines are, so a reference's number or a
  * project link further down isn't taken for the candidate's.
  */
@@ -98,11 +98,11 @@ export function contactsFromResume(rawText: string | null | undefined): Pick<App
   return { phone, linkedin_url: withScheme(linkedin), github_url: withScheme(github) };
 }
 
-/** Lines at the top of a résumé that name a section rather than the person. */
+/** Lines at the top of a resume that name a section rather than the person. */
 const NOT_A_NAME = /^(r[eé]sum[eé]|curriculum vitae|cv|profile|summary|contact)$/i;
 
 /**
- * The candidate's name from a résumé: the first line, when it reads like a
+ * The candidate's name from a resume: the first line, when it reads like a
  * name (two to four words, letters only). ALL CAPS headers are title-cased.
  */
 export function nameFromResume(rawText: string | null | undefined): string | null {
@@ -118,7 +118,7 @@ export function nameFromResume(rawText: string | null | undefined): string | nul
 }
 
 /**
- * Where the candidate lives, from the résumé's contact lines ("Portland, OR"
+ * Where the candidate lives, from the resume's contact lines ("Portland, OR"
  * among the email and phone). Not the job preferences: those say where someone
  * would work, and forms ask where they live.
  */

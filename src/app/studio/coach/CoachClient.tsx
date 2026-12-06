@@ -32,7 +32,7 @@ function scoreBg(score: number) {
   return 'bg-bad-bg border-bad-line';
 }
 
-/** `job` null is general practice: no job, questions from the résumé. */
+/** `job` null is general practice: no job, questions from the resume. */
 export function CoachClient({
   job,
   status,

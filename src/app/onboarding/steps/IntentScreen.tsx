@@ -35,7 +35,7 @@ export const INTENTS = [
   {
     value: 'applying',
     label: 'Actively applying',
-    description: 'Tracker + tailored résumés',
+    description: 'Tracker + tailored resumes',
     panel: 'the tracker and one-click drafts',
   },
   {

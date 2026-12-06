@@ -121,17 +121,17 @@ function CandidateHeader({ header }: { header: TailorHeader }) {
 
 /**
  * A [GAP] bullet shown as what it is: a note that the posting asks for
- * something the résumé doesn't show. Never a résumé line, and never in the
+ * something the resume doesn't show. Never a resume line, and never in the
  * download (docx.ts and pdf.ts strip it; see lib/documents/gaps.ts).
  */
 function GapNote({ text, as = 'li' }: { text: string; as?: 'li' | 'div' }) {
   const Tag = as;
   return (
     <Tag className="my-1 list-none rounded-md border border-warn-line bg-warn-bg px-2.5 py-1.5 text-[12px] text-warn-ink">
-      <span className="font-semibold">Not on your résumé: </span>
+      <span className="font-semibold">Not on your resume: </span>
       {text}
       <span className="mt-0.5 block text-[11px] opacity-80">
-        This job asks for it. It isn&apos;t in your download. Add it to your own résumé only if it&apos;s true.
+        This job asks for it. It isn&apos;t in your download. Add it to your own resume only if it&apos;s true.
       </span>
     </Tag>
   );
@@ -1039,7 +1039,7 @@ export function CoverLetterClient({ job, saved }: { job: JobSummary; saved: Save
       <JobHeader job={job} />
       <CoverLetterBuilder job={job} saved={saved} />
       <p className="text-[13px] text-muted">
-        Want a résumé tailored to it as well?{' '}
+        Want a resume tailored to it as well?{' '}
         <Link
           href={`/studio/resume?job_id=${encodeURIComponent(job.jobId)}`}
           className="font-semibold text-accent hover:underline"

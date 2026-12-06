@@ -1,9 +1,9 @@
 /**
  * [GAP] bullets: the tailor's flags for things a posting asks for that the
- * résumé doesn't show (see the ATS RULES in resume/tailor.ts).
+ * resume doesn't show (see the ATS RULES in resume/tailor.ts).
  *
- * They are notes for the user, never résumé content. They used to reach the
- * downloaded file as ordinary bullets, so a user either sent a résumé with
+ * They are notes for the user, never resume content. They used to reach the
+ * downloaded file as ordinary bullets, so a user either sent a resume with
  * "[GAP]" printed in it, or deleted the marker and sent a claim to a skill
  * they don't have, written by the app. Every download path (the Studio's Word
  * button and the extension's Word and PDF files) builds through docx.ts or

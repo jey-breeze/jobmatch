@@ -36,8 +36,8 @@ export const DESCRIPTION_DAILY_CALL_CAP = 120;
  */
 export const REQUIREMENT_JUDGE_DAILY_CALL_CAP = 120;
 /**
- * Per-user, per-day ceiling for résumé OCR. Deliberately small: a person
- * uploads a résumé once, maybe a handful of times while iterating on it, and
+ * Per-user, per-day ceiling for resume OCR. Deliberately small: a person
+ * uploads a resume once, maybe a handful of times while iterating on it, and
  * each call is a multi-page vision read — the most expensive thing the app
  * does per call. A low cap makes re-upload loops cheap to absorb.
  */
@@ -76,7 +76,7 @@ export const OCR_DAILY_CALL_CAP = 8;
 export const COACH_DAILY_CALL_CAP = 200;
 
 /**
- * Per-user, per-day ceiling for the browser extension: its résumé tailor (a
+ * Per-user, per-day ceiling for the browser extension: its resume tailor (a
  * Sonnet call) and scoring a job it saves (one Haiku call). Above the
  * studio's line so tailoring in the studio can't lock the extension out.
  */

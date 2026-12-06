@@ -1,5 +1,5 @@
 /**
- * A tailored résumé or cover letter (`TailorContent`) as a .docx file.
+ * A tailored resume or cover letter (`TailorContent`) as a .docx file.
  *
  * Moved unchanged from the Resume Studio's client component so the browser
  * download and the extension's tailor route (extension plan Step 2.3) build
@@ -15,7 +15,7 @@ import { withoutGaps } from './gaps';
 export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 export async function buildResumeDocx(tailored: TailorContent): Promise<Uint8Array> {
-  // [GAP] bullets are notes for the user, never résumé lines (see gaps.ts).
+  // [GAP] bullets are notes for the user, never resume lines (see gaps.ts).
   const content = withoutGaps(tailored);
   const esc = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

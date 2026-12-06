@@ -239,7 +239,7 @@ function scopedAskFrom(requirements: unknown): { years: number; area: string } |
  *
  * "5+ years" on a Supply Chain Specialist posting means five years of supply
  * chain, not five years of anything. The unscoped comparison handed a 0.98 to
- * a résumé with 2 of the asked 5 years in the field, because its career total
+ * a resume with 2 of the asked 5 years in the field, because its career total
  * was 6 — measured live, 11.5 of that job's 89 points. The card learned to
  * scope in the years-of-experience fix; this brings the scorer to the same
  * answer, through the same `yearsToward`, so the two cannot diverge again.
@@ -263,7 +263,7 @@ export function scopedExperienceFit(
 
   const toward = yearsToward(resume?.experience_areas, resume?.years_experience ?? null, area);
   if (toward === null) {
-    // The résumé carries no per-area split — the old comparison is the best
+    // The resume carries no per-area split — the old comparison is the best
     // one available, and a missing split must never read worse than before.
     return experienceFit(required, resume?.years_experience);
   }
@@ -297,7 +297,7 @@ export function experienceFit(
  *
  *  - A posting stating no requirement is a mild positive (0.6), not a neutral
  *    unknown — "no degree needed" really is one less barrier.
- *  - An unknown candidate education returns the neutral 0.5. Most résumés we
+ *  - An unknown candidate education returns the neutral 0.5. Most resumes we
  *    parse heuristically won't yield a degree, and absence of evidence must not
  *    read as absence of the degree.
  *  - Falling short of a stated degree is softened when the posting says "or
@@ -524,7 +524,7 @@ export function titleHead(title: string): string {
 
 /**
  * How much a department named at the head of a job title costs it, for a
- * candidate whose own titles (targets and résumé) never name that department.
+ * candidate whose own titles (targets and resume) never name that department.
  * 1 when nothing applies. Three guards keep it narrow:
  * - a department counts as known if any of its words is in the candidate's
  *   titles;
@@ -546,7 +546,7 @@ export function departmentFactor(jobTitle: string, candidateTitles: readonly str
 
 /**
  * The country the candidate is searching in: the first of their stated
- * locations that names one, else the location on their résumé. Null when
+ * locations that names one, else the location on their resume. Null when
  * neither says, and then no remote job is marked down for its country.
  */
 export function candidateCountry(
@@ -695,11 +695,11 @@ export function extractFeatures(
   }
 
   // --- skills_match
-  // Of the skills THIS posting names, the share the résumé evidences — read
+  // Of the skills THIS posting names, the share the resume evidences — read
   // from its extracted requirements when present, else from its description via
-  // the vocabulary, and searched against the full résumé text rather than the
+  // the vocabulary, and searched against the full resume text rather than the
   // 15-skill parse. Directional on purpose: measuring the posting's asks, not
-  // résumé breadth, is what stops a skill-stuffed résumé matching everything.
+  // resume breadth, is what stops a skill-stuffed resume matching everything.
   const requirementLabels = skillRequirementLabels(job.requirements);
   const named = namedSkills(job.description, requirementLabels);
   const skills_match = skillsCoverageScore(named, resumeText);
@@ -715,7 +715,7 @@ export function extractFeatures(
   const experience_match = scopedExperienceFit(job, resume);
 
   // --- education_match
-  // The highest FINISHED degree, when the résumé text shows its degrees: the
+  // The highest FINISHED degree, when the resume text shows its degrees: the
   // parsed level can count one still in progress, which the checklist doesn't.
   const resumeDegrees = degreesFrom(resumeText);
   const education_match = educationFit(

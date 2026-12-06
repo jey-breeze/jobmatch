@@ -48,7 +48,7 @@ export function DecisionCard({
   onToggleDream,
 }: {
   job: FeedGroup;
-  /** What the résumé brings, for the requirements checklist. */
+  /** What the resume brings, for the requirements checklist. */
   candidate: CandidateProfile;
   /** The company is one of the person's dream companies. */
   dream?: boolean;
@@ -629,7 +629,7 @@ const PART: Record<'met' | 'unmet' | 'unknown', { glyph: string; word: string; c
 };
 
 /**
- * Under a degree row: the résumé degree it was judged against, then level and
+ * Under a degree row: the resume degree it was judged against, then level and
  * specialty checked separately, so it's clear which part missed.
  */
 function DegreeDetail({ degree }: { degree: NonNullable<RequirementRow['degree']> }) {
@@ -639,7 +639,7 @@ function DegreeDetail({ degree }: { degree: NonNullable<RequirementRow['degree']
   return (
     <span className="mt-0.5 block text-[12px] font-normal">
       <span className="text-muted">You have: </span>
-      <span className="text-foreground">{degree.have ?? 'no degree found on your résumé'}</span>
+      <span className="text-foreground">{degree.have ?? 'no degree found on your resume'}</span>
       {parts.length > 0 ? (
         <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
           {parts.map((p) => {

@@ -2,7 +2,7 @@
  * A skill vocabulary for scoring, and the logic that reads it.
  *
  * Deliberately concrete and falsifiable — tools, languages, platforms, named
- * methods. No soft skills ("communication", "leadership"): every résumé claims
+ * methods. No soft skills ("communication", "leadership"): every resume claims
  * them, none can be checked, so they carry no signal (the posting reader drops
  * them for the same reason).
  *
@@ -224,7 +224,7 @@ const MATCHERS: { skill: Skill; res: RegExp[] }[] = SKILLS.map((skill) => ({
   }),
 }));
 
-/** The skills the vocabulary can find in a block of text (a JD or a résumé). */
+/** The skills the vocabulary can find in a block of text (a JD or a resume). */
 export function detectSkills(text: string | null | undefined): Set<string> {
   const found = new Set<string>();
   if (!text) return found;
@@ -253,13 +253,13 @@ export function namedSkills(
 }
 
 /**
- * The score: of the skills the posting names, the share the résumé evidences.
+ * The score: of the skills the posting names, the share the resume evidences.
  *
  * 0.3 floor so a complete miss is not zero — token phrasing differs, and a
  * genuine near-fit shouldn't crater. Neutral 0.5 when we can't tell: the
- * posting names no vocabulary skill, or there is no résumé text to search.
- * Directional on purpose — measuring the posting's asks, not résumé breadth,
- * is what stops a skill-stuffed résumé from matching everything.
+ * posting names no vocabulary skill, or there is no resume text to search.
+ * Directional on purpose — measuring the posting's asks, not resume breadth,
+ * is what stops a skill-stuffed resume from matching everything.
  */
 export function skillsCoverageScore(
   named: Set<string>,

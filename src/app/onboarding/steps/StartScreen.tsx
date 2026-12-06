@@ -14,14 +14,14 @@ import {
 } from '../components/chrome';
 
 /**
- * Screen 01 — Start. "Let's not make you type your own résumé."
+ * Screen 01 — Start. "Let's not make you type your own resume."
  *
- * A résumé is the fastest way in (it fills the next screen for you), so it
+ * A resume is the fastest way in (it fills the next screen for you), so it
  * leads: a file, or pasted text, and Continue waits for one of them. Not
  * having one to hand is an equal choice, not a footnote: until 2026-11-25 it
  * was a small text link, and every signup that stalled in onboarding stopped
- * on this screen without a résumé. "Answer a few questions instead" goes to
- * screen 03 empty, and Home and the feed ask for the résumé later
+ * on this screen without a resume. "Answer a few questions instead" goes to
+ * screen 03 empty, and Home and the feed ask for the resume later
  * (AddResumeCard).
  *
  * The panel has no count yet — there is nothing to count until we've parsed
@@ -55,7 +55,7 @@ export function StartScreen({
         <BrandHeader note="Step 1 of 6 · about 90 seconds" shortNote="Step 1 of 6" />
 
         <div className="wv-enter">
-          <ScreenTitle size={40}>Let&rsquo;s not make you type your own r&eacute;sum&eacute;.</ScreenTitle>
+          <ScreenTitle size={40}>Let&rsquo;s not make you type your own resume.</ScreenTitle>
           <ScreenBody>
             Drop the file and we&rsquo;ll pull out your titles, seniority, industries and location.
             You confirm what we got, and that&rsquo;s the whole first step.
@@ -75,7 +75,7 @@ export function StartScreen({
         {/* Was a LinkedIn URL import. LinkedIn profile access requires their
             Partner Program (job matching is not an approved use case) and
             scraping breaches their terms, so that row could only ever dead-end.
-            Pasting the résumé text serves the same intent — a way in without a
+            Pasting the resume text serves the same intent — a way in without a
             file to hand — and runs through the same parser as an upload. */}
         <div
           className="flex items-start gap-[10px] rounded-xl bg-[var(--wv-surface)] px-4 py-[13px] transition-colors duration-150 focus-within:border-[var(--wv-accent-strong)]"
@@ -93,8 +93,8 @@ export function StartScreen({
               }
             }}
             rows={pastedText ? 4 : 1}
-            placeholder="Paste your résumé text"
-            aria-label="Résumé text"
+            placeholder="Paste your resume text"
+            aria-label="Resume text"
             className="min-w-0 flex-1 resize-none bg-transparent text-[15px] leading-[1.5] text-[var(--wv-ink)] outline-none placeholder:text-[rgba(42,35,32,.45)]"
           />
           <button
@@ -108,7 +108,7 @@ export function StartScreen({
         </div>
 
         {/* The other way in, as big as the paste box above it: on a phone, or
-            with no résumé to hand, this is the path, not a fallback. */}
+            with no resume to hand, this is the path, not a fallback. */}
         <div className="mt-6 pt-5" style={{ borderTop: '1px solid var(--wv-line)' }}>
           <button
             type="button"
@@ -117,10 +117,10 @@ export function StartScreen({
             style={{ border: '1px solid var(--wv-line-strong)' }}
           >
             <span className="block text-[15px] font-semibold text-[var(--wv-ink)]">
-              No r&eacute;sum&eacute; handy? Answer a few questions instead
+              No resume handy? Answer a few questions instead
             </span>
             <span className="mt-[2px] block text-[13px] leading-[1.5] text-[var(--wv-muted)]">
-              About two minutes. Add your r&eacute;sum&eacute; any time after for sharper matches.
+              About two minutes. Add your resume any time after for sharper matches.
             </span>
           </button>
         </div>
@@ -141,7 +141,7 @@ export function StartScreen({
             <b className="font-bold text-[var(--wv-ink)]">
               {indexSize > 0 ? indexSize.toLocaleString() : '—'}
             </b>{' '}
-            open roles. Your r&eacute;sum&eacute; is what turns that into a shortlist.
+            open roles. Your resume is what turns that into a shortlist.
           </>
         }
         stats={[
@@ -157,7 +157,7 @@ export function StartScreen({
           <>
             {indexSize > 0 ? indexSize.toLocaleString() : '—'} open roles
             <br />
-            Add a r&eacute;sum&eacute; to narrow them
+            Add a resume to narrow them
           </>
         }
         actions={

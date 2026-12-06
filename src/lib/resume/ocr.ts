@@ -7,9 +7,9 @@ import { locationFromHeader } from './header-location';
 import { normalizeSignal, resumeSignalSchema } from './parse';
 
 /**
- * OCR fallback for résumés with no text layer.
+ * OCR fallback for resumes with no text layer.
  *
- * `extractText` reads a PDF's embedded text. A scanned or photographed résumé
+ * `extractText` reads a PDF's embedded text. A scanned or photographed resume
  * has none, so extraction returns an empty string and the whole flow lands on
  * the "we couldn't read that" edge state — for a file a human can read fine.
  * This reads it visually instead: Claude renders each page and extracts
@@ -22,18 +22,18 @@ import { normalizeSignal, resumeSignalSchema } from './parse';
  * Model ladder — Haiku first, Sonnet only if Haiku returns nothing usable.
  * Haiku handles a clean single-column scan; it degrades on skewed, photographed
  * or dense two-column layouts, which is exactly where escalation earns its
- * ~2x. Most résumés never reach Sonnet.
+ * ~2x. Most resumes never reach Sonnet.
  *
  * DOCX never comes here: mammoth extracts its text reliably, so there is no
  * such thing as a "scanned" DOCX.
  */
 
-const SYSTEM_PROMPT = `You read a résumé that has been supplied as page images (a scan or photo, with no
+const SYSTEM_PROMPT = `You read a resume that has been supplied as page images (a scan or photo, with no
 selectable text) and extract structured career signal for a job-matching app.
 
 Report only what you can actually read on the page. If a field has no support in the document, return
 an empty array (or null for years_experience/seniority) — never guess, and never fill a field from
-what a résumé "usually" contains. Scans are imperfect: if a word is illegible, omit it rather than
+what a resume "usually" contains. Scans are imperfect: if a word is illegible, omit it rather than
 inventing a plausible reading. "seniority" is your best single assessment of the candidate's current
 level, chosen from the given enum.
 
@@ -44,7 +44,7 @@ the rest of your answer, so do not tidy, summarise or complete it.
 
 "location" is where the CANDIDATE lives, and it comes only from that header block. Employer
 addresses, office locations and the cities attached to past roles are NOT the candidate's location,
-even when the résumé lists only one city. Many résumés give no location at all; when the header does
+even when the resume lists only one city. Many resumes give no location at all; when the header does
 not state one, return null. Returning null is always correct there — a guessed city silently filters
 the user's job search to the wrong part of the country.`;
 
@@ -53,13 +53,13 @@ experience, current seniority level, highest completed degree, and where they ar
 the header block verbatim into "header_text".`;
 
 /**
- * The OCR schema is the shared résumé shape plus the transcribed header.
+ * The OCR schema is the shared resume shape plus the transcribed header.
  *
  * The header is asked for so the location can be checked the same way the text
  * path checks it. `extractText` gives that path a document to compare against;
  * a scan has none — the pages go to the model as images and no text ever
  * exists in our code — so before this the prompt was the only thing standing
- * between a scanned résumé and a city lifted from its work history, which is
+ * between a scanned resume and a city lifted from its work history, which is
  * exactly the bug the text path was fixed for.
  *
  * It is stripped before the signal is returned: nothing downstream stores or
@@ -76,7 +76,7 @@ export interface OcrResult {
 }
 
 /**
- * Reads a scanned résumé PDF. Returns null when the LLM is disabled or both
+ * Reads a scanned resume PDF. Returns null when the LLM is disabled or both
  * models fail, so the caller can fall through to the parse-failure screen.
  * Never throws.
  *
@@ -108,7 +108,7 @@ export async function parseResumeFromScan(bytes: ArrayBuffer): Promise<OcrResult
     // header it was asked to copy, so the two disagreeing is the tell.
     signal.location = locationFromHeader(header_text, signal.location);
     // An all-empty signal means the model read the pages but found nothing —
-    // for a résumé that is a failed read, not a candidate with no history, so
+    // for a resume that is a failed read, not a candidate with no history, so
     // it escalates rather than being accepted.
     if (isUsable(signal)) return { signal, model };
 
@@ -130,13 +130,13 @@ function isUsable(signal: ResumeSignal): boolean {
 }
 
 /**
- * Whether extracted text is too thin to be a real résumé, i.e. the PDF is
+ * Whether extracted text is too thin to be a real resume, i.e. the PDF is
  * almost certainly a scan.
  *
  * A scanned PDF usually extracts to "" but not always — some carry a handful
  * of characters from a header, a watermark, or a stray embedded font, so an
  * emptiness check alone would miss them and hand the parser a few words of
- * noise. 200 characters is well below any real résumé and comfortably above
+ * noise. 200 characters is well below any real resume and comfortably above
  * that incidental text.
  */
 export const MIN_RESUME_TEXT_CHARS = 200;

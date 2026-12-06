@@ -56,7 +56,7 @@ export function FeedSplit({
    * nothing selected — the reader would have to find the row again.
    */
   initialJobId?: string | null;
-  /** Résumé signal the requirements checklist compares against. */
+  /** Resume signal the requirements checklist compares against. */
   candidate: CandidateProfile;
 }) {
   // Rows denied in bulk leave the list at once; the deny itself waits a few

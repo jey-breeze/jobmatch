@@ -35,7 +35,7 @@ export function YearsByField({
   onChange,
 }: {
   areas: AreaYears[];
-  /** Career total, for the sum check. Null when the résumé states none. */
+  /** Career total, for the sum check. Null when the resume states none. */
   totalYears: number | null;
   onChange: (next: AreaYears[]) => void;
 }) {

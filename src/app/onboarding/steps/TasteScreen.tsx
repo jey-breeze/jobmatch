@@ -79,7 +79,7 @@ export function TasteScreen({
   const [expanded, setExpanded] = useState(false);
   const sourced = new Set(resumeSourced);
 
-  // Everything read off the résumé stays visible even when collapsed —
+  // Everything read off the resume stays visible even when collapsed —
   // hiding a ✦ value behind "show more" would bury what we told the user we
   // found.
   const preferred = COMMON_INDUSTRIES.filter(
