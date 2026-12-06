@@ -6,11 +6,11 @@ import { reuploadResume } from './actions';
 import { initialResumeUploadState } from './form-state';
 
 /**
- * The résumé on file, and the way to replace it.
+ * The resume on file, and the way to replace it.
  *
  * Three states, and the failed one is the reason this is a card rather than a
- * file input. A parse failure used to read as "your résumé is gone"; what
- * actually happens is the previous résumé stays active and keeps scoring your
+ * file input. A parse failure used to read as "your resume is gone"; what
+ * actually happens is the previous resume stays active and keeps scoring your
  * feed. Saying so is the difference between a scare and a retry.
  */
 export function ResumeFileCard({
@@ -46,7 +46,7 @@ export function ResumeFileCard({
 
         <div className="min-w-0 flex-1">
           <p className="m-0 truncate text-[13.5px] font-semibold">
-            {fileName ?? 'No résumé on file'}
+            {fileName ?? 'No resume on file'}
           </p>
           <p className="m-0 mt-0.5 flex items-center gap-1.5 text-[11.5px] text-muted">
             <span
@@ -58,9 +58,9 @@ export function ResumeFileCard({
             />
             <span className="min-w-0">
               {failed
-                ? "Couldn't read this file — your previous résumé is still active"
+                ? "Couldn't read this file — your previous resume is still active"
                 : reading
-                  ? 'Reading your résumé…'
+                  ? 'Reading your resume…'
                   : status === 'parsed'
                     ? 'Parsed · your corrections survive re-uploads'
                     : 'Upload one to get your feed scored'}

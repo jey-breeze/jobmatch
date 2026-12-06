@@ -15,7 +15,7 @@ describe('extractText — DOCX', () => {
   /**
    * Regression: mammoth's Node build accepts `path`, `buffer` or `file`, NOT
    * `arrayBuffer` (its browser API). Passing an arrayBuffer failed every time
-   * with "Could not find file in options", so every DOCX résumé uploaded
+   * with "Could not find file in options", so every DOCX resume uploaded
    * extracted to nothing and parsed to an empty signal — silently, because a
    * parse failure is recorded on the row rather than surfaced as an error.
    */

@@ -41,7 +41,7 @@ describe('departmentFactor', () => {
     expect(departmentFactor('Recruiting Coordinator', ['Talent Acquisition Partner'])).toBe(1);
   });
 
-  it('counts a department named on the résumé as known', () => {
+  it('counts a department named on the resume as known', () => {
     expect(departmentFactor('Payroll Specialist', ['Operations Coordinator', 'Payroll Clerk'])).toBe(1);
   });
 

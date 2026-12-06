@@ -14,15 +14,15 @@ import { tailorResumeForUser, type TailorMode } from '@/lib/resume/tailor';
 import type { ResumeFormat, TailorFailureCode } from './protocol';
 
 /**
- * A tailored résumé file for the browser extension (extension plan Step 2.4).
+ * A tailored resume file for the browser extension (extension plan Step 2.4).
  *
  * Every cheap refusal comes before the one expensive step, so a refused
  * request never spends the user's LLM budget: plan (Pro / lifetime), the job
- * in this user's feed, a résumé on file, AI configured, then the daily LLM
+ * in this user's feed, a resume on file, AI configured, then the daily LLM
  * claim, then the tailor itself (about a minute on Sonnet) and the file.
  *
  * The tailor is the Resume Studio's own (`tailorResumeForUser`), so the
- * extension's résumé is the Studio's résumé, saved to the user's documents the
+ * extension's resume is the Studio's resume, saved to the user's documents the
  * same way; the file builders are the Studio's too (documents/docx.ts, pdf.ts).
  * Runs with the service client; every read and write is scoped to `userId`.
  */
@@ -70,8 +70,8 @@ export async function tailorForExtension(
   // captured job is private to whoever captured it, so this is the check.
   const [match, resume, job] = await Promise.all([
     supabase.from('job_matches').select('job_id').eq('user_id', userId).eq('job_id', jobId).maybeSingle(),
-    // Active only, like the tailor itself: an inactive résumé passing this
-    // check would spend the claims below and then fail with "no résumé".
+    // Active only, like the tailor itself: an inactive resume passing this
+    // check would spend the claims below and then fail with "no resume".
     supabase.from('resumes').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle(),
     supabase.from('jobs').select('company').eq('id', jobId).maybeSingle(),
   ]);
@@ -81,14 +81,14 @@ export async function tailorForExtension(
   if (!match.data) return fail(404, 'not_found', 'Save this job to Weavio first.');
 
   // 3. Something to tailor, and a way to tailor it.
-  if (!resume.data) return fail(409, 'no_resume', 'Upload your résumé in Weavio first.');
+  if (!resume.data) return fail(409, 'no_resume', 'Upload your resume in Weavio first.');
   if (!isLlmEnabled()) return fail(503, 'unavailable', 'Tailoring is not available right now.');
 
   // 4. Spend: the plan's allowance (unmetered on Pro today), then today's LLM
   // ceiling, the backstop against a runaway client.
   const entitlement = await claimEntitlement(supabase, userId, 'extension_tailor', 1);
   if (entitlement.granted < 1) {
-    return fail(429, 'limit', 'You’ve used this month’s tailored résumés.');
+    return fail(429, 'limit', 'You’ve used this month’s tailored resumes.');
   }
   const budget = await claimLlmCalls(supabase, userId, 1, EXTENSION_DAILY_CALL_CAP);
   if (budget.granted < 1) {

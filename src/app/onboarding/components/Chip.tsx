@@ -10,7 +10,7 @@ import { cx } from '@/components/ui';
  * semantics, the handoff's tokens, plus the ✦ provenance marker the app's
  * version has no concept of.
  *
- * ✦ means "we pulled this from your résumé" and the handoff requires it stay
+ * ✦ means "we pulled this from your resume" and the handoff requires it stay
  * legible in both states — hence a different treatment on filled vs unfilled
  * chips rather than one colour that disappears against the accent fill.
  */
@@ -54,7 +54,7 @@ export function Chip({
         </span>
       ) : null}
       <span>{label}</span>
-      <span className="sr-only">{fromResume ? ' (from your résumé)' : ''}</span>
+      <span className="sr-only">{fromResume ? ' (from your resume)' : ''}</span>
     </button>
   );
 }

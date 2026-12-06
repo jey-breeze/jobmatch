@@ -199,7 +199,7 @@ export default async function InterviewCoachPage({ searchParams }: PageProps) {
 
 /**
  * General practice: the coach with no job behind it. Needs only a readable
- * résumé; the questions come from it and from what most interviews ask.
+ * resume; the questions come from it and from what most interviews ask.
  */
 async function generalPractice(
   supabase: Awaited<ReturnType<typeof createClient>>,

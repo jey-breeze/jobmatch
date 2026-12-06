@@ -58,7 +58,7 @@ describe('skillsCoverageScore', () => {
   const resume = 'Senior engineer. Python, SQL, AWS, Docker, Kubernetes, Terraform.';
 
   it('is the covered share, floored at 0.3', () => {
-    // Posting names 4; résumé has 2 (Python, SQL). coverage 0.5 -> 0.3+0.35=0.65
+    // Posting names 4; resume has 2 (Python, SQL). coverage 0.5 -> 0.3+0.35=0.65
     const named = new Set(['Python', 'SQL', 'Salesforce', 'NetSuite']);
     expect(skillsCoverageScore(named, resume)).toBeCloseTo(0.65, 5);
   });
@@ -73,11 +73,11 @@ describe('skillsCoverageScore', () => {
 
   it('is neutral 0.5 when it cannot tell', () => {
     expect(skillsCoverageScore(new Set(), resume)).toBe(0.5); // posting named nothing
-    expect(skillsCoverageScore(new Set(['Python']), null)).toBe(0.5); // no résumé text
+    expect(skillsCoverageScore(new Set(['Python']), null)).toBe(0.5); // no resume text
   });
 
-  it('does not reward a skill-stuffed résumé for skills the posting never asked', () => {
-    // A résumé listing everything still only scores against the 1 named skill.
+  it('does not reward a skill-stuffed resume for skills the posting never asked', () => {
+    // A resume listing everything still only scores against the 1 named skill.
     const everything = 'python sql aws docker kubernetes terraform react salesforce netsuite figma';
     const named = new Set(['Nursing']);
     expect(skillsCoverageScore(named, everything)).toBeCloseTo(0.3, 5); // Nursing absent

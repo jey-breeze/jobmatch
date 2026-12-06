@@ -302,7 +302,7 @@ export interface JobDetail {
   /** This user's match signals — the "why this matched" bars, chips, deal-breakers. */
   signals: MatchResult['signals'] | null;
   /**
-   * This user's AI verdicts on the requirements, against their active résumé.
+   * This user's AI verdicts on the requirements, against their active resume.
    * Empty until the nightly cycle has judged this job; the checklist then
    * falls back to word matching, exactly as the score does.
    */
@@ -345,7 +345,7 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
   timer.step('auth');
 
   // Everything the card needs, in ONE round of parallel queries. These used to
-  // run one after another (match, résumé, verdicts, job), and each is a trip to
+  // run one after another (match, resume, verdicts, job), and each is a trip to
   // the database, so opening a card waited on four in a row: about 1.6 s.
   const [{ data: match }, { data: activeResume }, { data: verdictRow }, { data: job }] = await Promise.all([
     // This user's match signals for the job (scoped by user_id; RLS enforces it).
@@ -363,8 +363,8 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle(),
-    // Read without the résumé filter so it can run alongside the résumé
-    // lookup; it is checked against the active résumé below.
+    // Read without the resume filter so it can run alongside the resume
+    // lookup; it is checked against the active resume below.
     supabase
       .from('requirement_verdicts')
       .select('resume_id, verdicts')
@@ -386,7 +386,7 @@ export async function getJobDetail(jobId: string): Promise<JobDetail> {
   const signals = (match?.signals as unknown as MatchResult['signals']) ?? null;
 
   // The same verdicts the score was computed with, so the checklist and the
-  // number can't disagree. Only those judged against the active résumé count.
+  // number can't disagree. Only those judged against the active resume count.
   const verdicts =
     verdictRow && activeResume && verdictRow.resume_id === activeResume.id && Array.isArray(verdictRow.verdicts)
       ? (verdictRow.verdicts as unknown as RequirementVerdict[])

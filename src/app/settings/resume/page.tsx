@@ -54,7 +54,7 @@ export default async function ResumeSettingsPage() {
       />
 
       <p className="m-0 px-[3px] text-[12.5px] text-muted">
-        What we read off your résumé. Every job is scored against this, so correct anything
+        What we read off your resume. Every job is scored against this, so correct anything
         that&rsquo;s wrong.
       </p>
 
@@ -66,10 +66,10 @@ export default async function ResumeSettingsPage() {
       ) : (
         <p className="m-0 rounded-[11px] border border-dashed border-border px-4 py-6 text-center text-[12.5px] text-muted">
           {resume?.parse_status === 'pending'
-            ? 'Still reading your résumé. Check back shortly.'
+            ? 'Still reading your resume. Check back shortly.'
             : resume
               ? 'Nothing parsed from this file yet.'
-              : 'Upload a résumé to get your feed scored.'}
+              : 'Upload a resume to get your feed scored.'}
         </p>
       )}
     </div>

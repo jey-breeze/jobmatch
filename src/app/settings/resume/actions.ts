@@ -48,7 +48,7 @@ export async function reuploadResume(
 }
 
 /**
- * Saves corrections to what we read off the résumé, then rescores.
+ * Saves corrections to what we read off the resume, then rescores.
  *
  * The rescore is awaited rather than fired and forgotten: the user has just
  * told us something about themselves that changes matching, and the point of

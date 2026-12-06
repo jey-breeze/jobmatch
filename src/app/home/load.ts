@@ -53,7 +53,7 @@ export interface HomeData {
   reviewedTotal: number;
   activeDates: Set<string>;
   counts: { saved: number; applied: number; interviews: number; reviewed: number };
-  /** A résumé Weavio could read. Without one, Home asks for it (AddResumeCard). */
+  /** A resume Weavio could read. Without one, Home asks for it (AddResumeCard). */
   hasResume: boolean;
   /** New roles at dream companies (docs/DREAM-COMPANIES-PLAN.md): the first few, and how many. */
   dreamNew: QueueRole[];

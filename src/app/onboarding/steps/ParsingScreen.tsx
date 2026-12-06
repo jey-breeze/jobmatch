@@ -7,7 +7,7 @@ import { StepChips } from '../components/StepChips';
 import { ContentColumn, OnboardingCard } from '../components/chrome';
 
 /**
- * Screen 02 — reading the résumé.
+ * Screen 02 — reading the resume.
  *
  * Five trays, one per weaving stage, filling in order. The stage that owns the
  * moment shows three pulsing dots beside its name; when the next one takes
@@ -22,7 +22,7 @@ import { ContentColumn, OnboardingCard } from '../components/chrome';
  * returns everything at once, so nothing can report that skills are being read
  * right now. The stages advance on a timer and name real work; the last one
  * holds its dots until the parse actually lands, so the final check is the one
- * honest beat in the sequence — it means the résumé is genuinely read.
+ * honest beat in the sequence — it means the resume is genuinely read.
  */
 
 /** Beat after the last check lands, so it registers before the screen moves. */
@@ -43,7 +43,7 @@ export function ParsingScreen({
   const lastStage = WEAVE_STAGES.length - 1;
 
   // Advance on the clock, except at the end: the last stage keeps its dots
-  // until the parse returns. Checking it early would claim the résumé was read
+  // until the parse returns. Checking it early would claim the resume was read
   // while the model was still reading it — and on the OCR path that is seconds
   // of a finished-looking screen that is not finished.
   useEffect(() => {
@@ -66,7 +66,7 @@ export function ParsingScreen({
         <StepChips current={1} />
 
         <h1 className="m-0 text-[30px] font-bold leading-[1.15] tracking-[-0.01em] text-[var(--wv-ink)] md:text-[34px]">
-          Reading your r&eacute;sum&eacute;&hellip;
+          Reading your resume&hellip;
         </h1>
         <p className="mt-1.5 truncate text-[13.5px] text-[var(--wv-muted)]" title={fileName}>
           {fileName}
@@ -89,7 +89,7 @@ export function ParsingScreen({
         */}
         <p className="sr-only" aria-live="polite">
           {active > lastStage
-            ? 'Finished reading your résumé.'
+            ? 'Finished reading your resume.'
             : `Step ${active + 1} of ${WEAVE_STAGES.length}: ${WEAVE_STAGES[active].label}.`}
         </p>
       </ContentColumn>

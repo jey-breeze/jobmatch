@@ -1,12 +1,12 @@
 /**
- * Keeps a parsed location only when the résumé's header actually states one.
+ * Keeps a parsed location only when the resume's header actually states one.
  *
- * The model reliably finds *a* city on a résumé. Left to itself it will find
+ * The model reliably finds *a* city on a resume. Left to itself it will find
  * one in the work history — a past employer's office — and report it as where
  * the candidate lives. That is worse than returning nothing: an invented city
  * silently filters the user's job search to the wrong part of the country,
  * with nothing on screen to say it happened. Prompting alone did not hold; at
- * temperature 1 the same file yielded two different cities on a résumé whose
+ * temperature 1 the same file yielded two different cities on a resume whose
  * header has no location at all.
  *
  * So the model still reads the location — it handles the messy formats — and
@@ -19,7 +19,7 @@ const HEADER_LINES = 5;
 
 /**
  * Lines that end the header wherever they appear. A five-line budget is not a
- * safe bound on its own: on a résumé with a terse contact block, line four is
+ * safe bound on its own: on a resume with a terse contact block, line four is
  * already the first job — "Program Manager, Acme Health — Portland, OR" — and
  * the window would readmit the exact work-history city this check exists to
  * reject. Whichever comes first wins.
@@ -46,7 +46,7 @@ const SECTION_HEADINGS = new Set([
 /**
  * Matched against the line's first cell, never a prefix.
  *
- * "First cell" because table-style résumés put the heading and its content on
+ * "First cell" because table-style resumes put the heading and its content on
  * one line: this check missed `Education\tUNIVERSITY OF SAN FRANCISCO\tSan
  * Francisco, CA`, which let the window reach a university's city and would
  * have credited it as the candidate's address — the same class of error the
@@ -67,7 +67,7 @@ function isSectionHeading(line: string): boolean {
 }
 
 /**
- * Blank lines do not count. DOCX extraction pads generously — the résumé that
+ * Blank lines do not count. DOCX extraction pads generously — the resume that
  * prompted this has four consecutive empty lines between the contact block and
  * the summary — so counting raw lines would spend the whole budget on
  * whitespace and reject headers that are plainly at the top.

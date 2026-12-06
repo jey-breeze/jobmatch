@@ -218,7 +218,7 @@ export async function generateCoverLetters(
       .from('resumes')
       .select('parsed, raw_text')
       .eq('user_id', user.id)
-      // The active résumé, the one scoring and the tailor use.
+      // The active resume, the one scoring and the tailor use.
       .eq('is_active', true)
       .order('created_at', { ascending: false })
       .limit(1)
@@ -268,7 +268,7 @@ export async function generateCoverLetters(
   });
 
   // ── Spend ────────────────────────────────────────────────────────────────
-  // After the lookups, so a missing job or résumé doesn't cost a claim.
+  // After the lookups, so a missing job or resume doesn't cost a claim.
   const refused = await claimStudioCall(supabase, user.id);
   if (refused) return { error: refused };
 
@@ -385,7 +385,7 @@ export async function refineBullets(
       .from('resumes')
       .select('raw_text')
       .eq('user_id', user.id)
-      // The active résumé, the one scoring and the tailor use.
+      // The active resume, the one scoring and the tailor use.
       .eq('is_active', true)
       .order('created_at', { ascending: false })
       .limit(1)

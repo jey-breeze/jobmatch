@@ -34,7 +34,7 @@ const CONTENT = {
   gap_analysis: [],
 };
 
-/** The three preflight reads: the user's match, a résumé, the job's company. */
+/** The three preflight reads: the user's match, a resume, the job's company. */
 function client(opts: { match?: boolean; resume?: boolean } = {}) {
   const { match = true, resume = true } = opts;
   const rows: Record<string, unknown> = {
@@ -107,7 +107,7 @@ describe('tailorForExtension', () => {
     expect(tailorResumeForUser).not.toHaveBeenCalled();
   });
 
-  it('refuses a job outside the user’s feed, and a user with no résumé, without spending', async () => {
+  it('refuses a job outside the user’s feed, and a user with no resume, without spending', async () => {
     expect(await tailorForExtension(client({ match: false }), USER, { jobId: JOB, mode: 'polish', format: 'pdf' })).toMatchObject({
       status: 404,
       error: 'not_found',

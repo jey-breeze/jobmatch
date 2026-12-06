@@ -44,7 +44,7 @@ import {
 /**
  * The side panel (Chrome, Edge) or toolbar popup (Firefox): connect this browser to a Weavio account, read the job on
  * the current page, save it to Weavio (scored against the user's profile), put
- * it on the tracker as Saved or Applied, tailor a résumé to it as a PDF or Word
+ * it on the tracker as Saved or Applied, tailor a resume to it as a PDF or Word
  * file (Pro; the background worker runs it, tailor-jobs.ts), fill the
  * application form from the user's application profile (autofill/), and link
  * back to it in Weavio. The main
@@ -609,7 +609,7 @@ const BAND_LABEL = { strong: 'Strong match', good: 'Good match', low: 'Low match
 
 function scoreLine(score: number | null): HTMLElement {
   if (score === null) {
-    return h('p', { class: 'muted small' }, 'Add your résumé in Weavio to see how well this matches.');
+    return h('p', { class: 'muted small' }, 'Add your resume in Weavio to see how well this matches.');
   }
   const band = scoreBandOf(score);
   return h(
@@ -838,9 +838,9 @@ function startTailor(jobId: string) {
 let placeNotice: Notice | null = null;
 
 /**
- * Attach the tailored résumé to the application on the job site's own page
- * (dropchip.ts): one click puts it in the résumé field, and a card on the
- * page confirms where it went. Where there's no clear résumé field yet, the
+ * Attach the tailored resume to the application on the job site's own page
+ * (dropchip.ts): one click puts it in the resume field, and a card on the
+ * page confirms where it went. Where there's no clear resume field yet, the
  * card stays so it can be attached from the form or dragged onto an upload
  * box. activeTab covers the tab the icon was clicked on. The popup then
  * closes so the page is in reach.
@@ -856,7 +856,7 @@ async function placeOnPage(job: Extract<TailorJob, { status: 'done' }>) {
     });
     closePopup();
   } catch (error) {
-    console.warn('[weave] could not place the résumé on the page', error);
+    console.warn('[weave] could not place the resume on the page', error);
     placeNotice = { tone: 'error', text: 'Weavio can’t reach this page. Download the file and upload it on the site instead.' };
     rerender();
   }
@@ -884,7 +884,7 @@ function segmented<T extends string>(label: string, options: Record<T, string>, 
   );
 }
 
-/** Pro: a résumé tailored to this job, in the format the user picks. */
+/** Pro: a resume tailored to this job, in the format the user picks. */
 function tailorSection(saved: CaptureSaved): HTMLElement {
   const job = tailorFor?.jobId === saved.jobId ? tailorFor.job : null;
   const running = isActive(job, Date.now());
@@ -899,7 +899,7 @@ function tailorSection(saved: CaptureSaved): HTMLElement {
         'div',
         { class: 'stack' },
         notice({ tone: 'error', text: failed.message }),
-        button('Upload your résumé', () => openWeave('/settings/resume'), 'link'),
+        button('Upload your resume', () => openWeave('/settings/resume'), 'link'),
       );
     }
     return notice({ tone: 'error', text: failed.message });
@@ -908,7 +908,7 @@ function tailorSection(saved: CaptureSaved): HTMLElement {
   return h(
     'div',
     { class: 'stack' },
-    h('p', { class: 'section-label' }, 'Tailored résumé'),
+    h('p', { class: 'section-label' }, 'Tailored resume'),
     segmented('Format', FORMAT_LABEL, prefs.format, (format) => void setPrefs({ format }), running),
     segmented('Style', MODE_LABEL, prefs.mode, (mode) => void setPrefs({ mode }), running),
     done
@@ -929,13 +929,13 @@ function tailorSection(saved: CaptureSaved): HTMLElement {
             button('Attach to this application', () => void placeOnPage(done)),
             button('Download', () => download(done), 'secondary'),
           ),
-          h('p', { class: 'muted small' }, 'Puts it straight into the application’s résumé field on this page.'),
+          h('p', { class: 'muted small' }, 'Puts it straight into the application’s resume field on this page.'),
         )
       : null,
     done && placeNotice ? notice(placeNotice) : null,
     failure,
     button(
-      running ? 'Tailoring…' : done ? `Tailor again as ${FORMAT_LABEL[prefs.format]}` : 'Tailor my résumé',
+      running ? 'Tailoring…' : done ? `Tailor again as ${FORMAT_LABEL[prefs.format]}` : 'Tailor my resume',
       () => startTailor(saved.jobId),
       done ? 'secondary' : 'primary',
       running,

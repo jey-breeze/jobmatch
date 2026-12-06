@@ -86,7 +86,7 @@ describe('buildResumePdf', () => {
     const pdf = await PDFDocument.load(bytes);
     expect(pdf.getPageCount()).toBe(1);
     expect(pdf.getPage(0).getSize()).toEqual({ width: 612, height: 792 });
-    expect(pdf.getTitle()).toBe('Jordan Álvarez, résumé');
+    expect(pdf.getTitle()).toBe('Jordan Álvarez, resume');
 
     const text = flat(await extractText(bytes.slice().buffer, PDF_MIME));
     const order = ['Jordan Álvarez', 'SUMMARY', 'EXPERIENCE', 'Senior Financial Analyst', 'Rebuilt the revenue forecast', 'EDUCATION', 'MBA, Finance', 'ADDITIONAL INFORMATION', 'Tools:'];

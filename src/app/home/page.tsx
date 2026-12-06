@@ -59,7 +59,7 @@ export default async function HomePage() {
 
   const sub = dayOne
     ? data.hasResume
-      ? "Your résumé's parsed and we've scored your first roles. Here's where to start."
+      ? "Your resume's parsed and we've scored your first roles. Here's where to start."
       : "We've scored your first roles from your answers. Here's where to start."
     : data.needsYou.length > 0
       ? `${data.needsYou.length === 1 ? 'One thing needs' : `${data.needsYou.length} things need`} you, then today's queue.`

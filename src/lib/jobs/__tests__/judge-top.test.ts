@@ -76,7 +76,7 @@ beforeEach(() => {
 });
 
 describe('judgeTopForUser', () => {
-  it('judges, stores against the active résumé, and rescores', async () => {
+  it('judges, stores against the active resume, and rescores', async () => {
     const { client, stored } = fakeClient([{ job_id: 'a', labels: ['Program management experience'] }]);
     const result = await judgeTopForUser(client, 'user-1');
 
@@ -89,7 +89,7 @@ describe('judgeTopForUser', () => {
     expect(rescoreMatchesForJobs).toHaveBeenCalledWith(client, 'user-1', ['a']);
   });
 
-  it('skips jobs already judged against this résumé', async () => {
+  it('skips jobs already judged against this resume', async () => {
     loadVerdicts.mockResolvedValue(
       new Map([['a', [{ label: 'Program management experience', status: 'met', evidence: 'Program Manager' }]]]),
     );

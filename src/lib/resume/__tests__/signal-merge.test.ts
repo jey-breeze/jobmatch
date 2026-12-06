@@ -32,7 +32,7 @@ describe('mergeSignal', () => {
   });
 
   // Clearing a field is a real correction — "we read Denver, I have no
-  // location on my résumé" must be expressible.
+  // location on my resume" must be expressible.
   it('treats an explicit null as a correction, not as absent', () => {
     expect(mergeSignal({ ...parsed, location: 'Denver, CO' }, { location: null }).location).toBeNull();
   });
@@ -113,7 +113,7 @@ describe('validateOverrides', () => {
 describe('provenanceFor', () => {
   it('names the source when a field is filled', () => {
     expect(provenanceFor('years_experience', 7)).toBe('Totalled from your dated roles');
-    expect(provenanceFor('location', 'Denver, CO')).toBe('From your résumé header');
+    expect(provenanceFor('location', 'Denver, CO')).toBe('From your resume header');
   });
 
   it('says what is missing when a field is empty', () => {

@@ -121,7 +121,7 @@ describe('detectDealbreakers with stored flags', () => {
 });
 
 describe('scopedExperienceFit', () => {
-  // The résumé that exposed the bug: 6 career years, but split as
+  // The resume that exposed the bug: 6 career years, but split as
   // customer_success 1 / accounting 3 / supply_chain 2.
   const resume = {
     years_experience: 6,
@@ -168,13 +168,13 @@ describe('scopedExperienceFit', () => {
     expect(scopedExperienceFit(job, resume)).toBe(experienceFit(5, 6));
   });
 
-  it('falls back to career years when the résumé has no per-area split', () => {
+  it('falls back to career years when the resume has no per-area split', () => {
     const job = { title: 'Senior Supply Chain Specialist', years_experience_min: 5, requirements: null };
     expect(scopedExperienceFit(job, { years_experience: 6 })).toBe(experienceFit(5, 6));
   });
 
   it('is evidence of absence when the split exists and the field is not in it', () => {
-    // A healthcare ask against a résumé whose split has no healthcare and no
+    // A healthcare ask against a resume whose split has no healthcare and no
     // adjacent area: zero years, scored as such — not unknown-neutral.
     const job = { title: 'Registered Nurse', years_experience_min: 3, requirements: null };
     expect(scopedExperienceFit(job, resume)).toBe(experienceFit(3, 0));
@@ -192,7 +192,7 @@ describe('scopedExperienceFit', () => {
       requirements: [{ kind: 'credential', years: '5', area: 42 }, 'junk', null],
     };
     // Nothing narrowable -> title scoping -> data has no direct or adjacent
-    // years in this résumé's split -> zero.
+    // years in this resume's split -> zero.
     expect(scopedExperienceFit(job, resume)).toBe(experienceFit(4, 0));
   });
 

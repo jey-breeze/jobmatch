@@ -52,10 +52,10 @@ export default async function ResumeBuilderPage({ searchParams }: PageProps) {
   }
   timer.step('auth');
 
-  // The picker's jobs and the active résumé, in parallel.
+  // The picker's jobs and the active resume, in parallel.
   const [saved, resumeRow] = await Promise.all([
     savedJobsToTailor(supabase, user.id),
-    // The active résumé, matching how the feed and scorer select it.
+    // The active resume, matching how the feed and scorer select it.
     supabase
       .from('resumes')
       .select('parse_status')

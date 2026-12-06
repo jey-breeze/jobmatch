@@ -84,10 +84,10 @@ export default function PrivacyPage() {
               <span className="font-semibold">What you give Weavio.</span>
             </p>
             <List>
-              <li>Your résumé file, its text, and the details Weavio reads from it (roles, skills, experience).</li>
+              <li>Your resume file, its text, and the details Weavio reads from it (roles, skills, experience).</li>
               <li>
-                Weavio&rsquo;s check of your résumé against each of your top jobs&rsquo; requirements: met,
-                not met or unclear, with the short line of your résumé it relied on.
+                Weavio&rsquo;s check of your resume against each of your top jobs&rsquo; requirements: met,
+                not met or unclear, with the short line of your resume it relied on.
               </li>
               <li>Your job preferences: titles, seniority, locations, remote work, pay, company size, industries and dealbreakers.</li>
               <li>
@@ -118,7 +118,7 @@ export default function PrivacyPage() {
                 voluntary questions about gender, race, veteran status or disability; it only
                 remembers whether you want &ldquo;I don&rsquo;t wish to answer&rdquo; chosen for you.
               </li>
-              <li>Documents Weavio writes for you, such as tailored résumés and cover letters.</li>
+              <li>Documents Weavio writes for you, such as tailored resumes and cover letters.</li>
               <li>
                 Interview practice: the questions, your answers as text, and the feedback. If you answer
                 out loud, your recording is sent to be transcribed and isn&rsquo;t kept; the transcript is.
@@ -127,7 +127,7 @@ export default function PrivacyPage() {
             <p>
               <span className="font-semibold">How you use Weavio.</span> A record of actions in the app
               (for example, finishing an onboarding step or opening settings), tied to your account and
-              kept for 90 days. It holds ids, counts and timings, not your résumé, job text or email.
+              kept for 90 days. It holds ids, counts and timings, not your resume, job text or email.
               Weavio also counts its AI requests per account per day and extension requests per hour, to
               cap costs and stop abuse.
             </p>
@@ -173,8 +173,8 @@ export default function PrivacyPage() {
                 gathers for everyone. That record doesn&rsquo;t mention you.
               </li>
               <li>
-                <span className="font-semibold">Tailoring a résumé.</span> The extension asks Weavio for a
-                résumé tailored to a job you saved, and keeps the file in your browser until you close it.
+                <span className="font-semibold">Tailoring a resume.</span> The extension asks Weavio for a
+                resume tailored to a job you saved, and keeps the file in your browser until you close it.
                 If you choose to put it on the page, it stays there until you attach it, download it or
                 leave.
               </li>
@@ -202,7 +202,7 @@ export default function PrivacyPage() {
 
           <Section id="use" title="How Weavio uses it">
             <p>
-              To run the features you use: finding and scoring jobs against your résumé and preferences,
+              To run the features you use: finding and scoring jobs against your resume and preferences,
               learning from your decisions, tracking applications, writing tailored documents, interview
               practice, and filling in forms. Also to keep Weavio working and secure: fixing errors,
               preventing abuse, and capping costs.
@@ -229,10 +229,10 @@ export default function PrivacyPage() {
                 API, keeps short-lived request logs, and counts page visits.
               </li>
               <li>
-                <span className="font-semibold">Anthropic</span> (Claude): reads résumés, scores and
-                summarizes jobs, checks your résumé against what a job asks for, reads pages you save with
-                the extension, writes tailored résumés and cover letters, and runs interview practice. It
-                receives the text each task needs, such as your résumé and a job description.
+                <span className="font-semibold">Anthropic</span> (Claude): reads resumes, scores and
+                summarizes jobs, checks your resume against what a job asks for, reads pages you save with
+                the extension, writes tailored resumes and cover letters, and runs interview practice. It
+                receives the text each task needs, such as your resume and a job description.
               </li>
               <li>
                 <span className="font-semibold">Groq</span>: for spoken interview practice only. It turns
@@ -264,7 +264,7 @@ export default function PrivacyPage() {
 
           <Section id="choices" title="Your choices">
             <List>
-              <li>See and change your profile, résumé, preferences and application details in Settings.</li>
+              <li>See and change your profile, resume, preferences and application details in Settings.</li>
               <li>Add or remove dream companies in Settings &rarr; Profile.</li>
               <li>Disconnect any browser from the extension in Settings &rarr; Extension.</li>
               <li>

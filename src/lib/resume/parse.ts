@@ -10,11 +10,11 @@ import { cleanResumeTitles } from './titles';
 /**
  * Exported so the OCR path (resume/ocr.ts) extracts into the exact same shape
  * as the text path. Two schemas would let the two paths drift into producing
- * different signals from the same résumé.
+ * different signals from the same resume.
  */
 export const resumeSignalSchema = z.object({
   // Size limits are applied in normalizeSignal, not here: the SDK can't send a
-  // `.max()` to the model, only enforce it on the reply, so a résumé read into
+  // `.max()` to the model, only enforce it on the reply, so a resume read into
   // 16 skills used to fail the whole parse and fall back to the heuristic.
   skills: z.array(z.string()).default([]),
   years_experience: z.number().nullable().default(null),
@@ -28,7 +28,7 @@ export const resumeSignalSchema = z.object({
    *
    * Six years at one employer split three in customer service and three in
    * finance is six years total and three of finance — and a posting asking for
-   * six years of finance was being told "met, your résumé shows 6". This is
+   * six years of finance was being told "met, your resume shows 6". This is
    * what makes that answerable.
    */
   experience_areas: z
@@ -48,7 +48,7 @@ Do not fabricate information that is not supported by the text.
 "seniority" must be your best single overall assessment of the candidate's current level, chosen from
 the given enum — pick the closest match, never invent a level outside it.
 
-"education_level" is the highest degree the résumé shows the candidate has COMPLETED. Return null if
+"education_level" is the highest degree the resume shows the candidate has COMPLETED. Return null if
 no degree is stated, and never infer one from job titles or seniority. An in-progress or expected
 degree does not count as completed.
 
@@ -56,12 +56,12 @@ degree does not count as completed.
 the dated roles: someone at one employer from 2018-2021 in customer service and 2021-2024 in finance
 has three years of each, not six of either. Pick the closest area from the given list rather than
 inventing a label. Years across areas may overlap where a role spanned two, but no single area may
-exceed years_experience. Return an empty list rather than guessing when the résumé gives no dates.
+exceed years_experience. Return an empty list rather than guessing when the resume gives no dates.
 
 "location" is where the CANDIDATE lives, and it comes only from the contact block at the top of the
-résumé — the lines with their name, email and phone. Employer addresses, office locations, and the
-cities attached to past roles are NOT the candidate's location, even when the résumé lists only one
-city. Many résumés give no location at all; when the contact block does not state one, return null.
+resume — the lines with their name, email and phone. Employer addresses, office locations, and the
+cities attached to past roles are NOT the candidate's location, even when the resume lists only one
+city. Many resumes give no location at all; when the contact block does not state one, return null.
 Returning null is always correct there — a guessed city silently filters the user's job search to the
 wrong part of the country.
 
@@ -69,7 +69,7 @@ wrong part of the country.
 names, and never a certificate, course, degree or award.
 
 Return at most 15 skills, 8 titles and 8 industries — the most significant ones, strongest first.
-Nothing downstream reads past those, so extra entries only cost the user waiting time. If the résumé
+Nothing downstream reads past those, so extra entries only cost the user waiting time. If the resume
 gives no signal for a field, return an empty array (or null for years_experience/seniority/location).`;
 
 /**
@@ -100,7 +100,7 @@ export async function parseResumeText(
     if (result) {
       const signal = normalizeSignal(result);
       // The prompt asks for the header only; this enforces it. The model finds
-      // a city on any résumé, and when the header has none it reaches into the
+      // a city on any resume, and when the header has none it reaches into the
       // work history — see header-location.ts. The scanned-PDF path in ocr.ts
       // has no extracted text to check against, so there the prompt stands
       // alone.

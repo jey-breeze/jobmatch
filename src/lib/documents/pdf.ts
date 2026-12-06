@@ -1,15 +1,15 @@
 /**
- * A tailored résumé or cover letter (`TailorContent`) as a PDF (extension plan
+ * A tailored resume or cover letter (`TailorContent`) as a PDF (extension plan
  * Step 2.3), laid out like the .docx (docx.ts): single column, Letter paper,
  * 0.75" margins, ALL-CAPS section headers over a hairline rule, dates flush
  * right, bullets with a hanging indent. Real text throughout, so ATS parsers
- * read it; Weavio's own résumé reader round-trips it (see the tests).
+ * read it; Weavio's own resume reader round-trips it (see the tests).
  *
  * pdf-lib, pure JavaScript: runs on Vercel's Node runtime and in the browser.
  * The standard PDF fonts (Helvetica) need no embedded file but only cover the
  * WinAnsi character set, so anything outside it is mapped to the nearest
  * equivalent (`≥` to `>=`, accents stripped where that leaves a known letter)
- * or `?`, never an exception halfway through a résumé.
+ * or `?`, never an exception halfway through a resume.
  */
 
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib';
@@ -258,7 +258,7 @@ function stripBulletMark(bullet: string): string {
 }
 
 export async function buildResumePdf(tailored: TailorContent): Promise<Uint8Array> {
-  // [GAP] bullets are notes for the user, never résumé lines (see gaps.ts).
+  // [GAP] bullets are notes for the user, never resume lines (see gaps.ts).
   const content = withoutGaps(tailored);
   const doc = await PDFDocument.create();
   const fonts: Fonts = {
@@ -345,7 +345,7 @@ export async function buildResumePdf(tailored: TailorContent): Promise<Uint8Arra
   }
 
   const name = hdr?.name?.trim();
-  doc.setTitle(name ? `${name}, résumé` : 'Résumé');
+  doc.setTitle(name ? `${name}, resume` : 'Resume');
   if (name) doc.setAuthor(name);
   doc.setCreator('Weavio');
   doc.setProducer('Weavio');

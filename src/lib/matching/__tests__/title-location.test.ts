@@ -18,7 +18,7 @@ describe('titleFit', () => {
     expect(titleFit('Senior Program Manager', targets, [])).toBe(1);
   });
 
-  it('counts past titles from the résumé as known words', () => {
+  it('counts past titles from the resume as known words', () => {
     expect(titleFit('Technical Program Manager', targets, ['Technical Program Manager'])).toBe(1);
   });
 
@@ -28,7 +28,7 @@ describe('titleFit', () => {
 });
 
 describe('location across borders', () => {
-  it("reads the candidate's country from their locations, then their résumé", () => {
+  it("reads the candidate's country from their locations, then their resume", () => {
     expect(candidateCountry(['San Francisco, CA'], null)).toBe('United States');
     expect(candidateCountry([], 'London, United Kingdom')).toBe('United Kingdom');
     expect(candidateCountry(['Remote'], null)).toBeNull();

@@ -10,7 +10,7 @@ describe('educationFit', () => {
   });
 
   it('is neutral when the candidate’s education is unknown', () => {
-    // Most heuristically-parsed résumés yield no degree. Absence of evidence
+    // Most heuristically-parsed resumes yield no degree. Absence of evidence
     // must not read as absence of the degree.
     expect(educationFit('masters', false, null)).toBe(0.5);
   });
@@ -36,9 +36,9 @@ describe('educationFit', () => {
   });
 });
 
-describe('highestDegreeMentioned (résumé reading)', () => {
+describe('highestDegreeMentioned (resume reading)', () => {
   it('takes the highest degree present, with no preferred/required logic', () => {
-    // A résumé listing both describes someone who holds both.
+    // A resume listing both describes someone who holds both.
     expect(
       highestDegreeMentioned('B.S. in Biology, 2014\nM.S. in Statistics, 2016'),
     ).toBe('masters');
@@ -49,7 +49,7 @@ describe('highestDegreeMentioned (résumé reading)', () => {
   });
 
   it('inherits the ambiguity guards from the shared patterns', () => {
-    // The same traps that plague job postings appear on résumés — a skills
+    // The same traps that plague job postings appear on resumes — a skills
     // section listing MS Office must not become a Master's.
     expect(highestDegreeMentioned('Skills: MS Office, MS Excel, Tableau')).toBeNull();
     expect(highestDegreeMentioned('Boston, MA · open to relocation')).toBeNull();
@@ -61,7 +61,7 @@ describe('highestDegreeMentioned (résumé reading)', () => {
     ['B.A. Economics, 2011', 'bachelors'],
     ['Ph.D. Computer Science', 'phd'],
   ])('reads a dotted abbreviation with no "in": %s', (text, expected) => {
-    // Résumés routinely write "M.S. Statistics" without the "in" that job
+    // Resumes routinely write "M.S. Statistics" without the "in" that job
     // postings use. The dotted form carries it: Microsoft is written "MS",
     // never "M.S.", so dots alone disambiguate.
     expect(highestDegreeMentioned(text)).toBe(expected);

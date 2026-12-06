@@ -181,7 +181,7 @@ export interface TailoredFile {
 export type TailorResult = { kind: 'ok'; file: TailoredFile } | ApiError;
 
 /**
- * Ask Weavio for a résumé tailored to a saved job. Takes about a minute; the
+ * Ask Weavio for a resume tailored to a saved job. Takes about a minute; the
  * background worker makes this call so closing the popup doesn't cancel it.
  */
 export async function tailorResume(

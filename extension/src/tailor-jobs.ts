@@ -32,7 +32,7 @@ export type TailorJob =
       mode: TailorModeChoice;
       filename: string;
       mime: string;
-      /** The file, base64: storage holds JSON, not bytes. A résumé is ~25 KB. */
+      /** The file, base64: storage holds JSON, not bytes. A resume is ~25 KB. */
       data: string;
       atsScore: number | null;
       finishedAt: number;
@@ -98,7 +98,7 @@ export interface TailorDeps {
 const FAILURE_TEXT: Record<'auth' | 'network' | 'server', string> = {
   auth: 'This browser was disconnected from Weavio. Connect again to tailor.',
   network: 'Couldn’t reach Weavio. Check your connection and try again.',
-  server: 'Weavio had a problem tailoring your résumé. Try again in a moment.',
+  server: 'Weavio had a problem tailoring your resume. Try again in a moment.',
 };
 
 /**

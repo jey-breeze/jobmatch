@@ -47,7 +47,7 @@ function words(...phrases: string[]): RegExp {
  * Delivery Driver" drives).
  */
 const RULES: readonly (readonly [JobField, RegExp])[] = [
-  // Not a job: a standing "send us your résumé" posting.
+  // Not a job: a standing "send us your resume" posting.
   ['other', words('talent (?:pool|community|network)', 'general application', 'open application', 'future opportunit(?:y|ies)')],
   ['operations', words('data entry', 'delivery (?:manager|lead)')],
   ['trades', words('(?:delivery|truck) driver', 'cdl')],

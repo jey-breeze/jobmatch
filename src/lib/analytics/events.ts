@@ -23,7 +23,7 @@
  *
  * ## What must never go in props
  *
- * Job descriptions, résumé text, email addresses, full URLs, IP addresses.
+ * Job descriptions, resume text, email addresses, full URLs, IP addresses.
  * Props are for ids of the user's own rows, scores, counts, positions and
  * durations. This is the table it will be most tempting to over-stuff, and
  * every byte of it is retained for 90 days against a 500MB database.
@@ -52,7 +52,7 @@ export const ANALYTICS_EVENTS = [
   'onboarding_step_completed',
   'onboarding_completed',
 
-  // --- résumé
+  // --- resume
   'resume_uploaded',
   'resume_parse_failed',
   /** Which of the eight editable fields were corrected — across users, this is

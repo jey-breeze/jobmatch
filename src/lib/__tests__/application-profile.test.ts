@@ -55,7 +55,7 @@ describe('drafting from what Weavio knows', () => {
     expect(splitName(null)).toEqual({ first: null, last: null });
   });
 
-  it('reads the name and home city from the top of the résumé', () => {
+  it('reads the name and home city from the top of the resume', () => {
     expect(nameFromResume(RESUME_HEAD)).toBe('Jordan Álvarez');
     expect(nameFromResume('Jesse Briggs\njesse@example.com')).toBe('Jesse Briggs');
     expect(nameFromResume('RESUME\nJesse Briggs')).toBeNull();
@@ -74,7 +74,7 @@ describe('drafting from what Weavio knows', () => {
     expect(locationFromResume('No location here')).toEqual({ city: null, region: null, country: null });
   });
 
-  it("takes the candidate's own phone and links from the top of the résumé", () => {
+  it("takes the candidate's own phone and links from the top of the resume", () => {
     expect(contactsFromResume(RESUME_HEAD)).toEqual({
       phone: '(512) 555-0142',
       linkedin_url: 'https://linkedin.com/in/jordan-alvarez',

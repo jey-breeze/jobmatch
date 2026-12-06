@@ -15,7 +15,7 @@ import type { CaptureSaved } from '../../src/lib/ext/protocol';
 /**
  * The posting a page belongs to. Many boards put the application form at the
  * posting's URL plus `/apply` (Lever, Workday) or `/application` (Ashby), and
- * that's where the tailored résumé is needed, so those count as the same
+ * that's where the tailored resume is needed, so those count as the same
  * posting. The fragment never matters.
  */
 export function pageKey(url: string): string {

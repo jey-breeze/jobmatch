@@ -38,7 +38,7 @@ export type Database = {
           unlisted_pay: Database['public']['Enums']['unlisted_pay'];
           resume_sourced: string[];
           onboarding_step: number;
-          /** User corrections to the parsed résumé signal. See signal-merge. */
+          /** User corrections to the parsed resume signal. See signal-merge. */
           resume_overrides: Json;
           is_admin: boolean;
           /** Id of the last privacy-policy change notice dismissed. See PRIVACY_NOTICE. */

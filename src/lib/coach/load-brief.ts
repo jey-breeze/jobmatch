@@ -2,9 +2,9 @@ import 'server-only';
 
 /**
  * Loads everything a coach session needs for one (user, job) and returns the
- * same DocumentBrief the résumé builder is written against, plus the ranked
+ * same DocumentBrief the resume builder is written against, plus the ranked
  * focus. It forms no new opinion about fit: the requirement rows come from the
- * decision card's own requirementRows, against the active parsed résumé the
+ * decision card's own requirementRows, against the active parsed resume the
  * feed uses, so a requirement the card calls unmet is the one the coach drills.
  * No LLM work happens here.
  */
@@ -24,7 +24,7 @@ export interface CoachBrief {
   focus: CoachFocus;
   job: { id: string; title: string; company: string };
   score: number | null;
-  /** The résumé raw text, so the scoring pass can hold rewrites to the
+  /** The resume raw text, so the scoring pass can hold rewrites to the
    *  candidate's own material without a second fetch. */
   resumeText: string;
 }
@@ -34,7 +34,7 @@ export interface CoachBriefError {
 }
 
 /**
- * The candidate side alone: the active parsed résumé with the user's
+ * The candidate side alone: the active parsed resume with the user's
  * corrections applied, plus its raw text. A job's brief is built on it, and a
  * general practice session (no job) uses it on its own.
  */
@@ -43,7 +43,7 @@ export async function loadCandidate(
   userId: string,
 ): Promise<{ signal: ResumeSignal; resumeText: string | null } | CoachBriefError> {
   const [resumeRow, profileRow] = await Promise.all([
-    // The active, parsed résumé — the same one the feed's decision card checks
+    // The active, parsed resume — the same one the feed's decision card checks
     // against, so the coach and the card never disagree about a requirement.
     supabase
       .from('resumes')

@@ -6,7 +6,7 @@ import { tailorForExtension } from '@/lib/ext/tailor';
 import { isValidTimeZone } from '@/lib/timezone';
 
 /**
- * POST /api/ext/tailor: a résumé tailored to a saved job, as a file.
+ * POST /api/ext/tailor: a resume tailored to a saved job, as a file.
  *
  * Body: `{ jobId, mode: 'polish' | 'rewrite', format: 'pdf' | 'docx', timeZone? }`, where
  * jobId came back from /api/ext/capture.
@@ -23,7 +23,7 @@ import { isValidTimeZone } from '@/lib/timezone';
  */
 
 export const dynamic = 'force-dynamic';
-// The tailor is one Sonnet call that takes about a minute on a full résumé
+// The tailor is one Sonnet call that takes about a minute on a full resume
 // (53 s measured), plus rendering. Leave it room.
 export const maxDuration = 120;
 
@@ -71,6 +71,6 @@ export const POST = extRoute('tailor', 'tailor', async (request, { userId, supab
     });
   } catch (error) {
     log('tailoring failed', error);
-    return extError(500, 'server', "Couldn't tailor your résumé. Try again in a moment.");
+    return extError(500, 'server', "Couldn't tailor your resume. Try again in a moment.");
   }
 });

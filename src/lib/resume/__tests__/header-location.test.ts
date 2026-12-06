@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { headerWindow, locationFromHeader } from '../header-location';
 
-// The real header of the résumé that exposed the bug: no location anywhere in
+// The real header of the resume that exposed the bug: no location anywhere in
 // it, yet the model returned Portland, OR on one run and Raleigh, NC on
 // another — both lifted from the work history further down.
 const NO_LOCATION_HEADER = `JESSE BRIGGS
@@ -101,8 +101,8 @@ Experienced and passionate Program Manager with an interest in Healthcare.`;
   });
 });
 
-describe('table-style résumés', () => {
-  // Found on the real résumé: a tab-laid-out education row put a university's
+describe('table-style resumes', () => {
+  // Found on the real resume: a tab-laid-out education row put a university's
   // city inside the window, which would have been credited as the candidate's
   // address — the same error one row further down.
   it('treats a tab-laid-out section row as a heading', () => {
@@ -127,7 +127,7 @@ Education\tUNIVERSITY OF SAN FRANCISCO\tSan Francisco, CA`;
   });
 });
 
-describe('scanned-résumé headers', () => {
+describe('scanned-resume headers', () => {
   // The OCR path has no extracted document, so the guard runs against the
   // header block the model was asked to transcribe. These are the shapes that
   // transcription comes back in.

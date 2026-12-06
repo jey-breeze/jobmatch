@@ -27,7 +27,7 @@ export async function extractText(bytes: ArrayBuffer, mimeType: string): Promise
     // mammoth's Node build accepts `path`, `buffer` or `file` — NOT
     // `arrayBuffer`, which is its browser API. Passing an arrayBuffer here
     // failed every time with "Could not find file in options", so every DOCX
-    // résumé silently parsed to nothing.
+    // resume silently parsed to nothing.
     const { value } = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
     return value.trim();
   }

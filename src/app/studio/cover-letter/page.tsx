@@ -54,7 +54,7 @@ export default async function CoverLetterBuilderPage({ searchParams }: PageProps
 
   const [saved, resumeRow] = await Promise.all([
     savedJobsToTailor(supabase, user.id),
-    // The active résumé, the one the letters are written from.
+    // The active resume, the one the letters are written from.
     supabase
       .from('resumes')
       .select('parse_status')

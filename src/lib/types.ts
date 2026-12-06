@@ -195,14 +195,14 @@ export interface PendingApply {
 }
 
 /**
- * One job offered in a Studio tool's job picker: a saved job in the résumé
+ * One job offered in a Studio tool's job picker: a saved job in the resume
  * tailor, an application at the interview stage in the coach.
  */
 export interface StudioPickerJob {
   jobId: string;
   title: string;
   company: string;
-  /** The tracker application, for the coach; null in the résumé tailor. */
+  /** The tracker application, for the coach; null in the resume tailor. */
   applicationId: string | null;
 }
 
@@ -255,12 +255,12 @@ export interface Profile {
   company_sizes: CompanySize[];
   dealbreakers: Dealbreaker[];
   onboarding_completed_at: string | null;
-  /** Résumé corrections from Settings. Raw jsonb — narrow with `readOverrides`. */
+  /** Resume corrections from Settings. Raw jsonb — narrow with `readOverrides`. */
   resume_overrides?: unknown;
 }
 
 /** Structured signal extracted from an uploaded resume. */
-/** Years spent in one kind of work, from the résumé's dated roles. */
+/** Years spent in one kind of work, from the resume's dated roles. */
 export interface ExperienceArea {
   area: string;
   years: number;
@@ -275,20 +275,20 @@ export interface ResumeSignal {
    *
    * Six years at one employer, three in customer service and three in finance,
    * is six years total and three of finance. Without this the app answered a
-   * posting asking for six years of finance with "met, your résumé shows 6".
+   * posting asking for six years of finance with "met, your resume shows 6".
    */
   experience_areas: ExperienceArea[];
   titles: string[];
   industries: string[];
   seniority: SeniorityLevel | null;
   /**
-   * Highest degree the résumé claims. Note the asymmetry with a job posting's
+   * Highest degree the resume claims. Note the asymmetry with a job posting's
    * `education_level`: a posting states what it REQUIRES (and may merely
-   * prefer a higher degree), while a résumé states what the person HAS.
+   * prefer a higher degree), while a resume states what the person HAS.
    */
   education_level: EducationLevel | null;
   /**
-   * Where the candidate is based, as written on the résumé ("Denver, CO").
+   * Where the candidate is based, as written on the resume ("Denver, CO").
    * Onboarding pre-fills the "Where" answer from this and marks it with ✦ —
    * the flow's first rule is to never make the user type what we can read.
    */
@@ -311,32 +311,32 @@ export const EMPTY_RESUME_SIGNAL: ResumeSignal = {
 export interface MatchProfile {
   profile: Profile;
   resume: ResumeSignal | null;
-  /** The résumé's full lowercased text, for skill coverage — the parsed
+  /** The resume's full lowercased text, for skill coverage — the parsed
    *  15-skill array is too small to score against. Optional; absent = no text. */
   resumeText?: string | null;
   /**
-   * Id of the active résumé the text came from. Requirement verdicts are
+   * Id of the active resume the text came from. Requirement verdicts are
    * stored against it, so a new upload makes old verdicts stale rather than
-   * silently judging a résumé the user has since replaced.
+   * silently judging a resume the user has since replaced.
    */
   resumeId?: string | null;
 }
 
 /**
- * An AI judgment of whether a résumé meets one of a posting's requirements
+ * An AI judgment of whether a resume meets one of a posting's requirements
  * (`requirement_verdicts.verdicts`, one per requirement label).
  *
  * Replaces word matching for that requirement when present: word matching
  * can't tell that "Program Manager, 2019-2024" satisfies "program management
- * experience", and a person reading the résumé can.
+ * experience", and a person reading the resume can.
  */
 export interface RequirementVerdict {
   /** The requirement's label exactly as the posting read produced it. */
   label: string;
   status: 'met' | 'unmet' | 'unknown';
   /**
-   * For `met`: a short quote from the résumé that shows it. Checked against
-   * the résumé text before it is stored — a verdict whose quote isn't there
+   * For `met`: a short quote from the resume that shows it. Checked against
+   * the resume text before it is stored — a verdict whose quote isn't there
    * is downgraded to `unknown`, never trusted.
    */
   evidence: string | null;
@@ -514,7 +514,7 @@ export const FEATURE_NAMES = [
   // different jobs for the same person.
   'experience_match',
   // Whether the candidate clears the degree the posting REQUIRES. Only
-  // meaningful now that résumé parsing reads education; before that there was
+  // meaningful now that resume parsing reads education; before that there was
   // nothing to compare a stated requirement against.
   'education_match',
   'industry_match',
@@ -523,7 +523,7 @@ export const FEATURE_NAMES = [
   'salary_match',
   'company_size_match',
   'skills_match',
-  // Share of the posting's stated qualifications the résumé covers — the same
+  // Share of the posting's stated qualifications the resume covers — the same
   // rows the decision card's checklist shows (src/lib/matching/requirements.ts).
   // Neutral 0.5 when the posting has not been read or states none.
   'requirements_match',
@@ -572,7 +572,7 @@ export interface MatchResult {
     heuristic_score: number;
     llm_score?: number;
     /**
-     * Fingerprint of the profile and résumé `llm_score` was made from
+     * Fingerprint of the profile and resume `llm_score` was made from
      * (coldStartKey). A rescore reuses `llm_score` only while it still matches.
      */
     llm_key?: string;

@@ -116,7 +116,7 @@ html.panel .body {
   padding: 16px 18px 14px;
 }
 
-/* One part of the page (the job, the résumé, the application), divided by a
+/* One part of the page (the job, the resume, the application), divided by a
    hairline rather than boxed. */
 .group {
   display: flex;
@@ -426,7 +426,7 @@ input:focus {
   cursor: default;
 }
 
-/* The tailored résumé, ready to download. */
+/* The tailored resume, ready to download. */
 .file .file-name {
   font-size: 13px;
   font-weight: 600;
